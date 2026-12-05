@@ -618,6 +618,9 @@ internal object FocusedSmokeClientHooks {
             setAimState(operator, true)
         }
         val aimingProgress = operator.getSynAimingProgress().coerceIn(0.0f, 1.0f)
+        if (aimingProgress >= ADS_READY_THRESHOLD && handleZoomTest(player, stack)) {
+            return
+        }
         if (aimingProgress >= ADS_READY_THRESHOLD) {
             val gunModel = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)?.gunModel
             val nextStep = if (FocusedSmokeRuntime.passAfterAimEnabled) Step.COMPLETE else nextPostAimStep()
@@ -637,6 +640,58 @@ internal object FocusedSmokeClientHooks {
             FocusedSmokeRuntime.markFailure("ads_timeout")
             step = Step.FAILED
         }
+    }
+
+    // ---- 倍率切换测试：瞄准完成后按下倍率键（走真实输入路径），确认瞄具倍率发生变化 ----
+    private var zoomTestPhase: Int = 0
+    private var zoomTestStartMs: Long = 0L
+    private var zoomTestBefore: Float = 0f
+    private var zoomTestPresses: Int = 0
+
+    /** @return true 表示测试仍在进行，本 tick 不要推进步骤 */
+    private fun handleZoomTest(player: EntityPlayerSP, stack: net.minecraft.item.ItemStack): Boolean {
+        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.zoomTest") || zoomTestPhase >= 4) {
+            return false
+        }
+        val mc = Minecraft.getMinecraft()
+        val iGun = stack.item as? IGun ?: return false
+        val zoomKey = com.tacz.legacy.client.input.LegacyKeyBindings.ZOOM
+        when (zoomTestPhase) {
+            0 -> {
+                zoomTestBefore = iGun.getAimingZoom(stack)
+                TACZLegacy.logger.info("[FocusedSmoke] ZOOM_TEST_BEGIN zoom={} scope={}", zoomTestBefore, iGun.getAttachmentId(stack, com.tacz.legacy.api.item.attachment.AttachmentType.SCOPE))
+                // Xvfb 下窗口没有焦点，桥接层会跳过输入处理；测试期间视为有焦点
+                mc.currentScreen = null
+                mc.inGameHasFocus = true
+                KeyBinding.setKeyBindState(zoomKey.keyCode, true)
+                zoomTestStartMs = System.currentTimeMillis()
+                zoomTestPhase = 1
+            }
+            1 -> {
+                KeyBinding.setKeyBindState(zoomKey.keyCode, false)
+                zoomTestPhase = 2
+            }
+            2 -> {
+                val now = iGun.getAimingZoom(stack)
+                if (now != zoomTestBefore) {
+                    zoomTestPresses++
+                    TACZLegacy.logger.info("[FocusedSmoke] ZOOM_TEST_CHANGED press={} zoom={}->{} afterMs={}", zoomTestPresses, zoomTestBefore, now, System.currentTimeMillis() - zoomTestStartMs)
+                    if (zoomTestPresses >= 2) {
+                        mc.inGameHasFocus = false
+                        zoomTestPhase = 4
+                    } else {
+                        // 再按一次，确认会循环回到第一个倍率
+                        zoomTestPhase = 0
+                    }
+                } else if (System.currentTimeMillis() - zoomTestStartMs > 3_000L) {
+                    mc.inGameHasFocus = false
+                    FocusedSmokeRuntime.markFailure("zoom_not_changed")
+                    step = Step.FAILED
+                    zoomTestPhase = 4
+                }
+            }
+        }
+        return zoomTestPhase < 4
     }
 
     private fun handleWaitInspect() {

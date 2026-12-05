@@ -21,6 +21,7 @@ import com.tacz.legacy.common.network.message.client.ClientMessagePlayerDraw
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSelect
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerMelee
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
+import com.tacz.legacy.common.network.message.client.ClientMessagePlayerZoom
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.BoltType
@@ -76,6 +77,7 @@ internal object LegacyClientPlayerGunBridge {
         processFireSelectInput(player, operator)
         processInspectInput(player, operator)
         processMeleeInput(player)
+        processZoomInput(player, operator)
         processInteractInput(mc, player)
         processShootInput(player, operator)
         processAutoReload(player, operator)
@@ -250,10 +252,34 @@ internal object LegacyClientPlayerGunBridge {
         }
     }
 
+    private var lastZoomKeyDown: Boolean = false
+
+    /**
+     * 瞄准时按下倍率键切换瞄具倍率（与上游 ZoomKey 一致）。
+     * 默认与近战共用 V 键：Forge 1.12 中同键的两个绑定只有一个能收到 isPressed，
+     * 因此倍率键用按下沿检测（isKeyDown 对共用按键的所有绑定都有效）。
+     */
+    private fun processZoomInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        while (LegacyKeyBindings.ZOOM.isPressed) {
+            // 只用按下沿判断，这里只清空按键计数
+        }
+        val down = LegacyKeyBindings.ZOOM.isKeyDown
+        val pressed = down && !lastZoomKeyDown
+        lastZoomKeyDown = down
+        if (!pressed || !IGun.mainHandHoldGun(player) || !operator.getSynIsAiming()) {
+            return
+        }
+        TACZNetworkHandler.sendToServer(ClientMessagePlayerZoom())
+    }
+
     private fun processMeleeInput(player: EntityPlayerSP): Unit {
         while (LegacyKeyBindings.MELEE.isPressed) {
             val stack = player.heldItemMainhand
             val operator = IGunOperator.fromLivingEntity(player)
+            // 与上游一致：瞄准时不近战（默认同为 V 键的倍率切换优先）
+            if (operator.getSynIsAiming()) {
+                continue
+            }
             if (operator.getSynDrawCoolDown() != 0L) {
                 continue
             }

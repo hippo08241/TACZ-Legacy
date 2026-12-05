@@ -52,6 +52,8 @@ public object TACZNetworkHandler {
         registerS2C(ServerMessageSyncBaseTimestamp.Handler::class.java, ServerMessageSyncBaseTimestamp::class.java)
         registerS2C(ServerMessageBulletHitBlock.Handler::class.java, ServerMessageBulletHitBlock::class.java)
         registerS2C(ServerMessageReloadRejected.Handler::class.java, ServerMessageReloadRejected::class.java)
+        // 新消息追加在末尾，避免改变已有消息的包 ID
+        registerC2S<ClientMessagePlayerZoom>()
     }
 
     /**

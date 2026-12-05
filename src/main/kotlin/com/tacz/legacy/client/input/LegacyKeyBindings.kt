@@ -18,6 +18,8 @@ internal object LegacyKeyBindings {
     internal val MELEE: KeyBinding = KeyBinding("key.tacz.melee.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_V, CATEGORY)
     internal val INTERACT: KeyBinding = KeyBinding("key.tacz.interact.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_O, CATEGORY)
     internal val REFIT: KeyBinding = KeyBinding("key.tacz.refit.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_Z, CATEGORY)
+    // 与上游相同，默认和近战共用 V：瞄准时切换倍率，不瞄准时近战
+    internal val ZOOM: KeyBinding = KeyBinding("key.tacz.zoom.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_V, CATEGORY)
 
     private var registered: Boolean = false
 
@@ -34,5 +36,6 @@ internal object LegacyKeyBindings {
         ClientRegistry.registerKeyBinding(MELEE)
         ClientRegistry.registerKeyBinding(INTERACT)
         ClientRegistry.registerKeyBinding(REFIT)
+        ClientRegistry.registerKeyBinding(ZOOM)
     }
 }

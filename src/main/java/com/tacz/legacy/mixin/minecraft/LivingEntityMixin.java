@@ -161,6 +161,11 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     }
 
     @Override
+    public void zoom() {
+        tacz$aim.zoom();
+    }
+
+    @Override
     public void melee() {
         tacz$melee.melee();
     }

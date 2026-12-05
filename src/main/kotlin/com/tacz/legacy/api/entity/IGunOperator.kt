@@ -33,6 +33,9 @@ public interface IGunOperator {
     public fun getProcessedSprintStatus(): Float
     public fun aim(isAim: Boolean)
 
+    /** 切换已安装的可变倍率瞄具的倍率（与上游 IGunOperator.zoom 一致） */
+    public fun zoom()
+
     public fun getDataHolder(): ShooterDataHolder
 
     /**

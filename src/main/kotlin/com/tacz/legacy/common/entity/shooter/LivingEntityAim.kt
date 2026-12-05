@@ -1,5 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.api.item.IAttachment
+import com.tacz.legacy.api.item.attachment.AttachmentType
 import net.minecraft.entity.EntityLivingBase
 
 /**
@@ -23,6 +25,20 @@ public class LivingEntityAim(
 
         data.isAiming = isAiming
         data.aimingTimestamp = System.currentTimeMillis()
+    }
+
+    /**
+     * 切换已安装瞄具的倍率（与上游 LivingEntityAim.zoom 一致）：倍率序号 +1，
+     * 实际倍率按瞄具 display 的 zoom 列表循环取值。枪械自带（内置）瞄具不可切换。
+     */
+    public fun zoom() {
+        val held = data.heldGun() ?: return
+        val scope = held.iGun.getAttachment(held.stack, AttachmentType.SCOPE)
+        val iAttachment = scope.item as? IAttachment ?: return
+        // 避免上溢变成负数
+        val next = (iAttachment.getZoomNumber(scope) + 1) % (Int.MAX_VALUE - 1)
+        iAttachment.setZoomNumber(scope, next)
+        held.iGun.installAttachment(held.stack, scope)
     }
 
     /**
