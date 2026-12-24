@@ -62,6 +62,7 @@ public object TACZNetworkHandler {
             com.tacz.legacy.common.network.message.event.ServerMessageAmmoStorageContents::class.java,
         )
         registerC2S<com.tacz.legacy.common.network.message.client.ClientMessageAmmoStorageClick>()
+        registerC2S<com.tacz.legacy.common.network.message.client.ClientMessageAmmoStorageInteract>()
     }
 
     /**

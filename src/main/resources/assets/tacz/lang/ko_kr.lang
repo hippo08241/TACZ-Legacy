@@ -313,3 +313,4 @@ tooltip.tacz.ammo_storage.description=휴대용 고용량 탄약 보관함
 tooltip.tacz.ammo_storage.description.extra=탄약 상자의 내용물을 신속하게 보충하거나 보관하기 위해
 tooltip.tacz.gun_pegboard.dye=염료를 사용해 염색하거나, 가마솥을 이용해 색을 제거할 수 있습니다.
 tooltip.tacz.gun_pegboard.link_color=염색되지 않은 타공판은 염색된 타공판 옆에 배치되면 자동으로 색상을 물려받습니다.
+gui.tacz.interact_key.text.ammo_storage_pickup=현재 무기의 탄약 한 묶음을 획득합니다

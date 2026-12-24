@@ -405,6 +405,13 @@ internal object LegacyClientPlayerGunBridge {
                 RayTraceResult.Type.BLOCK -> {
                     val pos = hit.blockPos ?: continue
                     val state = player.world.getBlockState(pos)
+                    // 弹药储存箱：取出一组当前枪械的弹药（与上游 InteractKey 一致）
+                    if (state.block is com.tacz.legacy.common.block.LegacyAmmoStorageBlock) {
+                        com.tacz.legacy.common.network.TACZNetworkHandler.sendToServer(
+                            com.tacz.legacy.common.network.message.client.ClientMessageAmmoStorageInteract(pos),
+                        )
+                        continue
+                    }
                     if (state.block.registryName?.let(InteractKeyConfigRead::canInteractBlock) != true) {
                         continue
                     }

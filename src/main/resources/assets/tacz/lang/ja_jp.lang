@@ -305,3 +305,4 @@ tooltip.tacz.ammo_storage.description=携帯可能な大容量の弾薬ストレ
 tooltip.tacz.ammo_storage.description.extra=弾薬箱の内容を素早く補填、または保存するために
 tooltip.tacz.gun_pegboard.dye=染料を使って色をつけることができ、また大釜で色を除去することができます。
 tooltip.tacz.gun_pegboard.link_color=染められていないパンチングボードは置かれた際、隣のパンチングボードの色を受け継ぎます。
+gui.tacz.interact_key.text.ammo_storage_pickup=現在の武器の弾薬を1スタック取る

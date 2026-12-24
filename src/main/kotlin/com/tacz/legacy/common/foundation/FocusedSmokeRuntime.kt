@@ -1309,6 +1309,20 @@ internal object FocusedSmokeRuntime {
         ) {
             markFailure("ammo_storage_interaction")
         }
+        // 交互键：持枪对着储存箱取出一组当前枪械的弹药；同一 tick 再按一次应被冷却挡住
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
+        fun ammoInInventory(): Int = player.inventory.mainInventory.filter { (it.item as? com.tacz.legacy.api.item.IAmmo)?.getAmmoId(it) == ammoId }.sumOf { it.count }
+        val ammoBeforeKey = ammoInInventory()
+        val storedBeforeKey = storedCount()
+        val interact = com.tacz.legacy.common.network.message.client.ClientMessageAmmoStorageInteract(storagePos)
+        interact.handle(player, storagePos)
+        val ammoAfterKey = ammoInInventory()
+        interact.handle(player, storagePos)
+        val ammoAfterCooldown = ammoInInventory()
+        log("AMMO_STORAGE_KEY_TEST inventory=$ammoBeforeKey->$ammoAfterKey->$ammoAfterCooldown stored=$storedBeforeKey->${storedCount()}")
+        if (ammoAfterKey - ammoBeforeKey != stackSize || ammoAfterCooldown != ammoAfterKey || storedCount() != storedBeforeKey - stackSize) {
+            markFailure("ammo_storage_interact_key")
+        }
         if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.ammoStorageGui")) {
             player.openGui(TACZLegacy, com.tacz.legacy.common.gui.LegacyGuiIds.AMMO_STORAGE, world, storagePos.x, storagePos.y, storagePos.z)
         }

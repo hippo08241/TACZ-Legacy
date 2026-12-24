@@ -439,6 +439,14 @@ internal object LegacyClientOverlayEventHandler {
             return
         }
         val hit = mc.objectMouseOver ?: return
+        val keyName = prettyKeyName(LegacyKeyBindings.INTERACT.displayName)
+        // 弹药储存箱：提示按交互键取出当前枪械的弹药
+        if (hit.typeOfHit == RayTraceResult.Type.BLOCK && hit.blockPos != null &&
+            player.world.getBlockState(hit.blockPos).block is com.tacz.legacy.common.block.LegacyAmmoStorageBlock
+        ) {
+            drawInteractText(event, "[$keyName] " + I18n.translateToLocal("gui.tacz.interact_key.text.ammo_storage_pickup"))
+            return
+        }
         val shouldRender = when (hit.typeOfHit) {
             RayTraceResult.Type.BLOCK -> hit.blockPos != null && player.world.getBlockState(hit.blockPos).block.registryName?.let(InteractKeyConfigRead::canInteractBlock) == true
             RayTraceResult.Type.ENTITY -> hit.entityHit != null && EntityList.getKey(hit.entityHit)?.let(InteractKeyConfigRead::canInteractEntity) == true
@@ -447,8 +455,11 @@ internal object LegacyClientOverlayEventHandler {
         if (!shouldRender) {
             return
         }
-        val keyName = prettyKeyName(LegacyKeyBindings.INTERACT.displayName)
-        val text = I18n.translateToLocalFormatted("gui.tacz.interact_key.text.desc", keyName)
+        drawInteractText(event, I18n.translateToLocalFormatted("gui.tacz.interact_key.text.desc", keyName))
+    }
+
+    private fun drawInteractText(event: RenderGameOverlayEvent.Post, text: String): Unit {
+        val mc = Minecraft.getMinecraft()
         val font = mc.fontRenderer
         val width = event.resolution.scaledWidth
         val height = event.resolution.scaledHeight

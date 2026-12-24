@@ -344,3 +344,4 @@ tooltip.tacz.ammo_storage.description=A portable high-capacity ammo storage
 tooltip.tacz.ammo_storage.description.extra=for quickly refilling or storing ammo box contents
 tooltip.tacz.gun_pegboard.dye=Use dyes to change the color, or a cauldron to remove it.
 tooltip.tacz.gun_pegboard.link_color=Undyed pegboards automatically inherit color when placed next to dyed pegboards.
+gui.tacz.interact_key.text.ammo_storage_pickup=Pick up current weapon ammo x1 stack
