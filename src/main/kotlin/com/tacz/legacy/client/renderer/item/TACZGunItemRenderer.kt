@@ -168,6 +168,13 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
                 stack === Minecraft.getMinecraft().player?.heldItemMainhand
             ShellRender.isSelf = isLocalHeldGun
             MuzzleFlashRender.isSelf = isLocalHeldGun
+            // 其他实体（其他玩家等）主手里的枪：按该实体自己的开火时间显示火焰
+            val layerEntity = MuzzleFlashRender.currentLayerEntity
+            MuzzleFlashRender.thirdPersonEntity = if (!isLocalHeldGun &&
+                transformType == ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND &&
+                layerEntity != null && stack === layerEntity.heldItemMainhand
+            ) layerEntity else null
+            MuzzleFlashRender.thirdPersonView = isLocalHeldGun || MuzzleFlashRender.thirdPersonEntity != null
             // 火焰贴图按当前这把枪设置；原来只在第一人称渲染时设置，没在第一人称开过火的枪第三人称看不到火焰
             runtimeModel.muzzleFlashRender?.setActiveMuzzleFlash(display.muzzleFlash)
             val previousBeamContext = BeamRenderer.pushRenderContext(beamRenderContext)
@@ -177,6 +184,8 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
                 BeamRenderer.popRenderContext(previousBeamContext)
                 ShellRender.isSelf = false
                 MuzzleFlashRender.isSelf = false
+                MuzzleFlashRender.thirdPersonEntity = null
+                MuzzleFlashRender.thirdPersonView = false
             }
             captureBloomIfSupported(transformType, registeredTexture, runtimeModel) {
                 runtimeModel.renderHand = false

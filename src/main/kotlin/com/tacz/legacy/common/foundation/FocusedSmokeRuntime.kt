@@ -1114,6 +1114,50 @@ internal object FocusedSmokeRuntime {
         }
     }
 
+    // ---- 其他实体开火的第三人称枪口火焰测试：面前放一只持枪僵尸，服务端定时广播它的开火消息 ----
+
+    private var otherMuzzleZombie: net.minecraft.entity.monster.EntityZombie? = null
+    private var otherMuzzleTicks: Int = 0
+    private var otherMuzzleShots: Int = 0
+
+    @SubscribeEvent
+    fun onServerTickOtherMuzzle(event: net.minecraftforge.fml.common.gameevent.TickEvent.ServerTickEvent) {
+        if (!enabled || !serverGearReady || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.otherMuzzleTest") ||
+            event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END || otherMuzzleShots >= 10
+        ) {
+            return
+        }
+        val server = net.minecraftforge.fml.common.FMLCommonHandler.instance().minecraftServerInstance ?: return
+        val player = focusedPlayerId?.let(server.playerList::getPlayerByUUID) ?: return
+        val gunId = plannedScenario?.regularGunId ?: return
+        otherMuzzleTicks++
+        val zombie = otherMuzzleZombie ?: run {
+            val look = player.lookVec
+            val horizontal = net.minecraft.util.math.Vec3d(look.x, 0.0, look.z).normalize()
+            val spawned = net.minecraft.entity.monster.EntityZombie(player.serverWorld).apply {
+                setNoAI(true)
+                setEntityInvulnerable(true)
+                // 侧身对着玩家，枪口朝向玩家右侧，便于截图看清火焰
+                setLocationAndAngles(player.posX + horizontal.x * 3.0, player.posY, player.posZ + horizontal.z * 3.0, player.rotationYaw + 90.0f, 0.0f)
+                rotationYawHead = rotationYaw
+                renderYawOffset = rotationYaw
+                setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, createGunStack(gunId))
+            }
+            player.serverWorld.spawnEntity(spawned)
+            otherMuzzleZombie = spawned
+            otherMuzzleTicks = 0
+            log("OTHER_MUZZLE_ZOMBIE_SPAWNED id=${spawned.entityId} gun=$gunId")
+            spawned
+        }
+        if (otherMuzzleTicks >= 40 && otherMuzzleTicks % 80 == 0) {
+            otherMuzzleShots++
+            com.tacz.legacy.common.network.TACZNetworkHandler.sendToTrackingEntity(
+                com.tacz.legacy.common.network.message.event.ServerMessageGunFire(zombie.entityId, zombie.heldItemMainhand),
+                zombie,
+            )
+        }
+    }
+
     // ---- SRP Beckon Stage 4 测试：从头顶正上方垂直向下射击，记录命中的实体与扣血量 ----
 
     private val srpBeckonTestEnabled: Boolean

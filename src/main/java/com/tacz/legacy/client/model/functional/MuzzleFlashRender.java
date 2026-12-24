@@ -9,10 +9,13 @@ import com.tacz.legacy.client.resource.pojo.display.gun.MuzzleFlash;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Renders a muzzle flash billboard at the "muzzle_flash" bone position.
@@ -29,6 +32,18 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
 
     public static boolean isSelf = false;
     private static long shootTimeStamp = -1;
+    /** 其他实体（其他玩家等）的开火时间戳，由服务端广播的开火消息记录（与上游 TP_SHOOT_TIMESTAMPS 一致） */
+    private static final Map<EntityLivingBase, Long> TP_SHOOT_TIMESTAMPS = new WeakHashMap<>();
+    /** 第三人称渲染其他实体手中的枪时，由物品渲染器设置为该实体 */
+    @Nullable
+    public static EntityLivingBase thirdPersonEntity = null;
+    /** 第三人称渲染（物品渲染器设置）：此时额外画沿枪管方向的十字面片，侧面也能看到火焰 */
+    public static boolean thirdPersonView = false;
+    /** 十字面片沿枪管前移的方向（模型空间 z 轴符号） */
+    private static final float SIDE_FORWARD = Float.parseFloat(System.getProperty("tacz.muzzleFlashSideForward", "-0.5"));
+    /** 正在渲染手持物品层的实体（LayerHeldItemMixin 设置） */
+    @Nullable
+    public static EntityLivingBase currentLayerEntity = null;
     private static long lastVisibleLogShootTimestamp = Long.MIN_VALUE;
     private static float muzzleFlashRandomRotate = 0;
 
@@ -47,17 +62,34 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
         muzzleFlashRandomRotate = (float) (Math.random() * 360);
     }
 
+    /** 客户端收到其他实体开火时调用 */
+    public static void onEntityShoot(EntityLivingBase entity) {
+        TP_SHOOT_TIMESTAMPS.put(entity, System.currentTimeMillis());
+    }
+
     public void setActiveMuzzleFlash(@Nullable MuzzleFlash muzzleFlash) {
         this.activeMuzzleFlash = muzzleFlash;
     }
 
     @Override
     public void render(int light) {
-        if (!isSelf) {
+        long shotAt;
+        if (isSelf) {
+            shotAt = shootTimeStamp;
+        } else if (thirdPersonEntity != null) {
+            Long timestamp = TP_SHOOT_TIMESTAMPS.get(thirdPersonEntity);
+            if (timestamp == null) {
+                return;
+            }
+            shotAt = timestamp;
+        } else {
             return;
         }
-        long time = System.currentTimeMillis() - shootTimeStamp;
+        long time = System.currentTimeMillis() - shotAt;
         if (time > TIME_RANGE) {
+            if (!isSelf) {
+                TP_SHOOT_TIMESTAMPS.remove(thirdPersonEntity);
+            }
             return;
         }
 
@@ -73,10 +105,12 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
             return;
         }
 
-        if (isFocusedSmokeEnabled() && shootTimeStamp > 0L && lastVisibleLogShootTimestamp != shootTimeStamp) {
-            lastVisibleLogShootTimestamp = shootTimeStamp;
+        if (isFocusedSmokeEnabled() && shotAt > 0L && lastVisibleLogShootTimestamp != shotAt) {
+            lastVisibleLogShootTimestamp = shotAt;
             TACZLegacy.logger.info(
-                    "[FocusedSmoke] MUZZLE_FLASH_VISIBLE texture={} registered={} ageMs={} scale={}",
+                    "[FocusedSmoke] MUZZLE_FLASH_VISIBLE self={} entity={} texture={} registered={} ageMs={} scale={}",
+                    isSelf,
+                    isSelf ? "local" : thirdPersonEntity.getName(),
                     texture,
                     registeredTexture,
                     time,
@@ -115,6 +149,31 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
                 MUZZLE_FLASH_MODEL.render();
             }
             GlStateManager.popMatrix();
+
+            if (thirdPersonView) {
+                // 原版火焰面片垂直于枪管，从侧面看只剩一条线；第三人称再画两片沿枪管的十字面片
+                GlStateManager.disableCull();
+                GlStateManager.enableBlend();
+                GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
+                for (int axis = 0; axis < 2; axis++) {
+                    GlStateManager.pushMatrix();
+                    GlStateManager.scale(scale, scale, scale);
+                    GlStateManager.translate(0f, 0f, SIDE_FORWARD);
+                    GlStateManager.rotate(muzzleFlashRandomRotate + axis * 90f, 0f, 0f, 1f);
+                    GlStateManager.rotate(90f, 0f, 1f, 0f);
+                    GlStateManager.translate(0f, -1f, 0f);
+                    MUZZLE_FLASH_MODEL.render();
+                    GlStateManager.popMatrix();
+                }
+                GlStateManager.enableCull();
+                GlStateManager.tryBlendFuncSeparate(
+                        GlStateManager.SourceFactor.SRC_ALPHA,
+                        GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                        GlStateManager.SourceFactor.ONE,
+                        GlStateManager.DestFactor.ZERO
+                );
+            }
 
             // Render glow layer (smaller, additive)
             GlStateManager.pushMatrix();
