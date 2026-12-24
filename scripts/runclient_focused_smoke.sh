@@ -296,6 +296,7 @@ GRADLE_CMD=(
   ./gradlew
   --no-daemon
   "-Ptacz.devSrp=${FOCUSED_SMOKE_WITH_SRP:-false}"
+  "-Ptacz.devAquaAcrobatics=${FOCUSED_SMOKE_WITH_AQUA_ACROBATICS:-false}"
   -Dtacz.focusedSmoke=true
   -Dtacz.focusedSmoke.autoWorld=true
   "-Dtacz.focusedSmoke.worldFolder=${WORLD_FOLDER}"
@@ -330,6 +331,8 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.unloadTest=${FOCUSED_SMOKE_UNLOAD_TEST:-false}"
   "-Dtacz.focusedSmoke.fovTest=${FOCUSED_SMOKE_FOV_TEST:-false}"
   "-Dtacz.focusedSmoke.hurtTiltTest=${FOCUSED_SMOKE_HURT_TILT_TEST:-false}"
+  "-Dtacz.focusedSmoke.gunShowTest=${FOCUSED_SMOKE_GUN_SHOW_TEST:-false}"
+  "-Dtacz.focusedSmoke.crawlTest=${FOCUSED_SMOKE_CRAWL_TEST:-false}"
   "-Dtacz.focusedSmoke.srpPierce=${FOCUSED_SMOKE_SRP_PIERCE:-}"
   "-Dtacz.focusedSmoke.thirdPersonView=${FOCUSED_SMOKE_THIRD_PERSON_VIEW:-0}"
   "-Dtacz.focusedSmoke.muzzleFlashHoldMs=${FOCUSED_SMOKE_MUZZLE_FLASH_HOLD_MS:-50}"

@@ -163,6 +163,12 @@ internal object FocusedSmokeClientHooks {
         }
         if (FocusedSmokeRuntime.hasPassed()) {
             FocusedSmokeRuntime.setForcedAimActive(false)
+            val passedPlayer = mc.player
+            if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.gunShowTest") && passedPlayer != null && passedPlayer.inventory.currentItem != 1) {
+                // 截图用：改拿 1 号栏，0 号栏的枪应挂到背上
+                switchHotbarSlot(passedPlayer, 1)
+                TACZLegacy.logger.info("[FocusedSmoke] GUN_SHOW_READY offhand={} slot0={}", passedPlayer.heldItemOffhand.item, passedPlayer.inventory.getStackInSlot(0).item)
+            }
             step = Step.COMPLETE
             // 截图模式（延长了枪口火焰显示）下不恢复“失焦暂停”，否则 Xvfb 下会立即弹出暂停菜单挡住画面
             if (java.lang.Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L) <= 50L) {
@@ -748,9 +754,67 @@ internal object FocusedSmokeClientHooks {
         }
     }
 
+    // ---- 趴下测试：按住趴下键（真实输入路径），确认进入爬行姿势（高度不足 1 格）且松开后站起 ----
+    private var crawlTestPhase: Int = 0
+    private var crawlTestStartMs: Long = 0L
+
+    /** @return true 表示测试仍在进行 */
+    private fun runCrawlTest(player: EntityPlayerSP): Boolean {
+        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.crawlTest") || crawlTestPhase >= 3 || player.heldItemMainhand.item !is IGun) {
+            return false
+        }
+        val mc = Minecraft.getMinecraft()
+        val crawlKey = com.tacz.legacy.client.input.LegacyKeyBindings.CRAWL
+        val operator = IGunOperator.fromLivingEntity(player)
+        // Xvfb 下窗口没有焦点，桥接层会跳过输入处理；测试期间视为有焦点
+        mc.currentScreen = null
+        mc.inGameHasFocus = true
+        val elapsed = System.currentTimeMillis() - crawlTestStartMs
+        when (crawlTestPhase) {
+            0 -> {
+                KeyBinding.setKeyBindState(crawlKey.keyCode, true)
+                crawlTestStartMs = System.currentTimeMillis()
+                crawlTestPhase = 1
+                TACZLegacy.logger.info("[FocusedSmoke] CRAWL_TEST_BEGIN height={} aquaAcrobatics={}", player.height,
+                    com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat.isLoaded)
+            }
+            1 -> {
+                KeyBinding.setKeyBindState(crawlKey.keyCode, true)
+                if (operator.getDataHolder().isCrawling && player.height < 1.0f) {
+                    TACZLegacy.logger.info("[FocusedSmoke] CRAWL_TEST_DOWN height={} eyeHeight={} afterMs={}", player.height, player.getEyeHeight(), elapsed)
+                    KeyBinding.setKeyBindState(crawlKey.keyCode, false)
+                    crawlTestStartMs = System.currentTimeMillis()
+                    crawlTestPhase = 2
+                } else if (elapsed > 3_000L) {
+                    KeyBinding.setKeyBindState(crawlKey.keyCode, false)
+                    mc.inGameHasFocus = false
+                    FocusedSmokeRuntime.markFailure("crawl_not_entered_height${player.height}_crawling${operator.getDataHolder().isCrawling}")
+                    step = Step.FAILED
+                    crawlTestPhase = 3
+                }
+            }
+            2 -> {
+                if (!operator.getDataHolder().isCrawling && player.height > 1.5f) {
+                    TACZLegacy.logger.info("[FocusedSmoke] CRAWL_TEST_UP height={} afterMs={}", player.height, elapsed)
+                    mc.inGameHasFocus = false
+                    crawlTestPhase = 3
+                } else if (elapsed > 3_000L) {
+                    mc.inGameHasFocus = false
+                    FocusedSmokeRuntime.markFailure("crawl_not_exited_height${player.height}")
+                    step = Step.FAILED
+                    crawlTestPhase = 3
+                }
+            }
+        }
+        return crawlTestPhase < 3
+    }
+
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
         runHurtTiltTest(player)
+        if (runCrawlTest(player)) {
+            return
+        }
         val plan = FocusedSmokeRuntime.currentPlan() ?: run {
             FocusedSmokeRuntime.markFailure("no_regular_gun_plan")
             step = Step.FAILED

@@ -717,7 +717,9 @@ internal object FocusedSmokeRuntime {
             return
         }
         val plan = plannedScenario ?: return
-        if (!animationObserved || !regularProjectileObserved || !hitTargetSatisfied()) {
+        // 第三人称下不渲染第一人称枪械动画，不要求观察到动画
+        val animationReady = animationObserved || Integer.getInteger("tacz.focusedSmoke.thirdPersonView", 0) != 0
+        if (!animationReady || !regularProjectileObserved || !hitTargetSatisfied()) {
             return
         }
         if (ghostShotStressEnabled && !ghostStressCompleted) {
@@ -760,6 +762,10 @@ internal object FocusedSmokeRuntime {
     }
 
     private fun prepareSmokeGear(player: EntityPlayerMP, plan: FocusedSmokePlan) {
+        if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.gunShowTest")) {
+            // 副手放一把手枪，第三人称下应挂在腰间（display 的 offhand_show）
+            player.setHeldItem(net.minecraft.util.EnumHand.OFF_HAND, createGunStack(ResourceLocation("tacz", "glock_17")))
+        }
         if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.fovTest")) {
             // 速度 II：原版会因移动速度属性放大视野，持枪时应被固定
             player.addPotionEffect(net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.SPEED, 20 * 600, 1))
