@@ -292,12 +292,18 @@ trap cleanup EXIT INT TERM
 
 cd "$ROOT_DIR"
 
-# CraftTweaker 测试脚本：启用时复制到 run/scripts，否则移除，避免影响其他测试
+# CraftTweaker / GroovyScript 测试脚本：启用时复制到运行目录，否则移除，避免影响其他测试
 mkdir -p "$ROOT_DIR/run/scripts"
 if [[ "${FOCUSED_SMOKE_WITH_CRAFTTWEAKER:-false}" == "true" ]]; then
   cp "$SCRIPT_DIR/focused_smoke/crafttweaker_gunsmith_test.zs" "$ROOT_DIR/run/scripts/tacz_focused_smoke_test.zs"
 else
   rm -f "$ROOT_DIR/run/scripts/tacz_focused_smoke_test.zs"
+fi
+mkdir -p "$ROOT_DIR/run/groovy/postInit"
+if [[ "${FOCUSED_SMOKE_WITH_GROOVYSCRIPT:-false}" == "true" ]]; then
+  cp "$SCRIPT_DIR/focused_smoke/groovyscript_gunsmith_test.groovy" "$ROOT_DIR/run/groovy/postInit/tacz_focused_smoke_test.groovy"
+else
+  rm -f "$ROOT_DIR/run/groovy/postInit/tacz_focused_smoke_test.groovy"
 fi
 
 GRADLE_CMD=(
@@ -306,6 +312,7 @@ GRADLE_CMD=(
   "-Ptacz.devSrp=${FOCUSED_SMOKE_WITH_SRP:-false}"
   "-Ptacz.devAquaAcrobatics=${FOCUSED_SMOKE_WITH_AQUA_ACROBATICS:-false}"
   "-Ptacz.devCraftTweaker=${FOCUSED_SMOKE_WITH_CRAFTTWEAKER:-false}"
+  "-Ptacz.devGroovyScript=${FOCUSED_SMOKE_WITH_GROOVYSCRIPT:-false}"
   -Dtacz.focusedSmoke=true
   -Dtacz.focusedSmoke.autoWorld=true
   "-Dtacz.focusedSmoke.worldFolder=${WORLD_FOLDER}"

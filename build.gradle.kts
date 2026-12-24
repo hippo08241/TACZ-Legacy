@@ -205,6 +205,11 @@ dependencies {
     if (project.findProperty("tacz.devCraftTweaker")?.toString()?.toBoolean() == true) {
         runtimeOnly(rfg.deobf(files(craftTweakerDedupedJar())))
     }
+    // GroovyScript（可选）：mods.tacz.gun_smith_table 脚本接口
+    compileOnly(rfg.deobf("curse.maven:groovyscript-687577:7925117"))
+    if (project.findProperty("tacz.devGroovyScript")?.toString()?.toBoolean() == true) {
+        runtimeOnly(rfg.deobf("curse.maven:groovyscript-687577:7925117"))
+    }
     // 호환성 테스트용: -Ptacz.devSrp=true 일 때만 개발 클라이언트에 Scape and Run: Parasites를 넣는다
     if (project.findProperty("tacz.devSrp")?.toString()?.toBoolean() == true) {
         runtimeOnly(rfg.deobf("curse.maven:scape-and-run-parasites-348025:8787918"))

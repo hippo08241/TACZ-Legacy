@@ -1360,7 +1360,7 @@ internal object FocusedSmokeRuntime {
         }
     }
 
-    // ---- 脚本配方测试：CraftTweaker 脚本（scripts/focused_smoke/crafttweaker_gunsmith_test.zs）的修改应体现在工作台配方里 ----
+    // ---- 脚本配方测试：CraftTweaker / GroovyScript 测试脚本（scripts/focused_smoke/）的修改应体现在工作台配方里 ----
 
     private var scriptRecipeChecked: Boolean = false
 
@@ -1378,13 +1378,15 @@ internal object FocusedSmokeRuntime {
         val bulk = recipes[ResourceLocation("tacz_test", "ammo/bulk_9mm")]
         val aa12Removed = ResourceLocation("tacz", "gun/aa12") !in recipes
         val ak47Removed = recipes.values.none { (it.result.item as? IGun)?.getGunId(it.result) == ResourceLocation("tacz", "ak47") }
+        // 按结果移除只应影响 AK47，其余枪包配方（例如 M4A1）必须保留
+        val m4PackKept = ResourceLocation("tacz", "gun/m4a1") in recipes
         val gunTable = com.tacz.legacy.api.DefaultAssets.DEFAULT_BLOCK_ID
         val cheapVisible = runtime.visibleRecipes(gunTable, null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == cheap?.id }
         val bulkInGunTable = runtime.visibleRecipes(gunTable, null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == bulk?.id }
         val bulkInAmmoTable = runtime.visibleRecipes(ResourceLocation("tacz", "ammo_workbench"), null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == bulk?.id }
         log("SCRIPT_RECIPE_TEST cheap=${cheap?.group}/${cheap?.materials?.map { it.count }} cheapVisible=$cheapVisible bulk=${bulk?.result?.count}@${bulk?.group} " +
-            "bulkInGunTable=$bulkInGunTable bulkInAmmoTable=$bulkInAmmoTable aa12Removed=$aa12Removed ak47Removed=$ak47Removed total=${recipes.size}")
-        if (cheap == null || !cheapVisible || bulk == null || bulkInGunTable || !bulkInAmmoTable || !aa12Removed || !ak47Removed) {
+            "bulkInGunTable=$bulkInGunTable bulkInAmmoTable=$bulkInAmmoTable aa12Removed=$aa12Removed ak47Removed=$ak47Removed m4PackKept=$m4PackKept total=${recipes.size}")
+        if (cheap == null || !cheapVisible || bulk == null || bulkInGunTable || !bulkInAmmoTable || !aa12Removed || !ak47Removed || !m4PackKept) {
             markFailure("script_recipes")
         }
     }

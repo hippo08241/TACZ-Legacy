@@ -43,7 +43,7 @@
 
 - [x] 네더라이트, 구리 등의 조합법 호환성
 - [x] CraftTweaker 호환성 — `mods.tacz.GunSmithTable`로 제작대 레시피 추가/제거 (README 참고)
-- [ ] GroovyScript 호환성
+- [x] GroovyScript 호환성 — `mods.tacz.gun_smith_table`로 제작대 레시피 추가/제거, `/gs reload` 지원 (README 참고)
 - [ ] 총기를 사용할 수 있는 NPC 추가
 ## 원작 TACZ(1.20.1) 대비 플레이 체감 차이
 
