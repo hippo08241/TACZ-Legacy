@@ -284,3 +284,5 @@ message.tacz.crawl.require_aqua_acrobatics=Crawling requires the Aqua Acrobatics
 tile.tacz.gun_display_case.name=Gun Display Case
 gui.tacz.display_case.locked_hint=It's locked. [%s] to unlock.
 gui.tacz.display_case.unlocked_hint=It's unlocked. [%s] to lock.
+tile.tacz.gun_pegboard.name=Pegboard
+tile.tacz.glow_gun_pegboard.name=Glow Pegboard

@@ -1,0 +1,10 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": ["IBI", "BTB", "IBI"],
+  "key": {
+    "I": {"type": "forge:ore_dict", "ore": "ingotIron"},
+    "B": {"item": "minecraft:iron_bars"},
+    "T": {"item": "minecraft:iron_trapdoor"}
+  },
+  "result": {"item": "tacz:gun_pegboard", "count": 9}
+}

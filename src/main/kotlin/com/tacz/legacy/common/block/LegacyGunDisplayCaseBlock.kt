@@ -47,7 +47,7 @@ import java.util.ArrayDeque
  * 1.12 的元数据只存朝向与锁定状态；四个方向的连接在 [getActualState] 中按相邻方块计算。
  * 上游放置时按 Shift 可以不与相邻展示柜相连，这里没有保留这个细节。
  */
-internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, Material.IRON, SoundType.GLASS) {
+internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, Material.IRON, SoundType.GLASS), DisplayGridBlock {
     init {
         setHardness(0.5f)
         // 1.12 的爆炸抗性 = resistance * 3 / 5；上游为 1200
@@ -204,7 +204,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
     }
 
     /** 左键取出（由 [com.tacz.legacy.common.event.GunDisplayCaseEvents] 调用）：生存模式掉落，创造模式直接移除（潜行时也掉落） */
-    internal fun takeItem(world: World, pos: BlockPos, state: IBlockState, player: EntityPlayer, hitX: Double, hitY: Double, hitZ: Double): Boolean {
+    override fun takeItem(world: World, pos: BlockPos, state: IBlockState, player: EntityPlayer, hitX: Double, hitY: Double, hitZ: Double): Boolean {
         if (state.getValue(LOCKED)) {
             return false
         }
@@ -223,6 +223,15 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
             }
         }
         return true
+    }
+
+    /** 只有解锁时才高亮单个展示格 */
+    override fun highlightBox(world: World, pos: BlockPos, state: IBlockState, hitX: Double, hitY: Double, hitZ: Double): AxisAlignedBB? {
+        if (state.getValue(LOCKED)) {
+            return null
+        }
+        val slot = slotAt(state, hitX, hitY, hitZ)
+        return if (slot < 0) null else DisplayGridGeometry.slotBox(state.getValue(FACING), slot)
     }
 
     override fun breakBlock(worldIn: World, pos: BlockPos, state: IBlockState) {
@@ -267,9 +276,6 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         internal val DOWN: PropertyBool = PropertyBool.create("down")
 
         private const val MAX_GROUP_TOGGLE: Int = 512
-        internal const val GRID_SIZE: Int = 4
-        internal const val SLOT_COUNT: Int = GRID_SIZE * GRID_SIZE
-        private const val BACK_PANEL_THICKNESS: Double = 3.0 / 16.0
 
         internal fun leftOf(facing: EnumFacing): EnumFacing = facing.rotateYCCW()
 
@@ -286,40 +292,9 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
             return item is IGun || item is IAttachment || item is IAmmo || item is IAmmoBox
         }
 
-        /** 方块内坐标（0~1）→ 展示格编号；行从下往上、列从正面看从左往右 */
-        internal fun slotAt(state: IBlockState, x: Double, y: Double, z: Double): Int {
-            val u = when (state.getValue(FACING)) {
-                EnumFacing.SOUTH -> 1.0 - x
-                EnumFacing.EAST -> z
-                EnumFacing.WEST -> 1.0 - z
-                else -> x
-            }
-            if (u < 0 || u >= 1 || y < 0 || y >= 1) {
-                return -1
-            }
-            val col = minOf((u * GRID_SIZE).toInt(), GRID_SIZE - 1)
-            val row = minOf((y * GRID_SIZE).toInt(), GRID_SIZE - 1)
-            return row * GRID_SIZE + col
-        }
-
-        /** 展示格在背板前的高亮框（方块内坐标） */
-        internal fun slotBox(state: IBlockState, slot: Int): AxisAlignedBB {
-            val row = slot / GRID_SIZE
-            val col = slot % GRID_SIZE
-            val minU = col / GRID_SIZE.toDouble()
-            val maxU = (col + 1) / GRID_SIZE.toDouble()
-            val minY = row / GRID_SIZE.toDouble()
-            val maxY = (row + 1) / GRID_SIZE.toDouble()
-            val near = BACK_PANEL_THICKNESS + 0.004
-            val far = near + 0.0125
-            val box = when (state.getValue(FACING)) {
-                EnumFacing.SOUTH -> AxisAlignedBB(1.0 - maxU, minY, near, 1.0 - minU, maxY, far)
-                EnumFacing.EAST -> AxisAlignedBB(near, minY, minU, far, maxY, maxU)
-                EnumFacing.WEST -> AxisAlignedBB(1.0 - far, minY, 1.0 - maxU, 1.0 - near, maxY, 1.0 - minU)
-                else -> AxisAlignedBB(minU, minY, 1.0 - far, maxU, maxY, 1.0 - near)
-            }
-            return box.grow(0.002)
-        }
+        /** 方块内坐标（0~1）→ 展示格编号；行从下往上 */
+        internal fun slotAt(state: IBlockState, x: Double, y: Double, z: Double): Int =
+            DisplayGridGeometry.faceSlot(state.getValue(FACING), x, y, z)
 
         private fun box(x0: Int, y0: Int, z0: Int, x1: Int, y1: Int, z1: Int): AxisAlignedBB =
             AxisAlignedBB(x0 / 16.0, y0 / 16.0, z0 / 16.0, x1 / 16.0, y1 / 16.0, z1 / 16.0)

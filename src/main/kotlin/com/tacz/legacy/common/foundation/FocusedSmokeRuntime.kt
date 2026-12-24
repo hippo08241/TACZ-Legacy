@@ -1185,6 +1185,40 @@ internal object FocusedSmokeRuntime {
         if (!(placedGun && placedGun2 && rotated && rejected && connectedRight && lockedBoth) || te?.getItem(0)?.isEmpty != false || te2?.getRotation(15) != 1) {
             markFailure("display_case_interaction")
         }
+
+        // 洞洞板：在展示柜另一侧放一块，再在它正前方放一块垂直的，拼成转角；主面和折面各挂一件物品
+        val pegboard = com.tacz.legacy.common.block.LegacyBlocks.GLOW_GUN_PEGBOARD
+        val boardA = base.offset(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing), 3)
+        val boardB = boardA.offset(facing)
+        val sideFacing = facing.rotateYCCW()
+        world.setBlockState(boardA, pegboard.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunPegboardBlock.FACING, facing), 3)
+        world.setBlockState(boardB, pegboard.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunPegboardBlock.FACING, sideFacing), 3)
+        val shapeA = world.getBlockState(boardA).getActualState(world, boardA).getValue(com.tacz.legacy.common.block.LegacyGunPegboardBlock.SHAPE)
+        fun faceHit(face: net.minecraft.util.EnumFacing, faceSlot: Int): Triple<Float, Float, Float> {
+            val u = (faceSlot % 4 + 0.5f) / 4f
+            val y = (faceSlot / 4 + 0.5f) / 4f
+            val d = 3f / 16f
+            return when (face) {
+                net.minecraft.util.EnumFacing.SOUTH -> Triple(1f - u, y, d)
+                net.minecraft.util.EnumFacing.EAST -> Triple(d, y, u)
+                net.minecraft.util.EnumFacing.WEST -> Triple(1f - d, y, 1f - u)
+                else -> Triple(u, y, 1f - d)
+            }
+        }
+        fun hang(pos: net.minecraft.util.math.BlockPos, face: net.minecraft.util.EnumFacing, faceSlot: Int, stack: net.minecraft.item.ItemStack): Boolean {
+            player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, stack)
+            val (hx, hy, hz) = faceHit(face, faceSlot)
+            val result = pegboard.onBlockActivated(world, pos, world.getBlockState(pos), player, net.minecraft.util.EnumHand.MAIN_HAND, face, hx, hy, hz)
+            player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
+            return result
+        }
+        val hungMain = hang(boardA, facing, 5, createGunStack(gunId))
+        val hungCorner = hang(boardA, sideFacing, 6, createGunStack(gunId))
+        val peg = world.getTileEntity(boardA) as? com.tacz.legacy.common.block.entity.GunPegboardTileEntity
+        log("PEGBOARD_TEST shapeA=$shapeA hungMain=$hungMain hungCorner=$hungCorner main5=${peg?.getItem(5)?.displayName} corner22=${peg?.getItem(22)?.displayName} glowing=${peg?.isDisplayGlowing}")
+        if (shapeA != com.tacz.legacy.common.block.PegboardShape.CORNER_LEFT || !hungMain || !hungCorner || peg?.getItem(22)?.isEmpty != false) {
+            markFailure("pegboard_interaction")
+        }
     }
 
     // ---- 其他实体开火的第三人称枪口火焰测试：面前放一只持枪僵尸，服务端定时广播它的开火消息 ----

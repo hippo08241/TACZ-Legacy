@@ -292,3 +292,5 @@ message.tacz.crawl.require_aqua_acrobatics=기어가기는 Aqua Acrobatics 모�
 tile.tacz.gun_display_case.name=총기 진열장
 gui.tacz.display_case.locked_hint=잠겨 있습니다. [%s]를 입력하여 잠금을 해제하세요.
 gui.tacz.display_case.unlocked_hint=잠겨 있지 않습니다. [%s]를 입력하여 잠금 하세요.
+tile.tacz.gun_pegboard.name=타공판
+tile.tacz.glow_gun_pegboard.name=발광 타공판

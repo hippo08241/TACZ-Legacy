@@ -93,7 +93,11 @@ internal class ClientProxy : CommonProxy() {
         ClientRegistry.bindTileEntitySpecialRenderer(GunSmithTableTileEntity::class.java, GunSmithTableTileEntityRenderer())
         ClientRegistry.bindTileEntitySpecialRenderer(
             com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity::class.java,
-            com.tacz.legacy.client.renderer.block.GunDisplayCaseRenderer(),
+            com.tacz.legacy.client.renderer.block.DisplayGridRenderer(),
+        )
+        ClientRegistry.bindTileEntitySpecialRenderer(
+            com.tacz.legacy.common.block.entity.GunPegboardTileEntity::class.java,
+            com.tacz.legacy.client.renderer.block.DisplayGridRenderer(),
         )
         ModelRegisterer.registerAmmoBoxPropertyOverride()
 

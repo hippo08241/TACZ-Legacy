@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.block.entity
 
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
+import com.tacz.legacy.common.block.LegacyGunPegboardBlock
 import net.minecraft.block.state.IBlockState
 import net.minecraft.inventory.InventoryHelper
 import net.minecraft.item.ItemStack
@@ -15,23 +16,32 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.world.World
 import net.minecraftforge.common.util.Constants
 
-/** 枪械展示柜的 16 个展示格（移植自上游 GunDisplayCaseBlockEntity）。 */
-internal class GunDisplayCaseTileEntity : TileEntity() {
-    private val items: Array<ItemStack> = Array(LegacyGunDisplayCaseBlock.SLOT_COUNT) { ItemStack.EMPTY }
-    private val rotations: ByteArray = ByteArray(LegacyGunDisplayCaseBlock.SLOT_COUNT)
+/**
+ * 展示类方块（展示柜、洞洞板）的共同部分：按 4x4 网格编号的展示格，每格一件物品和 0~7 的旋转（每级 45 度）。
+ * 每个展示面占 16 个连续编号；洞洞板转角时第二面使用 16~31。
+ */
+internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : TileEntity() {
+    private val items: Array<ItemStack> = Array(slotCount) { ItemStack.EMPTY }
+    private val rotations: ByteArray = ByteArray(slotCount)
 
-    internal fun getItem(slot: Int): ItemStack = if (isValidSlot(slot)) items[slot] else ItemStack.EMPTY
+    /** 该格当前是否可用（洞洞板转角时部分列被折面挡住） */
+    internal open fun isSlotActive(slot: Int): Boolean = slot in 0 until slotCount
 
-    /** 0~7，每级 45 度 */
-    internal fun getRotation(slot: Int): Int = if (isValidSlot(slot)) rotations[slot].toInt() and 7 else 0
+    /** 该格所在展示面的朝向 */
+    internal abstract fun slotFacing(slot: Int): EnumFacing
 
-    internal fun facing(): EnumFacing {
-        val state = world?.getBlockState(pos)
-        return if (state != null && state.block is LegacyGunDisplayCaseBlock) state.getValue(LegacyGunDisplayCaseBlock.FACING) else EnumFacing.NORTH
-    }
+    /** 物品是否以满亮度显示 */
+    internal abstract val isDisplayGlowing: Boolean
+
+    /** 物品掉落的方向（展示面正前方） */
+    protected open fun dropFacing(): EnumFacing = slotFacing(0)
+
+    internal fun getItem(slot: Int): ItemStack = if (isSlotActive(slot)) items[slot] else ItemStack.EMPTY
+
+    internal fun getRotation(slot: Int): Int = if (slot in 0 until slotCount) rotations[slot].toInt() and 7 else 0
 
     internal fun setItem(slot: Int, stack: ItemStack): Boolean {
-        if (!isValidSlot(slot) || !items[slot].isEmpty || stack.isEmpty) {
+        if (!isSlotActive(slot) || !items[slot].isEmpty || stack.isEmpty) {
             return false
         }
         items[slot] = stack.copy().apply { count = 1 }
@@ -41,7 +51,7 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
     }
 
     internal fun rotateItem(slot: Int): Boolean {
-        if (!isValidSlot(slot) || items[slot].isEmpty) {
+        if (!isSlotActive(slot) || items[slot].isEmpty) {
             return false
         }
         rotations[slot] = ((rotations[slot] + 1) and 7).toByte()
@@ -51,41 +61,43 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
 
     internal fun dropItem(slot: Int): Boolean {
         val world = world ?: return false
-        if (!isValidSlot(slot) || items[slot].isEmpty) {
+        if (!isSlotActive(slot) || items[slot].isEmpty) {
             return false
         }
         spawn(world, items[slot])
-        items[slot] = ItemStack.EMPTY
-        rotations[slot] = 0
+        clearSlot(slot)
         update()
         return true
     }
 
     internal fun removeItem(slot: Int): Boolean {
-        if (!isValidSlot(slot) || items[slot].isEmpty) {
+        if (!isSlotActive(slot) || items[slot].isEmpty) {
             return false
         }
-        items[slot] = ItemStack.EMPTY
-        rotations[slot] = 0
+        clearSlot(slot)
         update()
         return true
     }
 
+    /** 拆除方块时掉落全部物品（包括转角变化后被挡住的格子，避免物品丢失） */
     internal fun dropAllItems() {
         val world = world ?: return
         for (slot in items.indices) {
             if (!items[slot].isEmpty) {
                 spawn(world, items[slot])
-                items[slot] = ItemStack.EMPTY
-                rotations[slot] = 0
+                clearSlot(slot)
             }
         }
         markDirty()
     }
 
-    /** 掉落在展示柜正面一格 */
+    private fun clearSlot(slot: Int) {
+        items[slot] = ItemStack.EMPTY
+        rotations[slot] = 0
+    }
+
     private fun spawn(world: World, stack: ItemStack) {
-        val front: BlockPos = pos.offset(facing())
+        val front: BlockPos = pos.offset(dropFacing())
         InventoryHelper.spawnItemStack(world, front.x + 0.5, front.y + 0.5, front.z + 0.5, stack.copy())
     }
 
@@ -96,8 +108,6 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
         world.notifyBlockUpdate(pos, state, state, 3)
     }
 
-    private fun isValidSlot(slot: Int): Boolean = slot in 0 until LegacyGunDisplayCaseBlock.SLOT_COUNT
-
     override fun readFromNBT(compound: NBTTagCompound) {
         super.readFromNBT(compound)
         items.fill(ItemStack.EMPTY)
@@ -106,7 +116,7 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
         for (i in 0 until list.tagCount()) {
             val entry = list.getCompoundTagAt(i)
             val slot = entry.getByte(SLOT_TAG).toInt() and 255
-            if (isValidSlot(slot) && entry.hasKey(ITEM_TAG, Constants.NBT.TAG_COMPOUND)) {
+            if (slot in 0 until slotCount && entry.hasKey(ITEM_TAG, Constants.NBT.TAG_COMPOUND)) {
                 items[slot] = ItemStack(entry.getCompoundTag(ITEM_TAG))
             }
         }
@@ -132,7 +142,7 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
         return tag
     }
 
-    // 只有朝向/锁定（元数据）变化时保留 TileEntity；换成别的方块才重建
+    // 朝向/锁定等元数据变化时保留 TileEntity，只有换成别的方块才重建
     override fun shouldRefresh(world: World, pos: BlockPos, oldState: IBlockState, newSate: IBlockState): Boolean =
         oldState.block !== newSate.block
 
@@ -146,10 +156,44 @@ internal class GunDisplayCaseTileEntity : TileEntity() {
 
     override fun getRenderBoundingBox(): AxisAlignedBB = AxisAlignedBB(pos.add(-2, -2, -2), pos.add(3, 3, 3))
 
-    private companion object {
-        const val ITEMS_TAG: String = "Items"
-        const val SLOT_TAG: String = "Slot"
-        const val ITEM_TAG: String = "Item"
-        const val ROTATIONS_TAG: String = "Rotations"
+    internal companion object {
+        internal const val GRID_SIZE: Int = 4
+        internal const val SLOTS_PER_FACE: Int = GRID_SIZE * GRID_SIZE
+        private const val ITEMS_TAG: String = "Items"
+        private const val SLOT_TAG: String = "Slot"
+        private const val ITEM_TAG: String = "Item"
+        private const val ROTATIONS_TAG: String = "Rotations"
     }
+}
+
+/** 枪械展示柜（上游 GunDisplayCaseBlockEntity）：一个展示面，物品满亮度显示。 */
+internal class GunDisplayCaseTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE) {
+    override fun slotFacing(slot: Int): EnumFacing {
+        val state = world?.getBlockState(pos)
+        return if (state != null && state.block is LegacyGunDisplayCaseBlock) state.getValue(LegacyGunDisplayCaseBlock.FACING) else EnumFacing.NORTH
+    }
+
+    override val isDisplayGlowing: Boolean get() = true
+}
+
+/** 洞洞板（上游 GunPegboardBlockEntity）：转角时有第二个展示面，发光洞洞板的物品满亮度显示。 */
+internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2) {
+    private fun actualState(): IBlockState? {
+        val world = world ?: return null
+        val state = world.getBlockState(pos)
+        return if (state.block is LegacyGunPegboardBlock) state.getActualState(world, pos) else null
+    }
+
+    override fun isSlotActive(slot: Int): Boolean {
+        val state = actualState() ?: return false
+        return LegacyGunPegboardBlock.isSlotActive(state, slot)
+    }
+
+    override fun slotFacing(slot: Int): EnumFacing {
+        val state = actualState() ?: return EnumFacing.NORTH
+        return LegacyGunPegboardBlock.slotFacing(state, slot)
+    }
+
+    override val isDisplayGlowing: Boolean
+        get() = (world?.getBlockState(pos)?.block as? LegacyGunPegboardBlock)?.glowing == true
 }

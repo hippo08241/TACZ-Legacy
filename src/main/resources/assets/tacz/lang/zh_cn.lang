@@ -323,3 +323,5 @@ message.tacz.crawl.require_aqua_acrobatics=趴下需要安装 Aqua Acrobatics �
 tile.tacz.gun_display_case.name=枪械展示柜
 gui.tacz.display_case.locked_hint=已上锁。[%s] 解锁。
 gui.tacz.display_case.unlocked_hint=已解锁。[%s] 上锁。
+tile.tacz.gun_pegboard.name=挂板
+tile.tacz.glow_gun_pegboard.name=发光挂板

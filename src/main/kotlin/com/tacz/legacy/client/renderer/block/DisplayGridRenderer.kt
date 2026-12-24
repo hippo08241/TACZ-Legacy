@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.renderer.block
 
-import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
-import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
+import com.tacz.legacy.common.block.entity.DisplayGridTileEntity
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.OpenGlHelper
@@ -13,22 +12,24 @@ import net.minecraft.util.EnumFacing
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 
-/** 展示柜内物品渲染（上游 GunDisplayCaseRenderer + DisplayItemTransforms），满亮度显示。 */
+/**
+ * 展示柜与洞洞板上的物品渲染（上游 GunDisplayCaseRenderer / GunPegboardRenderer + DisplayItemTransforms）。
+ * 展示柜和发光洞洞板满亮度显示，普通洞洞板使用方块所在位置的光照。
+ */
 @SideOnly(Side.CLIENT)
-internal class GunDisplayCaseRenderer : TileEntitySpecialRenderer<GunDisplayCaseTileEntity>() {
-    override fun render(te: GunDisplayCaseTileEntity, x: Double, y: Double, z: Double, partialTicks: Float, destroyStage: Int, alpha: Float) {
-        val facing = te.facing()
+internal class DisplayGridRenderer<T : DisplayGridTileEntity> : TileEntitySpecialRenderer<T>() {
+    override fun render(te: T, x: Double, y: Double, z: Double, partialTicks: Float, destroyStage: Int, alpha: Float) {
         var anyItem = false
-        for (slot in 0 until LegacyGunDisplayCaseBlock.SLOT_COUNT) {
+        for (slot in 0 until te.slotCount) {
             val stack = te.getItem(slot)
             if (stack.isEmpty) {
                 continue
             }
             if (!anyItem) {
                 anyItem = true
-                beginItems()
+                beginItems(te.isDisplayGlowing)
             }
-            renderSlotItem(stack, facing, slot, te.getRotation(slot), x, y, z)
+            renderSlotItem(stack, te.slotFacing(slot), slot % DisplayGridTileEntity.SLOTS_PER_FACE, te.getRotation(slot), x, y, z)
         }
         if (anyItem) {
             endItems()
@@ -38,10 +39,12 @@ internal class GunDisplayCaseRenderer : TileEntitySpecialRenderer<GunDisplayCase
     private var previousLightX: Float = 0f
     private var previousLightY: Float = 0f
 
-    private fun beginItems() {
+    private fun beginItems(glowing: Boolean) {
         previousLightX = OpenGlHelper.lastBrightnessX
         previousLightY = OpenGlHelper.lastBrightnessY
-        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f)
+        if (glowing) {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240f, 240f)
+        }
         RenderHelper.enableStandardItemLighting()
     }
 
@@ -51,7 +54,7 @@ internal class GunDisplayCaseRenderer : TileEntitySpecialRenderer<GunDisplayCase
     }
 
     private fun renderSlotItem(stack: ItemStack, facing: EnumFacing, slot: Int, rotation: Int, x: Double, y: Double, z: Double) {
-        val grid = LegacyGunDisplayCaseBlock.GRID_SIZE
+        val grid = DisplayGridTileEntity.GRID_SIZE
         val row = slot / grid
         val col = slot % grid
         val localX = (col + 0.5) / grid - 0.5
@@ -66,8 +69,8 @@ internal class GunDisplayCaseRenderer : TileEntitySpecialRenderer<GunDisplayCase
         GlStateManager.popMatrix()
     }
 
-    // 展示柜可能连成一大面墙，离开视野边缘时也要继续渲染
-    override fun isGlobalRenderer(te: GunDisplayCaseTileEntity): Boolean = true
+    // 展示柜/洞洞板可能连成一大面墙，离开视野边缘时也要继续渲染
+    override fun isGlobalRenderer(te: T): Boolean = true
 
     private companion object {
         /** 物品贴近背板：0.4375 - 背板厚度 3/16 */

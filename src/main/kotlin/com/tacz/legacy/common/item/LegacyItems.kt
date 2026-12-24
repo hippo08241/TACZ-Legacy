@@ -58,6 +58,8 @@ internal object LegacyItems {
     internal val STATUE: LegacyBlockItem = createBlockItem(LegacyBlocks.STATUE)
     /** 展示柜等普通装饰方块：可堆叠 64，不带工作台的 BlockId */
     internal val GUN_DISPLAY_CASE: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_DISPLAY_CASE)
+    internal val GUN_PEGBOARD: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_PEGBOARD)
+    internal val GLOW_GUN_PEGBOARD: ItemBlock = createPlainBlockItem(LegacyBlocks.GLOW_GUN_PEGBOARD)
 
     internal val allItems: List<Item> = listOf(
         MODERN_KINETIC_GUN,
@@ -72,6 +74,8 @@ internal object LegacyItems {
         TARGET,
         STATUE,
         GUN_DISPLAY_CASE,
+        GUN_PEGBOARD,
+        GLOW_GUN_PEGBOARD,
     )
 
     internal fun registerAll(registry: IForgeRegistry<Item>): Unit {

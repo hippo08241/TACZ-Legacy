@@ -284,3 +284,5 @@ message.tacz.crawl.require_aqua_acrobatics=Crawling requires the Aqua Acrobatics
 tile.tacz.gun_display_case.name=Оружейная витрина
 gui.tacz.display_case.locked_hint=Она заблокирована. Нажмите [%s], чтобы разблокировать.
 gui.tacz.display_case.unlocked_hint=Она разблокирована. Нажмите [%s], чтобы заблокировать.
+tile.tacz.gun_pegboard.name=Пегборд
+tile.tacz.glow_gun_pegboard.name=Светящийся пегборд
