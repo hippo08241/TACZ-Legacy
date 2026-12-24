@@ -72,8 +72,11 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             return
         }
 
-        // Item presentation contexts → flat slot texture
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType)) {
+        // Item presentation contexts → flat slot texture.
+        // FIXED（展示框、第三人称挂在身上的枪）与上游一致渲染 3D 模型，位置由模型的 fixed 定位组决定
+        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) &&
+            transformType != ItemCameraTransforms.TransformType.FIXED
+        ) {
             renderSlotTexture(display)
             return
         }

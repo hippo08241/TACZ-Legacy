@@ -76,6 +76,12 @@ public class GunDisplay {
     @Nullable
     @SerializedName("muzzle_flash")
     private MuzzleFlash muzzleFlash;
+    @SerializedName("offhand_show")
+    private LayerGunShow offhandShow = new LayerGunShow();
+    /** 键为快捷栏槽位（"0"~"8"），只有列出的槽位才会在第三人称下挂在身上 */
+    @Nullable
+    @SerializedName("hotbar_show")
+    private Map<String, LayerGunShow> hotbarShow = null;
     @Nullable
     @SerializedName("laser")
     private LaserConfig laserConfig;
@@ -180,6 +186,15 @@ public class GunDisplay {
     @Nullable
     public MuzzleFlash getMuzzleFlash() {
         return muzzleFlash;
+    }
+
+    public LayerGunShow getOffhandShow() {
+        return offhandShow == null ? new LayerGunShow() : offhandShow;
+    }
+
+    @Nullable
+    public Map<String, LayerGunShow> getHotbarShow() {
+        return hotbarShow;
     }
 
     public float getIronZoom() {
