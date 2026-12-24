@@ -1,0 +1,138 @@
+package com.tacz.legacy.common.config
+
+import io.netty.buffer.ByteBuf
+import net.minecraftforge.common.config.Configuration
+import net.minecraftforge.fml.common.network.ByteBufUtils
+import kotlin.reflect.KMutableProperty1
+
+/**
+ * 설정 항목 하나: 파일의 키·분류·설명과, 값을 담는 객체(…ConfigValues)의 속성.
+ * 기본값은 값 객체의 기본값을 그대로 쓴다 — 기본값을 한 곳에만 적기 위해서다.
+ * 같은 정의로 파일 읽기와 네트워크 동기화(서버 설정)를 모두 처리한다.
+ */
+internal sealed class ConfigOption<V : Any, T>(
+    internal val key: String,
+    internal val category: String,
+    internal val comment: String,
+    internal val property: KMutableProperty1<V, T>,
+) {
+    /** 파일에서 읽어 [target]에 넣는다. 파일에 없는 항목은 [defaults]의 값으로 추가된다. */
+    internal abstract fun load(cfg: Configuration, target: V, defaults: V)
+
+    internal abstract fun write(buf: ByteBuf, source: V)
+
+    internal abstract fun read(buf: ByteBuf, target: V)
+}
+
+internal class BooleanOption<V : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, Boolean>,
+) : ConfigOption<V, Boolean>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        property.set(target, cfg.getBoolean(key, category, property.get(defaults), comment))
+    }
+
+    /** 값을 바꾸고 파일의 항목에도 반영한다(저장은 호출한 쪽에서). */
+    internal fun store(cfg: Configuration, target: V, defaults: V, value: Boolean) {
+        property.set(target, value)
+        cfg.get(category, key, property.get(defaults)).set(value)
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        buf.writeBoolean(property.get(source))
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        property.set(target, buf.readBoolean())
+    }
+}
+
+internal class IntOption<V : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, Int>,
+    private val min: Int,
+    private val max: Int,
+) : ConfigOption<V, Int>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        property.set(target, cfg.getInt(key, category, property.get(defaults), min, max, comment))
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        buf.writeInt(property.get(source))
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        property.set(target, buf.readInt())
+    }
+}
+
+/** 파일에는 float로 저장되고(기존 파일 형식 유지) 값 객체에는 double로 담기는 항목 */
+internal class FloatOption<V : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, Double>,
+    private val min: Float,
+    private val max: Float,
+) : ConfigOption<V, Double>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        property.set(target, cfg.getFloat(key, category, property.get(defaults).toFloat(), min, max, comment).toDouble())
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        buf.writeDouble(property.get(source))
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        property.set(target, buf.readDouble())
+    }
+}
+
+internal class StringOption<V : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, String>,
+) : ConfigOption<V, String>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        property.set(target, cfg.getString(key, category, property.get(defaults), comment))
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        ByteBufUtils.writeUTF8String(buf, property.get(source))
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        property.set(target, ByteBufUtils.readUTF8String(buf))
+    }
+}
+
+internal class StringListOption<V : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, List<String>>,
+) : ConfigOption<V, List<String>>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        property.set(target, cfg.getStringList(key, category, property.get(defaults).toTypedArray(), comment).toList())
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        val values = property.get(source)
+        ByteBufUtils.writeVarInt(buf, values.size, 5)
+        values.forEach { ByteBufUtils.writeUTF8String(buf, it) }
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        val size = ByteBufUtils.readVarInt(buf, 5).coerceIn(0, MAX_SYNCED_LIST_SIZE)
+        property.set(target, List(size) { ByteBufUtils.readUTF8String(buf) })
+    }
+
+    private companion object {
+        const val MAX_SYNCED_LIST_SIZE: Int = 4096
+    }
+}

@@ -1,0 +1,155 @@
+package com.tacz.legacy.common.config
+
+/**
+ * 모든 설정 항목의 정의(파일 키·분류·설명·범위). 키와 분류는 원작 TACZ의 설정 이름을 따른다.
+ * 기본값은 [ConfigValues.kt]의 값 객체에 있다.
+ */
+internal object ConfigDefinitions {
+    internal const val PRELOAD_GUNPACK_CATEGORY_COMMENT: String =
+        "When enabled, the mod will not try to overwrite the default pack under .minecraft/tacz.\n" +
+            "Since 1.0.4, the overwriting only runs when the client or dedicated server starts."
+
+    internal val PRELOAD: List<ConfigOption<PreloadConfigValues, *>> = listOf(
+        BooleanOption("DefaultPackDebug", "gunpack", "When enabled, the default exported gun pack will not be overwritten.", PreloadConfigValues::defaultPackDebug),
+    )
+
+    internal val COMMON: List<ConfigOption<CommonConfigValues, *>> = listOf(
+        IntOption("DefaultGunFireSoundDistance", "gun", "The default fire sound range (block).", CommonConfigValues::defaultGunFireSoundDistance, 0, Int.MAX_VALUE),
+        IntOption("DefaultGunSilenceSoundDistance", "gun", "The silencer default fire sound range (block).", CommonConfigValues::defaultGunSilenceSoundDistance, 0, Int.MAX_VALUE),
+        IntOption("DefaultGunOtherSoundDistance", "gun", "The range (block) of other gun sounds, reloading sounds, etc.", CommonConfigValues::defaultGunOtherSoundDistance, 0, Int.MAX_VALUE),
+        BooleanOption("CreativePlayerConsumeAmmo", "gun", "Whether or not the player will consume ammo in creative mode.", CommonConfigValues::creativePlayerConsumeAmmo),
+        BooleanOption("AutoReloadWhenRespawn", "gun", "Auto reload all guns in the player inventory after respawn.", CommonConfigValues::autoReloadWhenRespawn),
+
+        BooleanOption("ExplosiveAmmoDestroysBlock", "ammo", "Warning: Ammo with explosive properties can break blocks.", CommonConfigValues::explosiveAmmoDestroysBlock),
+        BooleanOption("ExplosiveAmmoFire", "ammo", "Warning: Ammo with explosive properties can set surroundings on fire.", CommonConfigValues::explosiveAmmoFire),
+        BooleanOption("ExplosiveAmmoKnockBack", "ammo", "Ammo with explosive properties can add knockback effect.", CommonConfigValues::explosiveAmmoKnockBack),
+        IntOption("ExplosiveAmmoVisibleDistance", "ammo", "The distance at which the explosion effect can be seen.", CommonConfigValues::explosiveAmmoVisibleDistance, 0, Int.MAX_VALUE),
+        StringListOption("TeleportDodgeEntityIds", "ammo", "Entity IDs that dodge indirect damage. Bullets bypass this for listed entities.", CommonConfigValues::teleportDodgeEntityIds),
+        StringListOption("PassThroughBlocks", "ammo", "Those blocks that the ammo can pass through.", CommonConfigValues::passThroughBlocks),
+        BooleanOption("DestroyGlass", "ammo", "Whether a ammo can break glass.", CommonConfigValues::destroyGlass),
+        BooleanOption("IgniteBlock", "ammo", "Whether ammo can ignite blocks.", CommonConfigValues::igniteBlock),
+        BooleanOption("IgniteEntity", "ammo", "Whether ammo can ignite entities.", CommonConfigValues::igniteEntity),
+        FloatOption("GlobalBulletSpeedModifier", "ammo", "Global bullet speed modifier.", CommonConfigValues::globalBulletSpeedModifier, 0.01f, 20.0f),
+
+        BooleanOption("DefaultPackDebug", "other", "Deprecated: now move to .minecraft/tacz/tacz-pre.cfg or config/tacz/tacz-pre.cfg.", CommonConfigValues::legacyDefaultPackDebug),
+        IntOption("TargetSoundDistance", "other", "The farthest sound distance of the target, including minecarts type.", CommonConfigValues::targetSoundDistance, 0, Int.MAX_VALUE),
+        FloatOption("ServerHitboxOffset", "other", "DEV: Server hitbox offset.", CommonConfigValues::serverHitboxOffset, -1024.0f, 1024.0f),
+        BooleanOption("ServerHitboxLatencyFix", "other", "Server hitbox latency fix.", CommonConfigValues::serverHitboxLatencyFix),
+        FloatOption(
+            "ServerHitboxLatencyMaxSaveMs", "other", "The maximum latency (in milliseconds) for the server hitbox latency fix saved.",
+            CommonConfigValues::serverHitboxLatencyMaxSaveMs, 250.0f, 60000.0f,
+        ),
+    )
+
+    internal val CLIENT: List<ConfigOption<ClientConfigValues, *>> = listOf(
+        BooleanOption("HoldToAim", "key", "Hold right mouse button to aim.", ClientConfigValues::holdToAim),
+        BooleanOption("HoldToCrawl", "key", "Hold the crawl button to crawl.", ClientConfigValues::holdToCrawl),
+        BooleanOption("AutoReload", "key", "Try to reload automatically when the gun is empty.", ClientConfigValues::autoReload),
+
+        BooleanOption("EnableLaserFadeOut", "render", "Apply fade-out effect on the laser beam.", ClientConfigValues::enableLaserFadeOut),
+        IntOption("GunLodRenderDistance", "render", "How far to display the LOD model, 0 means always display.", ClientConfigValues::gunLodRenderDistance, 0, Int.MAX_VALUE),
+        IntOption("BulletHoleParticleLife", "render", "The existence time of bullet hole particles, in tick.", ClientConfigValues::bulletHoleParticleLife, 0, Int.MAX_VALUE),
+        FloatOption(
+            "BulletHoleParticleFadeThreshold", "render", "The threshold for fading out when rendering bullet hole particles.",
+            ClientConfigValues::bulletHoleParticleFadeThreshold, 0.0f, 1.0f,
+        ),
+        StringOption("CrosshairType", "render", "The crosshair when holding a gun.", ClientConfigValues::crosshairType),
+        FloatOption("HitMarketStartPosition", "render", "The starting position of the hit marker.", ClientConfigValues::hitMarkerStartPosition, -1024.0f, 1024.0f),
+        BooleanOption("HeadShotDebugHitbox", "render", "Whether or not to display the head shot hitbox.", ClientConfigValues::headShotDebugHitbox),
+        BooleanOption("GunHUDEnable", "render", "Whether or not to display the gun HUD.", ClientConfigValues::gunHudEnable),
+        BooleanOption("KillAmountEnable", "render", "Whether or not to display the kill amount.", ClientConfigValues::killAmountEnable),
+        FloatOption("KillAmountDurationSecond", "render", "The duration of the kill amount, in second.", ClientConfigValues::killAmountDurationSecond, 0.0f, 600.0f),
+        IntOption(
+            "TargetRenderDistance", "render", "The farthest render distance of the target, including minecarts type.",
+            ClientConfigValues::targetRenderDistance, 0, Int.MAX_VALUE,
+        ),
+        BooleanOption("FirstPersonBulletTracerEnable", "render", "Whether or not to render first person bullet trail.", ClientConfigValues::firstPersonBulletTracerEnable),
+        BooleanOption("DisableInteractHudText", "render", "Disable the interact HUD text in the center of the screen.", ClientConfigValues::disableInteractHudText),
+        IntOption("DamageCounterResetTime", "render", "Max time the damage counter will reset.", ClientConfigValues::damageCounterResetTime, 10, Int.MAX_VALUE),
+        BooleanOption(
+            "DisableMovementAttributeFov", "render", "Disable the FOV effect from the movement speed attribute while holding a gun.",
+            ClientConfigValues::disableMovementAttributeFov,
+        ),
+        BooleanOption(
+            "DisableThirdPersonOffhandAndHotbarGunRender", "render", "Disable rendering guns in the offhand and hotbar on the player's body in third person.",
+            ClientConfigValues::disableThirdPersonOffhandAndHotbarGunRender,
+        ),
+        FloatOption(
+            "GunHurtBobMultiplier", "render",
+            "First-person vanilla hurt tilt multiplier while holding a gun in the main hand. 0 disables it, 1 preserves vanilla strength.",
+            ClientConfigValues::gunHurtBobMultiplier, 0.0f, 1.0f,
+        ),
+        BooleanOption(
+            "EnableTaczIdInTooltip", "render", "Enable the display of the TACZ ID in the tooltip when advanced tooltip is enabled.",
+            ClientConfigValues::enableTaczIdInTooltip,
+        ),
+        BooleanOption("EnableBlockEntityTranslucent", "render", "Enable translucent block-entity rendering.", ClientConfigValues::blockEntityTranslucent),
+
+        FloatOption("ScreenDistanceCoefficient", "Zoom", "Screen distance coefficient for zoom.", ClientConfigValues::screenDistanceCoefficient, 0.0f, 3.0f),
+        FloatOption("ZoomSensitivityBaseMultiplier", "Zoom", "Zoom sensitivity base multiplier.", ClientConfigValues::zoomSensitivityBaseMultiplier, 0.0f, 2.0f),
+    )
+
+    internal val ENABLE_TABLE_FILTER: BooleanOption<ServerConfigValues> = BooleanOption(
+        "EnableDefaultGunSmithTableFilter", "misc", "Enable the recipe limit of the default gunsmith table or not.", ServerConfigValues::enableTableFilter,
+    )
+    internal val SERVER_SHOOT_NETWORK_CHECK: BooleanOption<ServerConfigValues> = BooleanOption(
+        "ServerShootNetworkCheck", "misc", "Do server-side network checks while shooting or not.", ServerConfigValues::serverShootNetworkCheck,
+    )
+    internal val SERVER_SHOOT_COOLDOWN_CHECK: BooleanOption<ServerConfigValues> = BooleanOption(
+        "ServerShootCooldownCheck", "misc", "Do server-side shoot cooldown checks or not.", ServerConfigValues::serverShootCooldownCheck,
+    )
+
+    /** 서버 설정: 원작에서는 접속한 클라이언트에 동기화되는 SyncConfig에 해당한다 */
+    internal val SERVER: List<ConfigOption<ServerConfigValues, *>> = listOf(
+        StringListOption(
+            "InteractKeyWhitelistBlocks", "interact_key", "These whitelist blocks can be interacted with when the interact key is pressed.",
+            ServerConfigValues::interactKeyWhitelistBlocks,
+        ),
+        StringListOption(
+            "InteractKeyWhitelistEntities", "interact_key", "These whitelist entities can be interacted with when the interact key is pressed.",
+            ServerConfigValues::interactKeyWhitelistEntities,
+        ),
+        StringListOption(
+            "InteractKeyBlacklistBlocks", "interact_key", "These blacklist blocks cannot be interacted with when the interact key is pressed.",
+            ServerConfigValues::interactKeyBlacklistBlocks,
+        ),
+        StringListOption(
+            "InteractKeyBlacklistEntities", "interact_key", "These blacklist entities cannot be interacted with when the interact key is pressed.",
+            ServerConfigValues::interactKeyBlacklistEntities,
+        ),
+
+        FloatOption(
+            "DamageBaseMultiplier", "base_multiplier", "All base damage numbers are multiplied by this factor.",
+            ServerConfigValues::damageBaseMultiplier, 0.0f, Float.MAX_VALUE,
+        ),
+        FloatOption(
+            "ArmorIgnoreBaseMultiplier", "base_multiplier", "All armor ignore damage numbers are multiplied by this factor.",
+            ServerConfigValues::armorIgnoreBaseMultiplier, 0.0f, Float.MAX_VALUE,
+        ),
+        FloatOption(
+            "HeadShotBaseMultiplier", "base_multiplier", "All head shot damage numbers are multiplied by this factor.",
+            ServerConfigValues::headShotBaseMultiplier, 0.0f, Float.MAX_VALUE,
+        ),
+        FloatOption(
+            "WeightSpeedMultiplier", "base_multiplier", "Movement speed decrease per kg of weight.",
+            ServerConfigValues::weightSpeedMultiplier, -1.0f, Float.MAX_VALUE,
+        ),
+
+        StringListOption(
+            "HeadShotAABB", "misc", "The entity head hitbox during headshots. Format: modid:entity [x1, y1, z1, x2, y2, z2]",
+            ServerConfigValues::headShotAabb,
+        ),
+        IntOption("AmmoBoxStackSize", "misc", "The maximum stack size of ammo that the ammo box can hold.", ServerConfigValues::ammoBoxStackSize, 1, Int.MAX_VALUE),
+        BooleanOption(
+            "EnableCrawl", "misc", "Whether or not players are allowed to use the crawl feature. Requires the Aqua Acrobatics mod for the crawling pose.",
+            ServerConfigValues::enableCrawl,
+        ),
+        BooleanOption(
+            "EnableCrawlWithoutGun", "misc", "Allow players to crawl without holding a TACZ gun. EnableCrawl must also be enabled.",
+            ServerConfigValues::enableCrawlWithoutGun,
+        ),
+        ENABLE_TABLE_FILTER,
+        SERVER_SHOOT_NETWORK_CHECK,
+        SERVER_SHOOT_COOLDOWN_CHECK,
+    )
+}
