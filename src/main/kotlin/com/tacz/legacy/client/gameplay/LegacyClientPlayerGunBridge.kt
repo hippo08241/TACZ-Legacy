@@ -22,6 +22,8 @@ import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSele
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerMelee
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerZoom
+import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
+import com.tacz.legacy.common.network.message.client.ClientMessagePlayerCrawl
 import com.tacz.legacy.common.entity.shooter.LivingEntityUnload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerUnloadGun
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
@@ -76,6 +78,7 @@ internal object LegacyClientPlayerGunBridge {
         stopSprintWhileReloading(player, operator)
         processAimInput(player, operator)
         processUnloadInput(player, operator)
+        processCrawlInput(player, operator)
         processReloadInput(player, operator)
         processFireSelectInput(player, operator)
         processInspectInput(player, operator)
@@ -159,6 +162,48 @@ internal object LegacyClientPlayerGunBridge {
             setAimState(operator, !operator.getSynIsAiming())
         }
     }
+
+    /**
+     * 趴下键（与上游 CrawlKey 一致）：HoldToCrawl 为 true 时按住趴下、松开站起，否则按一下切换。
+     * 是否真的能趴下由服务端判断（Aqua Acrobatics 未安装、骑乘、飞行、手持的枪不允许趴下等）。
+     */
+    private fun processCrawlInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        var presses = 0
+        while (LegacyKeyBindings.CRAWL.isPressed) {
+            presses++
+        }
+        val crawling = operator.getDataHolder().isCrawling
+        val wanted: Boolean
+        if (LegacyConfigManager.client.holdToCrawl) {
+            wanted = LegacyKeyBindings.CRAWL.isKeyDown
+            if (wanted == crawling) {
+                lastCrawlRequest = wanted
+                return
+            }
+            // 服务端可能暂时不允许（如在空中），按住期间每 10 tick 重试一次
+            if (wanted == lastCrawlRequest && player.ticksExisted - lastCrawlRequestTick < CRAWL_RETRY_TICKS) {
+                return
+            }
+        } else {
+            if (presses % 2 == 0) {
+                return
+            }
+            wanted = !crawling
+        }
+        lastCrawlRequest = wanted
+        lastCrawlRequestTick = player.ticksExisted
+        if (wanted && !AquaAcrobaticsCompat.isLoaded) {
+            if (presses > 0) {
+                player.sendStatusMessage(TextComponentTranslation("message.tacz.crawl.require_aqua_acrobatics"), true)
+            }
+            return
+        }
+        TACZNetworkHandler.sendToServer(ClientMessagePlayerCrawl(wanted))
+    }
+
+    private var lastCrawlRequest: Boolean = false
+    private var lastCrawlRequestTick: Int = 0
+    private const val CRAWL_RETRY_TICKS: Int = 10
 
     /** 卸弹后暂停自动换弹（否则弹匣一空就会立刻自动换弹），手动换弹或切枪时恢复 */
     private var autoReloadSuppressed: Boolean = false

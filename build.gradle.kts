@@ -191,6 +191,11 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:mouse-tweaks-461660:5876158"))
     // JEI/HEI 兼容（可选依赖，仅编译期使用 API）
     compileOnly(rfg.deobf("curse.maven:had-enough-items-557549:4543375"))
+    // 기어가기 자세 제공 (선택 의존성): 설치되어 있으면 TACZ 기어가기 키가 Aqua Acrobatics의 강제 기어가기를 사용한다
+    compileOnly(rfg.deobf("curse.maven:aqua-acrobatics-321792:5225456"))
+    if (project.findProperty("tacz.devAquaAcrobatics")?.toString()?.toBoolean() == true) {
+        runtimeOnly(rfg.deobf("curse.maven:aqua-acrobatics-321792:5225456"))
+    }
     // 호환성 테스트용: -Ptacz.devSrp=true 일 때만 개발 클라이언트에 Scape and Run: Parasites를 넣는다
     if (project.findProperty("tacz.devSrp")?.toString()?.toBoolean() == true) {
         runtimeOnly(rfg.deobf("curse.maven:scape-and-run-parasites-348025:8787918"))

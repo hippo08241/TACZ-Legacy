@@ -88,6 +88,8 @@ public class GunCombatData private constructor(
     public val scriptParams: Map<String, Any>?,
     /** 带数据脚本的枪械是否仍允许按默认逻辑卸弹（上游 allow_ammo_unload） */
     public val allowAmmoUnload: Boolean = false,
+    /** 持这把枪时能否趴下（上游 can_crawl，默认 true） */
+    public val canCrawl: Boolean = true,
     public val meleeData: GunMeleeCombatData?,
     public val bulletData: BulletCombatData,
 ) {
@@ -295,6 +297,7 @@ public class GunCombatData private constructor(
                 reloadType = reloadType,
                 scriptId = scriptId,
                 allowAmmoUnload = raw.getAsJsonPrimitive("allow_ammo_unload")?.asBoolean ?: false,
+                canCrawl = raw.getAsJsonPrimitive("can_crawl")?.asBoolean ?: true,
                 scriptParams = scriptParams,
                 meleeData = meleeData,
                 bulletData = bulletCombatData,

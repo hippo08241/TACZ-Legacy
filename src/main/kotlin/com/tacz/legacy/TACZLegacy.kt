@@ -21,7 +21,7 @@ import org.apache.logging.log4j.Logger
     name = TACZLegacy.MOD_NAME,
     version = TACZLegacy.VERSION,
     acceptedMinecraftVersions = "[1.12.2]",
-    dependencies = "required-after:forge@[14.23.5.2847,);required-after:forgelin_continuous@[2.3.0.0,)",
+    dependencies = "required-after:forge@[14.23.5.2847,);required-after:forgelin_continuous@[2.3.0.0,);after:aquaacrobatics",
     modLanguageAdapter = "io.github.chaosunity.forgelin.KotlinAdapter",
 )
 public object TACZLegacy {
@@ -79,6 +79,7 @@ public object TACZLegacy {
     @Mod.EventHandler
     public fun postInit(event: FMLPostInitializationEvent): Unit {
         proxy.postInit()
+        com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat.postInit()
         BootstrapDiagnostics.record(BootstrapStep.PROXY_POST_INIT)
         logger.info("[FoundationSmoke] POSTINIT complete.")
     }

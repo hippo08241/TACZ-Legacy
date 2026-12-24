@@ -280,3 +280,4 @@ key.tacz.unload.desc=Разрядить оружие
 message.tacz.unload.cannot=Сейчас нельзя разрядить
 message.tacz.unload.unsupported=Это оружие не поддерживает быструю разрядку
 message.tacz.unload.no_ammo=Нет патронов
+message.tacz.crawl.require_aqua_acrobatics=Crawling requires the Aqua Acrobatics mod

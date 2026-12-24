@@ -56,6 +56,7 @@ public object TACZNetworkHandler {
         registerC2S<ClientMessagePlayerZoom>()
         registerC2S<ClientMessagePlayerUnloadGun>()
         registerS2C(ServerMessageGunUnload.Handler::class.java, ServerMessageGunUnload::class.java)
+        registerC2S<ClientMessagePlayerCrawl>()
     }
 
     /**

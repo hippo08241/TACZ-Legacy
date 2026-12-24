@@ -22,6 +22,8 @@ internal object LegacyKeyBindings {
     // 与上游相同，默认和近战共用 V：瞄准时切换倍率，不瞄准时近战
     internal val ZOOM: KeyBinding = KeyBinding("key.tacz.zoom.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_V, CATEGORY)
     // 与上游相同默认 Alt+R；按住 Alt 时 Forge 只把按键交给带 Alt 修饰的绑定，不会同时触发换弹
+    // 与上游相同默认 C；趴下姿势需要 Aqua Acrobatics
+    internal val CRAWL: KeyBinding = KeyBinding("key.tacz.crawl.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_C, CATEGORY)
     internal val UNLOAD: KeyBinding = KeyBinding("key.tacz.unload.desc", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_R, CATEGORY)
 
     private var registered: Boolean = false
@@ -41,5 +43,6 @@ internal object LegacyKeyBindings {
         ClientRegistry.registerKeyBinding(REFIT)
         ClientRegistry.registerKeyBinding(ZOOM)
         ClientRegistry.registerKeyBinding(UNLOAD)
+        ClientRegistry.registerKeyBinding(CRAWL)
     }
 }

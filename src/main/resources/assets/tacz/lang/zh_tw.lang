@@ -280,3 +280,4 @@ key.tacz.unload.desc=卸下彈藥
 message.tacz.unload.cannot=現在無法卸下彈藥
 message.tacz.unload.unsupported=該武器不具備立即卸下彈藥的能力
 message.tacz.unload.no_ammo=無彈藥可卸下
+message.tacz.crawl.require_aqua_acrobatics=趴下需要安裝 Aqua Acrobatics 模組

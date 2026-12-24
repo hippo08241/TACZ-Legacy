@@ -39,6 +39,9 @@ public interface IGunOperator {
     /** 把弹匣与膛内子弹退回背包（与上游 IGunOperator.unloadAmmo 一致），仅服务端生效 */
     public fun unloadAmmo()
 
+    /** 请求趴下/站起（与上游 IGunOperator.crawl 一致），仅服务端生效；需要 Aqua Acrobatics 提供姿势 */
+    public fun crawl(isCrawl: Boolean)
+
     public fun getDataHolder(): ShooterDataHolder
 
     /**
