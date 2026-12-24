@@ -704,7 +704,34 @@ internal object FocusedSmokeClientHooks {
         }
     }
 
+    private var fovTestDone: Boolean = false
+
+    /** 持枪时视野倍率应只受飞行/冲刺影响，不受速度药水等移动速度属性影响 */
+    private fun runFovTest(player: EntityPlayerSP) {
+        if (fovTestDone || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.fovTest")) {
+            return
+        }
+        if (!player.isPotionActive(net.minecraft.init.MobEffects.SPEED)) {
+            return
+        }
+        fovTestDone = true
+        val withGun = player.fovModifier
+        LegacyConfigManager.client.disableMovementAttributeFov = false
+        val vanilla = player.fovModifier
+        LegacyConfigManager.client.disableMovementAttributeFov = true
+        val expected = (if (player.capabilities.isFlying) 1.1f else 1.0f) * (if (player.isSprinting) 1.15f else 1.0f)
+        TACZLegacy.logger.info(
+            "[FocusedSmoke] FOV_TEST withGun={} vanilla={} expected={} flying={} sprinting={}",
+            withGun, vanilla, expected, player.capabilities.isFlying, player.isSprinting,
+        )
+        if (kotlin.math.abs(withGun - expected) > 1.0e-3f || vanilla <= withGun) {
+            FocusedSmokeRuntime.markFailure("fov_not_fixed_${withGun}_${vanilla}")
+            step = Step.FAILED
+        }
+    }
+
     private fun handleAttemptReload(player: EntityPlayerSP) {
+        runFovTest(player)
         val plan = FocusedSmokeRuntime.currentPlan() ?: run {
             FocusedSmokeRuntime.markFailure("no_regular_gun_plan")
             step = Step.FAILED

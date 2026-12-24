@@ -760,6 +760,10 @@ internal object FocusedSmokeRuntime {
     }
 
     private fun prepareSmokeGear(player: EntityPlayerMP, plan: FocusedSmokePlan) {
+        if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.fovTest")) {
+            // 速度 II：原版会因移动速度属性放大视野，持枪时应被固定
+            player.addPotionEffect(net.minecraft.potion.PotionEffect(net.minecraft.init.MobEffects.SPEED, 20 * 600, 1))
+        }
         val regularStack = createGunStack(plan.regularGunId)
         if (plan.attachmentIds.isNotEmpty()) {
             val iGun = regularStack.item as? IGun
