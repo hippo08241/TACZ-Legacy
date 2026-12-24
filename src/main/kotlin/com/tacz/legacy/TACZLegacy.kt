@@ -23,6 +23,7 @@ import org.apache.logging.log4j.Logger
     acceptedMinecraftVersions = "[1.12.2]",
     dependencies = "required-after:forge@[14.23.5.2847,);required-after:forgelin_continuous@[2.3.0.0,);after:aquaacrobatics",
     modLanguageAdapter = "io.github.chaosunity.forgelin.KotlinAdapter",
+    guiFactory = "com.tacz.legacy.client.gui.config.LegacyGuiFactory",
 )
 public object TACZLegacy {
     public const val MOD_ID: String = Tags.MOD_ID

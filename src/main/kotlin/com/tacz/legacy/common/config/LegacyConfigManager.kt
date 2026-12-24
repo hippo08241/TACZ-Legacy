@@ -162,6 +162,31 @@ internal object LegacyConfigManager {
         syncDerivedViews()
     }
 
+    /** 游戏内配置界面使用的配置文件（键用于界面分组与翻译）。 */
+    internal fun configsForGui(): List<Pair<String, Configuration>> = listOfNotNull(
+        clientConfig?.let { "client" to it },
+        commonConfig?.let { "common" to it },
+        serverConfig?.let { "server" to it },
+    )
+
+    /** 把配置界面修改过的值写回磁盘，再从同一组 Property 重新读取全部数值。 */
+    internal fun saveGuiEditsAndReload(): Unit {
+        // 不从磁盘重新 load：打开着的配置界面仍持有这些 Property 对象，重建会让之后的修改丢失
+        commonConfig?.let { cfg ->
+            cfg.save()
+            loadCommonConfig(cfg, fromDisk = false)
+        }
+        clientConfig?.let { cfg ->
+            cfg.save()
+            loadClientConfig(cfg, lastLoadedSide, fromDisk = false)
+        }
+        serverConfig?.let { cfg ->
+            cfg.save()
+            loadServerConfig(cfg, fromDisk = false)
+        }
+        syncDerivedViews()
+    }
+
     internal fun shouldOverwriteDefaultPack(): Boolean = !preload.defaultPackDebug
 
     internal fun setOverwriteEnabled(enabled: Boolean): Unit {
@@ -196,10 +221,12 @@ internal object LegacyConfigManager {
     @JvmStatic
     fun gunHurtBobMultiplierForJava(): Float = client.gunHurtBobMultiplier.toFloat()
 
-    private fun loadCommonConfig(cfg: Configuration): Unit {
+    private fun loadCommonConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
         commonConfig = cfg
         try {
-            cfg.load()
+            if (fromDisk) {
+                cfg.load()
+            }
             common.defaultGunFireSoundDistance = cfg.getInt(
                 "DefaultGunFireSoundDistance", "gun", 64, 0, Int.MAX_VALUE,
                 "The default fire sound range (block)."
@@ -297,10 +324,12 @@ internal object LegacyConfigManager {
         }
     }
 
-    private fun loadClientConfig(cfg: Configuration, side: Side): Unit {
+    private fun loadClientConfig(cfg: Configuration, side: Side, fromDisk: Boolean = true): Unit {
         clientConfig = cfg
         try {
-            cfg.load()
+            if (fromDisk) {
+                cfg.load()
+            }
             client.holdToAim = cfg.getBoolean("HoldToAim", "key", true, "Hold right mouse button to aim.")
             client.holdToCrawl = cfg.getBoolean("HoldToCrawl", "key", true, "Hold the crawl button to crawl.")
             client.autoReload = cfg.getBoolean("AutoReload", "key", false, "Try to reload automatically when the gun is empty.")
@@ -336,10 +365,12 @@ internal object LegacyConfigManager {
         }
     }
 
-    private fun loadServerConfig(cfg: Configuration): Unit {
+    private fun loadServerConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
         serverConfig = cfg
         try {
-            cfg.load()
+            if (fromDisk) {
+                cfg.load()
+            }
             server.interactKeyWhitelistBlocks = cfg.getStringList(
                 "InteractKeyWhitelistBlocks", "interact_key", emptyArray(),
                 "These whitelist blocks can be interacted with when the interact key is pressed."

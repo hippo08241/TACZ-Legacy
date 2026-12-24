@@ -809,10 +809,77 @@ internal object FocusedSmokeClientHooks {
         return crawlTestPhase < 3
     }
 
+    // ---- 配置界面测试：模拟一次 Alt+T 按下，确认打开配置界面；再改一个值并“完成”，确认写回磁盘并生效 ----
+    private var configTestPhase: Int = 0
+    private var configTestStartMs: Long = 0L
+
+    /** @return true 表示测试仍在进行 */
+    private fun runConfigScreenTest(): Boolean {
+        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.configScreenTest") || configTestPhase >= 3) {
+            return false
+        }
+        val mc = Minecraft.getMinecraft()
+        val key = com.tacz.legacy.client.input.LegacyKeyBindings.OPEN_CONFIG
+        when (configTestPhase) {
+            0 -> {
+                mc.currentScreen = null
+                mc.inGameHasFocus = true
+                // Alt 修饰键无法在 Xvfb 下真实按住，这里直接累加一次按下计数，走桥接层的真实处理路径
+                KeyBinding::class.java.getDeclaredField("pressTime").apply { isAccessible = true }.setInt(key, 1)
+                configTestStartMs = System.currentTimeMillis()
+                configTestPhase = 1
+            }
+            1 -> {
+                val screen = mc.currentScreen
+                if (screen is com.tacz.legacy.client.gui.config.LegacyConfigScreen) {
+                    TACZLegacy.logger.info("[FocusedSmoke] CONFIG_TEST_OPENED key={} elements={}", key.displayName,
+                        screen.configElements.joinToString { "${it.name}(${it.childElements?.size ?: 0})" })
+                    configTestStartMs = System.currentTimeMillis()
+                    configTestPhase = 2
+                } else if (System.currentTimeMillis() - configTestStartMs > 3_000L) {
+                    mc.inGameHasFocus = false
+                    FocusedSmokeRuntime.markFailure("config_screen_not_opened")
+                    step = Step.FAILED
+                    configTestPhase = 3
+                }
+            }
+            2 -> if (System.currentTimeMillis() - configTestStartMs > 3_000L) {
+                // 停留 3 秒供截图，然后模拟在界面里修改并点“完成”
+                val cfg = com.tacz.legacy.common.config.LegacyConfigManager.configsForGui().first { it.first == "client" }.second
+                val property = cfg.getCategory("render").get("GunHurtBobMultiplier")
+                val before = com.tacz.legacy.common.config.LegacyConfigManager.client.gunHurtBobMultiplier
+                property.set(0.5)
+                net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
+                    net.minecraftforge.fml.client.event.ConfigChangedEvent.OnConfigChangedEvent(TACZLegacy.MOD_ID, null, true, false)
+                )
+                val after = com.tacz.legacy.common.config.LegacyConfigManager.client.gunHurtBobMultiplier
+                val file = java.io.File(com.tacz.legacy.common.config.LegacyConfigManager.getModConfigDirectory(),
+                    com.tacz.legacy.common.config.LegacyConfigManager.CLIENT_FILE_NAME)
+                val saved = file.readLines().any { it.trim() == "S:GunHurtBobMultiplier=0.5" }
+                TACZLegacy.logger.info("[FocusedSmoke] CONFIG_TEST_SAVED before={} after={} savedToDisk={}", before, after, saved)
+                property.set(0.1)
+                net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(
+                    net.minecraftforge.fml.client.event.ConfigChangedEvent.OnConfigChangedEvent(TACZLegacy.MOD_ID, null, true, false)
+                )
+                mc.displayGuiScreen(null)
+                mc.inGameHasFocus = false
+                if (after != 0.5 || !saved) {
+                    FocusedSmokeRuntime.markFailure("config_screen_not_saved")
+                    step = Step.FAILED
+                }
+                configTestPhase = 3
+            }
+        }
+        return configTestPhase < 3
+    }
+
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
         runHurtTiltTest(player)
         if (runCrawlTest(player)) {
+            return
+        }
+        if (runConfigScreenTest()) {
             return
         }
         val plan = FocusedSmokeRuntime.currentPlan() ?: run {

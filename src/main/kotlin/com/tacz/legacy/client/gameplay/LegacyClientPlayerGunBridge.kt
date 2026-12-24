@@ -61,6 +61,7 @@ internal object LegacyClientPlayerGunBridge {
 
         syncHeldGun(player, operator)
         processRefitInput(mc, player)
+        processOpenConfigInput(mc, player)
 
         val inGame = LegacyInputExtraCheck.isInGame() && !player.isSpectator
         if (!inGame) {
@@ -312,6 +313,15 @@ internal object LegacyClientPlayerGunBridge {
                 continue
             }
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
+        }
+    }
+
+    private fun processOpenConfigInput(mc: Minecraft, player: EntityPlayerSP) {
+        while (LegacyKeyBindings.OPEN_CONFIG.isPressed) {
+            if (mc.currentScreen != null || !LegacyInputExtraCheck.isInGame() || player.isSpectator) {
+                continue
+            }
+            mc.displayGuiScreen(com.tacz.legacy.client.gui.config.LegacyConfigScreen(null))
         }
     }
 

@@ -25,6 +25,8 @@ internal object LegacyKeyBindings {
     // 与上游相同默认 C；趴下姿势需要 Aqua Acrobatics
     internal val CRAWL: KeyBinding = KeyBinding("key.tacz.crawl.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_C, CATEGORY)
     internal val UNLOAD: KeyBinding = KeyBinding("key.tacz.unload.desc", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_R, CATEGORY)
+    // 与上游相同默认 Alt+T：打开游戏内配置界面（按住 Alt 时不会触发原版的聊天键 T）
+    internal val OPEN_CONFIG: KeyBinding = KeyBinding("key.tacz.open_config.desc", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_T, CATEGORY)
 
     private var registered: Boolean = false
 
@@ -44,5 +46,6 @@ internal object LegacyKeyBindings {
         ClientRegistry.registerKeyBinding(ZOOM)
         ClientRegistry.registerKeyBinding(UNLOAD)
         ClientRegistry.registerKeyBinding(CRAWL)
+        ClientRegistry.registerKeyBinding(OPEN_CONFIG)
     }
 }
