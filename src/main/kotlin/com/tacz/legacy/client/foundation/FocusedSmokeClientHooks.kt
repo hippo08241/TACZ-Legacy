@@ -27,6 +27,7 @@ import com.tacz.legacy.common.network.message.client.ClientMessagePlayerAim
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
 import com.tacz.legacy.common.network.message.event.ServerMessageSound
 import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.client.Minecraft
@@ -878,8 +879,84 @@ internal object FocusedSmokeClientHooks {
         return true
     }
 
+    // ---- 卸弹测试：换弹完成后卸弹，确认弹匣/膛内清空、子弹退回背包，且卸弹后不会被自动换弹立刻装回 ----
+    private var unloadTestPhase: Int = 0
+    private var unloadTestStartMs: Long = 0L
+    private var unloadLoadedBefore: Int = 0
+    private var unloadInventoryBefore: Int = 0
+
+    private fun loadedAmmo(stack: net.minecraft.item.ItemStack): Int {
+        val iGun = stack.item as? IGun ?: return -1
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack)) ?: return -1
+        return com.tacz.legacy.common.entity.shooter.LivingEntityUnload.loadedAmmoCount(iGun, stack, gunData)
+    }
+
+    /** @return true 表示卸弹测试仍在进行 */
+    private fun handleUnloadTest(player: EntityPlayerSP, operator: IGunOperator): Boolean {
+        if (unloadTestPhase !in 1..3) {
+            return false
+        }
+        val stack = player.heldItemMainhand
+        val elapsed = System.currentTimeMillis() - unloadTestStartMs
+        when (unloadTestPhase) {
+            1 -> if (elapsed >= 500L) {
+                unloadLoadedBefore = loadedAmmo(stack)
+                unloadInventoryBefore = countInventoryAmmo(player, stack)
+                // 打开自动换弹，确认卸弹后会被暂停
+                LegacyConfigManager.client.autoReload = true
+                val sent = com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge.requestUnload(player, operator)
+                TACZLegacy.logger.info("[FocusedSmoke] UNLOAD_TEST_SENT sent={} loaded={} inventory={}", sent, unloadLoadedBefore, unloadInventoryBefore)
+                if (!sent) {
+                    FocusedSmokeRuntime.markFailure("unload_request_rejected")
+                    step = Step.FAILED
+                    return true
+                }
+                unloadTestPhase = 2
+                unloadTestStartMs = System.currentTimeMillis()
+            }
+            2 -> {
+                val loaded = loadedAmmo(stack)
+                val inventory = countInventoryAmmo(player, stack)
+                if (loaded == 0 && inventory > unloadInventoryBefore) {
+                    TACZLegacy.logger.info(
+                        "[FocusedSmoke] UNLOAD_TEST_RESULT loaded={}->{} inventory={}->{} afterMs={}",
+                        unloadLoadedBefore, loaded, unloadInventoryBefore, inventory, elapsed,
+                    )
+                    if (inventory - unloadInventoryBefore != unloadLoadedBefore) {
+                        FocusedSmokeRuntime.markFailure("unload_ammo_mismatch_${unloadLoadedBefore}_${inventory - unloadInventoryBefore}")
+                        step = Step.FAILED
+                        return true
+                    }
+                    unloadTestPhase = 3
+                    unloadTestStartMs = System.currentTimeMillis()
+                } else if (elapsed > 3_000L) {
+                    FocusedSmokeRuntime.markFailure("unload_not_applied_loaded${loaded}_inventory${inventory}")
+                    step = Step.FAILED
+                }
+            }
+            3 -> {
+                if (operator.getSynReloadState().stateType.isReloading()) {
+                    FocusedSmokeRuntime.markFailure("unload_auto_reload_not_suppressed")
+                    step = Step.FAILED
+                    return true
+                }
+                if (elapsed >= 1_500L) {
+                    LegacyConfigManager.client.autoReload = false
+                    TACZLegacy.logger.info("[FocusedSmoke] UNLOAD_TEST_OK autoReloadSuppressedMs={}", elapsed)
+                    unloadTestPhase = 4
+                    reloadCompletedAtMs = -1L
+                    transition(Step.ATTEMPT_RELOAD, "UNLOAD_TEST_DONE retry_reload")
+                }
+            }
+        }
+        return true
+    }
+
     private fun handleWaitReload(player: EntityPlayerSP) {
         val operator = IGunOperator.fromLivingEntity(player)
+        if (handleUnloadTest(player, operator)) {
+            return
+        }
         if (handleReloadCancelTest(player, operator)) {
             return
         }
@@ -948,6 +1025,13 @@ internal object FocusedSmokeClientHooks {
             if (abs(deltaMs) > RELOAD_TOLERANCE_MS) {
                 FocusedSmokeRuntime.markFailure("reload_timing_delta_${deltaMs}")
                 step = Step.FAILED
+                return
+            }
+            if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.unloadTest") && unloadTestPhase == 0) {
+                // 换弹完成后先做卸弹测试，测试结束后重新换弹再继续后面的步骤
+                TACZLegacy.logger.info("[FocusedSmoke] RELOAD_TIMING_OK deltaMs={}", deltaMs)
+                unloadTestPhase = 1
+                unloadTestStartMs = System.currentTimeMillis()
                 return
             }
             transition(Step.ATTEMPT_REGULAR_SHOT, "RELOAD_TIMING_OK deltaMs=$deltaMs")
