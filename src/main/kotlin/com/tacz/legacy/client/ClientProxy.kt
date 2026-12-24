@@ -7,6 +7,7 @@ import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
 import com.tacz.legacy.client.event.LegacyClientInputEventHandler
 import com.tacz.legacy.client.event.LegacyClientOverlayEventHandler
+import com.tacz.legacy.client.event.LegacyMovementFovHandler
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
 import com.tacz.legacy.client.foundation.FocusedSmokeClientHooks
 import com.tacz.legacy.client.gui.GunSmithTableScreen
@@ -47,6 +48,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(LegacyClientHitMarkHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
+        MinecraftForge.EVENT_BUS.register(LegacyMovementFovHandler)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeClientHooks)
         // RefitTransform also uses @JvmStatic handlers on a Kotlin object.
         MinecraftForge.EVENT_BUS.register(RefitTransform::class.java)
