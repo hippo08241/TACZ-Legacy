@@ -1219,6 +1219,58 @@ internal object FocusedSmokeRuntime {
         if (shapeA != com.tacz.legacy.common.block.PegboardShape.CORNER_LEFT || !hungMain || !hungCorner || peg?.getItem(22)?.isEmpty != false) {
             markFailure("pegboard_interaction")
         }
+
+        // 弹药储存箱：存入、补充/倒空弹药盒、界面取放、带内容掉落、升级配方、比较器
+        val storageBlock = com.tacz.legacy.common.block.LegacyBlocks.AMMO_STORAGE
+        val storagePos = base.down(2)
+        world.setBlockState(storagePos, storageBlock.defaultState.withProperty(com.tacz.legacy.common.block.LegacyAmmoStorageBlock.FACING, facing), 3)
+        val storage = world.getTileEntity(storagePos) as? com.tacz.legacy.common.block.entity.AmmoStorageTileEntity ?: return markFailure("ammo_storage_no_te")
+        val ammoId = GunDataAccessor.getGunData(gunId)?.ammoId ?: return markFailure("ammo_storage_no_ammo")
+        val ammoStack = net.minecraft.item.ItemStack(LegacyItems.AMMO).also { LegacyItems.AMMO.setAmmoId(it, ammoId) }
+        val stackSize = ammoStack.maxStackSize
+        val inserted = storage.insert(ammoStack.copy().apply { count = stackSize }, false) + storage.insert(ammoStack.copy().apply { count = stackSize }, false)
+        val rejectedApple = storage.insert(net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE, 5), false) == 0
+        fun storedCount(): Long = storage.contents().firstOrNull()?.count ?: 0
+        val box = net.minecraft.item.ItemStack(LegacyItems.AMMO_BOX).also { LegacyItems.AMMO_BOX.setAmmoId(it, ammoId); LegacyItems.AMMO_BOX.setAmmoCount(it, 0) }
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, box)
+        storageBlock.onBlockActivated(world, storagePos, world.getBlockState(storagePos), player, net.minecraft.util.EnumHand.MAIN_HAND, facing, 0.5f, 0.5f, 0.5f)
+        val boxAfterFill = LegacyItems.AMMO_BOX.getAmmoCount(box)
+        val storedAfterFill = storedCount()
+        player.isSneaking = true
+        storageBlock.onBlockActivated(world, storagePos, world.getBlockState(storagePos), player, net.minecraft.util.EnumHand.MAIN_HAND, facing, 0.5f, 0.5f, 0.5f)
+        player.isSneaking = false
+        val boxAfterUnload = LegacyItems.AMMO_BOX.getAmmoCount(box)
+        val storedAfterUnload = storedCount()
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
+        val container = com.tacz.legacy.common.inventory.AmmoStorageContainer(player, storage)
+        container.detectAndSendChanges()
+        val entryId = container.entries.firstOrNull()?.id ?: -1
+        container.handleInteraction(entryId, com.tacz.legacy.common.inventory.AmmoStorageContainer.ACTION_PICKUP)
+        val carriedAfterPick = player.inventory.itemStack.count
+        container.handleInteraction(-1, com.tacz.legacy.common.inventory.AmmoStorageContainer.ACTION_PICKUP)
+        val carriedAfterPut = player.inventory.itemStack.count
+        val comparator = storageBlock.getComparatorInputOverride(world.getBlockState(storagePos), world, storagePos)
+        val drops = net.minecraft.util.NonNullList.create<net.minecraft.item.ItemStack>()
+        storageBlock.getDrops(drops, world, storagePos, world.getBlockState(storagePos), 0)
+        val dropHasContents = drops.firstOrNull()?.tagCompound?.hasKey(com.tacz.legacy.common.block.LegacyAmmoStorageBlock.BLOCK_ENTITY_TAG) == true
+        val craftGrid = net.minecraft.inventory.InventoryCrafting(object : net.minecraft.inventory.Container() {
+            override fun canInteractWith(playerIn: net.minecraft.entity.player.EntityPlayer): Boolean = true
+        }, 3, 3)
+        for (i in 0 until 9) craftGrid.setInventorySlotContents(i, if (i == 4) drops.first().copy() else net.minecraft.item.ItemStack(net.minecraft.init.Items.GOLD_INGOT))
+        val upgrade = net.minecraft.item.crafting.CraftingManager.findMatchingRecipe(craftGrid, world)
+        val upgraded = upgrade?.getCraftingResult(craftGrid)
+        val upgradeKeeps = upgraded?.item === LegacyItems.AMMO_STORAGE_GOLD && upgraded.tagCompound?.hasKey(com.tacz.legacy.common.block.LegacyAmmoStorageBlock.BLOCK_ENTITY_TAG) == true
+        log("AMMO_STORAGE_TEST inserted=$inserted appleRejected=$rejectedApple boxFill=0->$boxAfterFill stored=${inserted}->$storedAfterFill " +
+            "unload box=$boxAfterUnload stored=$storedAfterUnload pick=$carriedAfterPick put=$carriedAfterPut comparator=$comparator " +
+            "dropHasContents=$dropHasContents upgradeKeeps=$upgradeKeeps")
+        if (inserted != stackSize * 2 || !rejectedApple || boxAfterFill <= 0 || storedAfterUnload != inserted.toLong() || boxAfterUnload != 0 ||
+            carriedAfterPick <= 0 || carriedAfterPut != 0 || comparator <= 0 || !dropHasContents || !upgradeKeeps
+        ) {
+            markFailure("ammo_storage_interaction")
+        }
+        if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.ammoStorageGui")) {
+            player.openGui(TACZLegacy, com.tacz.legacy.common.gui.LegacyGuiIds.AMMO_STORAGE, world, storagePos.x, storagePos.y, storagePos.z)
+        }
     }
 
     // ---- 其他实体开火的第三人称枪口火焰测试：面前放一只持枪僵尸，服务端定时广播它的开火消息 ----

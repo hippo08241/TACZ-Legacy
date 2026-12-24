@@ -52,6 +52,9 @@ internal object LegacyBlocks {
     internal val GUN_DISPLAY_CASE: LegacyGunDisplayCaseBlock = LegacyGunDisplayCaseBlock("gun_display_case")
     internal val GUN_PEGBOARD: LegacyGunPegboardBlock = LegacyGunPegboardBlock("gun_pegboard", glowing = false)
     internal val GLOW_GUN_PEGBOARD: LegacyGunPegboardBlock = LegacyGunPegboardBlock("glow_gun_pegboard", glowing = true)
+    internal val AMMO_STORAGE: LegacyAmmoStorageBlock = LegacyAmmoStorageBlock("ammo_storage", LegacyAmmoStorageBlock.IRON_CAPACITY_STACKS)
+    internal val AMMO_STORAGE_GOLD: LegacyAmmoStorageBlock = LegacyAmmoStorageBlock("ammo_storage_gold", LegacyAmmoStorageBlock.GOLD_CAPACITY_STACKS)
+    internal val AMMO_STORAGE_DIAMOND: LegacyAmmoStorageBlock = LegacyAmmoStorageBlock("ammo_storage_diamond", LegacyAmmoStorageBlock.DIAMOND_CAPACITY_STACKS)
 
     internal val allBlocks: List<BlockContainer> = listOf(
         GUN_SMITH_TABLE,
@@ -63,6 +66,9 @@ internal object LegacyBlocks {
         GUN_DISPLAY_CASE,
         GUN_PEGBOARD,
         GLOW_GUN_PEGBOARD,
+        AMMO_STORAGE,
+        AMMO_STORAGE_GOLD,
+        AMMO_STORAGE_DIAMOND,
     )
 
     internal fun registerAll(registry: IForgeRegistry<net.minecraft.block.Block>): Unit {

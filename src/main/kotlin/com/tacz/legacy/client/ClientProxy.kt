@@ -115,6 +115,12 @@ internal class ClientProxy : CommonProxy() {
     override fun createClientGuiElement(id: Int, player: EntityPlayer, world: World, pos: BlockPos): Any? {
         return when (id) {
             LegacyGuiIds.GUN_SMITH_TABLE -> GunSmithTableScreen(GunSmithTableContainer(player.inventory, world, pos), player.inventory)
+            LegacyGuiIds.AMMO_STORAGE -> com.tacz.legacy.client.gui.AmmoStorageScreen(
+                com.tacz.legacy.common.inventory.AmmoStorageContainer(player, null),
+                // 方块刚放下时客户端可能还没收到方块更新，此时用通用标题
+                (world.getBlockState(pos).block as? com.tacz.legacy.common.block.LegacyAmmoStorageBlock)?.localizedName
+                    ?: net.minecraft.client.resources.I18n.format("gui.tacz.ammo_storage.title"),
+            )
             else -> null
         }
     }

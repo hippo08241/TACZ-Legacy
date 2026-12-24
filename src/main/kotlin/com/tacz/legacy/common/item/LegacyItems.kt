@@ -60,6 +60,9 @@ internal object LegacyItems {
     internal val GUN_DISPLAY_CASE: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_DISPLAY_CASE)
     internal val GUN_PEGBOARD: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_PEGBOARD)
     internal val GLOW_GUN_PEGBOARD: ItemBlock = createPlainBlockItem(LegacyBlocks.GLOW_GUN_PEGBOARD)
+    internal val AMMO_STORAGE: AmmoStorageItem = AmmoStorageItem(LegacyBlocks.AMMO_STORAGE).also { it.setupBlockItem() }
+    internal val AMMO_STORAGE_GOLD: AmmoStorageItem = AmmoStorageItem(LegacyBlocks.AMMO_STORAGE_GOLD).also { it.setupBlockItem() }
+    internal val AMMO_STORAGE_DIAMOND: AmmoStorageItem = AmmoStorageItem(LegacyBlocks.AMMO_STORAGE_DIAMOND).also { it.setupBlockItem() }
 
     internal val allItems: List<Item> = listOf(
         MODERN_KINETIC_GUN,
@@ -76,6 +79,9 @@ internal object LegacyItems {
         GUN_DISPLAY_CASE,
         GUN_PEGBOARD,
         GLOW_GUN_PEGBOARD,
+        AMMO_STORAGE,
+        AMMO_STORAGE_GOLD,
+        AMMO_STORAGE_DIAMOND,
     )
 
     internal fun registerAll(registry: IForgeRegistry<Item>): Unit {
@@ -94,7 +100,9 @@ internal object LegacyItems {
         setCreativeTab(LegacyCreativeTabs.DECORATION)
     }
 
-    private fun createPlainBlockItem(block: net.minecraft.block.Block): ItemBlock = ItemBlock(block).apply {
+    private fun createPlainBlockItem(block: net.minecraft.block.Block): ItemBlock = ItemBlock(block).apply { setupBlockItem() }
+
+    private fun ItemBlock.setupBlockItem() {
         registryName = requireNotNull(block.registryName)
         setTranslationKey("${TACZLegacy.MOD_ID}.${requireNotNull(block.registryName).path}")
         setCreativeTab(LegacyCreativeTabs.DECORATION)

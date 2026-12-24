@@ -57,6 +57,11 @@ public object TACZNetworkHandler {
         registerC2S<ClientMessagePlayerUnloadGun>()
         registerS2C(ServerMessageGunUnload.Handler::class.java, ServerMessageGunUnload::class.java)
         registerC2S<ClientMessagePlayerCrawl>()
+        registerS2C(
+            com.tacz.legacy.common.network.message.event.ServerMessageAmmoStorageContents.Handler::class.java,
+            com.tacz.legacy.common.network.message.event.ServerMessageAmmoStorageContents::class.java,
+        )
+        registerC2S<com.tacz.legacy.common.network.message.client.ClientMessageAmmoStorageClick>()
     }
 
     /**
