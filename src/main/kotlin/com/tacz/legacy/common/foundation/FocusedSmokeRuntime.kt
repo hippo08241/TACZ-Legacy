@@ -840,7 +840,9 @@ internal object FocusedSmokeRuntime {
     }
 
     private fun prepareCraftScenario(player: EntityPlayerMP) {
-        val blockId = com.tacz.legacy.api.DefaultAssets.DEFAULT_BLOCK_ID
+        // 截图用：可指定工作台类型（例如 tacz:ammo_workbench），此时取该工作台的第一个配方
+        val overrideBlockId = System.getProperty("tacz.focusedSmoke.craftBlockId")?.takeIf { it.isNotBlank() }?.let(::ResourceLocation)
+        val blockId = overrideBlockId ?: com.tacz.legacy.api.DefaultAssets.DEFAULT_BLOCK_ID
         val recipe = com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.visibleRecipes(
             blockId = blockId,
             selectedTab = null,
@@ -849,7 +851,7 @@ internal object FocusedSmokeRuntime {
             heldStack = ItemStack.EMPTY,
             byHandOnly = false,
         ).firstOrNull { candidate ->
-            candidate.result.item is IGun && candidate.materials.isNotEmpty() &&
+            (overrideBlockId != null || candidate.result.item is IGun) && candidate.materials.isNotEmpty() &&
                 candidate.materials.all { it.ingredient.matchingStacks.isNotEmpty() }
         }
         if (recipe == null) {
@@ -881,6 +883,9 @@ internal object FocusedSmokeRuntime {
         player.serverWorld.setBlockState(pos, placedState)
         // 与物品放置相同：由 onBlockPlacedBy 放置多方块工作台的附属方块
         block.onBlockPlacedBy(player.serverWorld, pos, placedState, player, ItemStack.EMPTY)
+        if (overrideBlockId != null) {
+            (player.serverWorld.getTileEntity(pos) as? com.tacz.legacy.common.block.entity.GunSmithTableTileEntity)?.blockId = overrideBlockId
+        }
         val placedFacing = placedState.getValue(com.tacz.legacy.common.block.LegacyGunSmithTableBlock.FACING)
         val structure = block.structurePositions(pos, placedFacing)
         craftStructurePositions = structure
@@ -918,7 +923,7 @@ internal object FocusedSmokeRuntime {
         log("CRAFT_TABLE_PLACED facing=${placedState.getValue(com.tacz.legacy.common.block.LegacyGunSmithTableBlock.FACING)} playerFacing=${player.horizontalFacing}")
         craftTablePos = pos
         craftRecipe = recipe
-        log("CRAFT_READY recipe=${recipe.id} result=${(recipe.result.item as IGun).getGunId(recipe.result)} materials=${recipe.materials.size} pos=$pos")
+        log("CRAFT_READY recipe=${recipe.id} result=${(recipe.result.item as? IGun)?.getGunId(recipe.result) ?: recipe.result.item.registryName} materials=${recipe.materials.size} pos=$pos")
     }
 
     private fun logCaptureOverrides() {

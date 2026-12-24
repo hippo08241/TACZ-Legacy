@@ -523,15 +523,46 @@ internal class GunSmithTableScreen(
         if (rendered) {
             return
         }
-        val scale = previewScale / 20f
+        // 没有基岩版模型的物品（例如没有 3D 模型的弹药、原版物品）：与上游一样按 FIXED 视角在预览框里立体旋转显示，而不是平面图标
+        val scale = previewScale.toFloat()
+        val spin = (System.currentTimeMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS
         GlStateManager.pushMatrix()
-        GlStateManager.translate((guiLeft + 60).toFloat(), (guiTop + 60).toFloat(), 250f)
-        GlStateManager.scale(scale, scale, 1f)
-        RenderHelper.enableGUIStandardItemLighting()
-        itemRender.renderItemAndEffectIntoGUI(recipe.result, -8, -8)
-        TACZAsciiFontHelper.renderItemOverlayIntoGUI(itemRender, fontRenderer, recipe.result, -8, -8, null)
+        GlStateManager.translate(centerX, centerY, 250f)
+        GlStateManager.scale(scale, -scale, scale)
+        GlStateManager.rotate(previewPitch, 1f, 0f, 0f)
+        GlStateManager.rotate(spin, 0f, 1f, 0f)
+        mc.textureManager.bindTexture(net.minecraft.client.renderer.texture.TextureMap.LOCATION_BLOCKS_TEXTURE)
+        GlStateManager.enableRescaleNormal()
+        GlStateManager.enableDepth()
+        GlStateManager.enableBlend()
+        GlStateManager.tryBlendFuncSeparate(
+            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO,
+        )
+        GlStateManager.color(1f, 1f, 1f, 1f)
+        RenderHelper.enableStandardItemLighting()
+        itemRender.renderItem(recipe.result, net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType.FIXED)
         RenderHelper.disableStandardItemLighting()
+        GlStateManager.disableRescaleNormal()
         GlStateManager.popMatrix()
+        if (focusedSmokeEnabled && loggedFallbackPreview.add(recipe.id.toString())) {
+            com.tacz.legacy.TACZLegacy.logger.info("[FocusedSmoke] CRAFT_PREVIEW_FALLBACK_3D recipe={}", recipe.id)
+        }
+    }
+
+    private val focusedSmokeEnabled: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
+    private val loggedFallbackPreview = HashSet<String>()
+
+    /** 测试用：直接选中某个配方（切到它所在的分类） */
+    internal fun selectRecipeForTest(recipeId: ResourceLocation): Boolean {
+        refreshRecipeState(preserveSelection = false)
+        val recipe = LegacyGunSmithingRuntime.visibleRecipes(blockId, null, emptySet(), "", ItemStack.EMPTY, false)
+            .firstOrNull { it.id == recipeId } ?: return false
+        selectedType = recipe.group
+        selectedRecipe = recipe
+        refreshRecipeState(preserveSelection = true)
+        rebuildWidgets()
+        return selectedRecipe?.id == recipeId
     }
 
     private fun canOpenHeldGunRefit(): Boolean {
@@ -852,6 +883,7 @@ internal class GunSmithTableScreen(
     }
 
     private companion object {
+        const val PREVIEW_ROTATION_PERIOD_MS: Long = 8000L
         val TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/gun_smith_table.png")
         val SIDE_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/gun_smith_table_side.png")
 

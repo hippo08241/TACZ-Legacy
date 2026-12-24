@@ -1358,6 +1358,11 @@ internal object FocusedSmokeClientHooks {
             if (craftGuiOpenedAtMs == 0L) {
                 craftGuiOpenedAtMs = System.currentTimeMillis()
                 TACZLegacy.logger.info("[FocusedSmoke] CRAFT_GUI_OPEN holdMs={}", holdMs)
+                // 截图用：切到指定配方查看左侧预览
+                System.getProperty("tacz.focusedSmoke.craftPreviewRecipe")?.takeIf { it.isNotBlank() }?.let { id ->
+                    val selected = (mc.currentScreen as com.tacz.legacy.client.gui.GunSmithTableScreen).selectRecipeForTest(net.minecraft.util.ResourceLocation(id))
+                    TACZLegacy.logger.info("[FocusedSmoke] CRAFT_PREVIEW_SELECT recipe={} selected={}", id, selected)
+                }
             }
             if (System.currentTimeMillis() - craftGuiOpenedAtMs < holdMs) {
                 return
