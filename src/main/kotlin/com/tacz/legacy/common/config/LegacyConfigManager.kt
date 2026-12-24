@@ -59,6 +59,7 @@ internal data class ClientConfigValues(
     var disableInteractHudText: Boolean = false,
     var damageCounterResetTime: Int = 2000,
     var disableMovementAttributeFov: Boolean = true,
+    var gunHurtBobMultiplier: Double = 0.1,
     var enableTaczIdInTooltip: Boolean = true,
     var blockEntityTranslucent: Boolean = false,
     var screenDistanceCoefficient: Double = 1.33,
@@ -190,6 +191,9 @@ internal object LegacyConfigManager {
     @JvmStatic
     fun isLaserFadeOutEnabledForJava(): Boolean = client.enableLaserFadeOut
 
+    @JvmStatic
+    fun gunHurtBobMultiplierForJava(): Float = client.gunHurtBobMultiplier.toFloat()
+
     private fun loadCommonConfig(cfg: Configuration): Unit {
         commonConfig = cfg
         try {
@@ -314,6 +318,7 @@ internal object LegacyConfigManager {
             client.disableInteractHudText = cfg.getBoolean("DisableInteractHudText", "render", false, "Disable the interact HUD text in the center of the screen.")
             client.damageCounterResetTime = cfg.getInt("DamageCounterResetTime", "render", 2000, 10, Int.MAX_VALUE, "Max time the damage counter will reset.")
             client.disableMovementAttributeFov = cfg.getBoolean("DisableMovementAttributeFov", "render", true, "Disable the FOV effect from the movement speed attribute while holding a gun.")
+            client.gunHurtBobMultiplier = cfg.getFloat("GunHurtBobMultiplier", "render", 0.1f, 0.0f, 1.0f, "First-person vanilla hurt tilt multiplier while holding a gun in the main hand. 0 disables it, 1 preserves vanilla strength.").toDouble()
             client.enableTaczIdInTooltip = cfg.getBoolean("EnableTaczIdInTooltip", "render", true, "Enable the display of the TACZ ID in the tooltip when advanced tooltip is enabled.")
             client.blockEntityTranslucent = cfg.getBoolean("EnableBlockEntityTranslucent", "render", false, "Enable translucent block-entity rendering.")
 
