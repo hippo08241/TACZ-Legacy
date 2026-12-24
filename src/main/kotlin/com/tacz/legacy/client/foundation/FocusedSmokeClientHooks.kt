@@ -730,8 +730,27 @@ internal object FocusedSmokeClientHooks {
         }
     }
 
+    private var hurtTiltSent: Boolean = false
+
+    /** 持枪时让服务端对玩家造成一次伤害，EntityRendererMixin 会记录被缩放后的受伤倾斜角度 */
+    private fun runHurtTiltTest(player: EntityPlayerSP) {
+        if (hurtTiltSent || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.hurtTiltTest") || player.heldItemMainhand.item !is IGun) {
+            return
+        }
+        val server = Minecraft.getMinecraft().integratedServer ?: return
+        hurtTiltSent = true
+        val playerId = player.uniqueID
+        server.addScheduledTask {
+            val serverPlayer = server.playerList.getPlayerByUUID(playerId) ?: return@addScheduledTask
+            // 进入世界后的短暂无敌期内伤害会被忽略，这里用越过无敌的伤害源
+            val hurt = serverPlayer.attackEntityFrom(net.minecraft.util.DamageSource.OUT_OF_WORLD, 1.0f)
+            TACZLegacy.logger.info("[FocusedSmoke] HURT_TILT_DAMAGE applied={}", hurt)
+        }
+    }
+
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
+        runHurtTiltTest(player)
         val plan = FocusedSmokeRuntime.currentPlan() ?: run {
             FocusedSmokeRuntime.markFailure("no_regular_gun_plan")
             step = Step.FAILED
