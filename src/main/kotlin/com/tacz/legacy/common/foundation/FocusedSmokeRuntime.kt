@@ -1139,10 +1139,29 @@ internal object FocusedSmokeRuntime {
         // 放在视线上方一格，避免被第一人称手持枪挡住
         val base = net.minecraft.util.math.BlockPos(player.posX, player.posY + 2.0, player.posZ).offset(front, 3)
         val right = base.offset(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing))
-        for (pos in listOf(base, right)) {
-            world.setBlockState(pos, block.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.FACING, facing)
-                .withProperty(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LOCKED, false), 3)
+        val caseLocked = com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LOCKED
+        world.setBlockState(base, block.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.FACING, facing).withProperty(caseLocked, false), 3)
+        // 其余展示柜按玩家的方式放置：点击已有展示柜的侧面会相连，潜行放置不相连
+        val heldBeforePlacing = player.heldItemMainhand.copy()
+        fun placeCase(clickedPos: net.minecraft.util.math.BlockPos, sneak: Boolean): Boolean {
+            val stack = net.minecraft.item.ItemStack(LegacyItems.GUN_DISPLAY_CASE)
+            player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, stack)
+            player.isSneaking = sneak
+            val side = com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing)
+            val result = stack.onItemUse(player, world, clickedPos, net.minecraft.util.EnumHand.MAIN_HAND, side, 0.5f, 0.5f, 0.5f)
+            player.isSneaking = false
+            return result == net.minecraft.util.EnumActionResult.SUCCESS
         }
+        val extra = right.offset(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing))
+        val placedRight = placeCase(base, sneak = false)
+        val placedExtra = placeCase(right, sneak = true)
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, heldBeforePlacing)
+        for (pos in listOf(right, extra)) {
+            world.setBlockState(pos, world.getBlockState(pos).withProperty(caseLocked, false), 3)
+        }
+        val rightActual = world.getBlockState(right).getActualState(world, right)
+        val extraLinked = rightActual.getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.RIGHT) ||
+            world.getBlockState(extra).getActualState(world, extra).getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LEFT)
         val gunId = plannedScenario?.regularGunId ?: return markFailure("display_case_no_gun")
         val savedMain = player.heldItemMainhand.copy()
         // 方块内命中坐标：正面朝向 facing 的背板前表面，u 从正面看左→右
@@ -1176,6 +1195,13 @@ internal object FocusedSmokeRuntime {
         // Shift+空手右键：相连的两个一起锁上
         click(base, 0, net.minecraft.item.ItemStack.EMPTY, sneak = true)
         val lockedBoth = listOf(base, right).all { world.getBlockState(it).getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LOCKED) }
+        // 潜行放置的那个不在同一组：不跟着锁上
+        val extraStayedOpen = !world.getBlockState(extra).getValue(caseLocked)
+        log("DISPLAY_CASE_SNEAK_TEST placedRight=$placedRight placedExtra=$placedExtra connectedRight=${rightActual.getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LEFT)} " +
+            "extraLinked=$extraLinked extraStayedOpen=$extraStayedOpen")
+        if (!placedRight || !placedExtra || extraLinked || !extraStayedOpen) {
+            markFailure("display_case_sneak_placement")
+        }
         player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
         val te = world.getTileEntity(base) as? com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
         val te2 = world.getTileEntity(right) as? com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
@@ -1230,8 +1256,9 @@ internal object FocusedSmokeRuntime {
         val dyedColor = com.tacz.legacy.common.item.GunPegboardItem.getColor(dyed)
         peg?.setColor(dyedColor, false)
         val dyedState = world.getBlockState(boardA).getActualState(world, boardA).getValue(com.tacz.legacy.common.block.LegacyGunPegboardBlock.DYED)
-        val boardC = boardA.offset(facing.rotateYCCW())
-        val placeSide = facing.rotateYCCW()
+        // 放在 A 的上面（点击 A 的顶面），不影响 A 的转角，也不占用潜行放置的展示柜的位置
+        val boardC = boardA.up()
+        val placeSide = net.minecraft.util.EnumFacing.UP
         val placedC = LegacyItems.GLOW_GUN_PEGBOARD.placeBlockAt(net.minecraft.item.ItemStack(LegacyItems.GLOW_GUN_PEGBOARD), player, world, boardC, placeSide, 0.5f, 0.5f, 0.5f,
             pegboard.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunPegboardBlock.FACING, facing))
         val pegC = world.getTileEntity(boardC) as? com.tacz.legacy.common.block.entity.GunPegboardTileEntity

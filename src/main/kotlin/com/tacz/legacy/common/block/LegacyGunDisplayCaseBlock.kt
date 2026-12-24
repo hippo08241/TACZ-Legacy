@@ -38,14 +38,17 @@ import net.minecraft.world.World
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 import java.util.ArrayDeque
+import net.minecraft.block.Block
+import net.minecraft.world.ChunkCache
+import net.minecraft.world.chunk.Chunk
 
 /**
  * 总枪展示柜（移植自上游 GunDisplayCaseBlock）。
  * - 正面 4x4 共 16 个展示格，解锁状态下右键放入/旋转、左键取出；Shift+右键锁定/解锁（相连的展示柜一起切换）
- * - 同朝向相邻的展示柜自动连成一体（玻璃与边框按相连方向拼接）
+ * - 点击已有展示柜的侧面放置时，与它所在的那一组连成一体（玻璃与边框按相连方向拼接）；
+ *   潜行放置则不与任何展示柜相连。相邻的方块被拆掉时自动断开（与上游一致）
  *
- * 1.12 的元数据只存朝向与锁定状态；四个方向的连接在 [getActualState] 中按相邻方块计算。
- * 上游放置时按 Shift 可以不与相邻展示柜相连，这里没有保留这个细节。
+ * 1.12 的元数据只存朝向与锁定状态；连接记录在 TileEntity 里，[getActualState] 据此并结合相邻方块给出四个方向的连接。
  */
 internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, Material.IRON, SoundType.GLASS), DisplayGridBlock {
     init {
@@ -76,10 +79,74 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
     override fun getActualState(state: IBlockState, worldIn: IBlockAccess, pos: BlockPos): IBlockState {
         val facing = state.getValue(FACING)
         return state
-            .withProperty(LEFT, connects(worldIn, pos, facing, leftOf(facing)))
-            .withProperty(RIGHT, connects(worldIn, pos, facing, rightOf(facing)))
-            .withProperty(UP, connects(worldIn, pos, facing, EnumFacing.UP))
-            .withProperty(DOWN, connects(worldIn, pos, facing, EnumFacing.DOWN))
+            .withProperty(LEFT, isLinked(worldIn, pos, facing, leftOf(facing)))
+            .withProperty(RIGHT, isLinked(worldIn, pos, facing, rightOf(facing)))
+            .withProperty(UP, isLinked(worldIn, pos, facing, EnumFacing.UP))
+            .withProperty(DOWN, isLinked(worldIn, pos, facing, EnumFacing.DOWN))
+    }
+
+    // ---- 连接：放置时决定，邻居消失时断开 ----
+
+    private class PendingPlacement(val pos: BlockPos, val sneaking: Boolean, val forced: Set<BlockPos>?)
+
+    /** getStateForPlacement 与 onBlockPlacedBy 之间传递放置信息（客户端与服务端线程分开） */
+    private val pendingPlacement = ThreadLocal<PendingPlacement?>()
+
+    override fun onBlockPlacedBy(world: World, pos: BlockPos, state: IBlockState, placer: EntityLivingBase, stack: ItemStack) {
+        super.onBlockPlacedBy(world, pos, state, placer, stack)
+        val pending = pendingPlacement.get()?.takeIf { it.pos == pos }
+        pendingPlacement.set(null)
+        if (world.isRemote) {
+            return
+        }
+        val te = world.getTileEntity(pos) as? GunDisplayCaseTileEntity ?: return
+        val facing = state.getValue(FACING)
+        val sneaking = pending?.sneaking ?: placer.isSneaking
+        for (direction in linkDirections(facing)) {
+            val neighborPos = pos.offset(direction)
+            val neighbor = world.getTileEntity(neighborPos) as? GunDisplayCaseTileEntity
+            // 点击的那一组强制相连；其余方向只有邻居本来就朝这边连着时才连（与上游 shouldAutoConnectTo 一致）
+            val link = !sneaking && connects(world, pos, facing, direction) && neighbor != null &&
+                (pending?.forced?.contains(neighborPos) == true || neighbor.isConnected(direction.opposite))
+            te.setConnected(direction, link)
+            if (link) {
+                neighbor?.setConnected(direction.opposite, true)
+            }
+        }
+    }
+
+    override fun neighborChanged(state: IBlockState, worldIn: World, pos: BlockPos, blockIn: Block, fromPos: BlockPos) {
+        super.neighborChanged(state, worldIn, pos, blockIn, fromPos)
+        if (worldIn.isRemote) {
+            return
+        }
+        val te = worldIn.getTileEntity(pos) as? GunDisplayCaseTileEntity ?: return
+        val facing = state.getValue(FACING)
+        for (direction in linkDirections(facing)) {
+            if (te.isConnected(direction) && !connects(worldIn, pos, facing, direction)) {
+                te.setConnected(direction, false)
+            }
+        }
+    }
+
+    /** 与 start 相连的一组展示柜（沿已建立的连接搜索） */
+    private fun connectedGroup(world: IBlockAccess, start: BlockPos, facing: EnumFacing): Set<BlockPos> {
+        val queue = ArrayDeque<BlockPos>().apply { add(start) }
+        val visited = HashSet<BlockPos>()
+        while (queue.isNotEmpty() && visited.size < MAX_GROUP_TOGGLE) {
+            val pos = queue.removeFirst()
+            val state = world.getBlockState(pos)
+            if (pos in visited || state.block !== this || state.getValue(FACING) != facing) {
+                continue
+            }
+            visited.add(pos)
+            for (direction in linkDirections(facing)) {
+                if (isLinked(world, pos, facing, direction)) {
+                    queue.add(pos.offset(direction))
+                }
+            }
+        }
+        return visited
     }
 
     override fun withRotation(state: IBlockState, rot: Rotation): IBlockState =
@@ -100,12 +167,17 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         hand: EnumHand,
     ): IBlockState {
         // 贴着另一个展示柜放时沿用它的朝向，便于拼成一面墙；否则正面朝向被点击的面（点在地面/天花板上时朝向玩家）
-        val clicked = world.getBlockState(pos.offset(facing.opposite))
+        val clickedPos = pos.offset(facing.opposite)
+        val clicked = world.getBlockState(clickedPos)
+        val clickedCase = clicked.block is LegacyGunDisplayCaseBlock
         val placeFacing = when {
-            clicked.block is LegacyGunDisplayCaseBlock -> clicked.getValue(FACING)
+            clickedCase -> clicked.getValue(FACING)
             facing.axis == EnumFacing.Axis.Y -> placer.horizontalFacing.opposite
             else -> facing
         }
+        // 潜行放置不连接；点在展示柜上时，与被点击的那一组相连
+        val forced = if (clickedCase && !placer.isSneaking) connectedGroup(world, clickedPos, placeFacing) else null
+        pendingPlacement.set(PendingPlacement(pos, placer.isSneaking, forced))
         return defaultState.withProperty(FACING, placeFacing)
     }
 
@@ -245,23 +317,11 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         }
         val locked = !startState.getValue(LOCKED)
         val facing = startState.getValue(FACING)
-        // 相连的展示柜（同朝向、上下左右相邻）一起切换
-        val queue = ArrayDeque<BlockPos>().apply { add(start) }
-        val visited = HashSet<BlockPos>()
-        while (queue.isNotEmpty() && visited.size < MAX_GROUP_TOGGLE) {
-            val pos = queue.removeFirst()
-            if (!visited.add(pos)) {
-                continue
-            }
+        // 相连的一组展示柜一起切换
+        for (pos in connectedGroup(world, start, facing)) {
             val state = world.getBlockState(pos)
-            if (state.block !== this || state.getValue(FACING) != facing) {
-                continue
-            }
             if (state.getValue(LOCKED) != locked) {
                 world.setBlockState(pos, state.withProperty(LOCKED, locked), 2)
-            }
-            for (direction in arrayOf(leftOf(facing), rightOf(facing), EnumFacing.UP, EnumFacing.DOWN)) {
-                queue.add(pos.offset(direction))
             }
         }
         world.playSound(null, start, SoundEvents.BLOCK_IRON_DOOR_OPEN, SoundCategory.BLOCKS, 0.8f, if (locked) 0.9f else 1.1f)
@@ -281,9 +341,18 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
 
         internal fun rightOf(facing: EnumFacing): EnumFacing = facing.rotateY()
 
+        private fun linkDirections(facing: EnumFacing): Array<EnumFacing> = arrayOf(leftOf(facing), rightOf(facing), EnumFacing.UP, EnumFacing.DOWN)
+
+        /** 该方向上是同朝向的展示柜（可以相连） */
         private fun connects(world: IBlockAccess, pos: BlockPos, facing: EnumFacing, direction: EnumFacing): Boolean {
             val neighbor = world.getBlockState(pos.offset(direction))
             return neighbor.block is LegacyGunDisplayCaseBlock && neighbor.getValue(FACING) == facing
+        }
+
+        /** 实际是否相连：TileEntity 记录了连接，且该方向仍是同朝向的展示柜。渲染线程里读取时不创建 TileEntity */
+        internal fun isLinked(world: IBlockAccess, pos: BlockPos, facing: EnumFacing, direction: EnumFacing): Boolean {
+            val te = if (world is ChunkCache) world.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK) else world.getTileEntity(pos)
+            return (te as? GunDisplayCaseTileEntity)?.isConnected(direction) == true && connects(world, pos, facing, direction)
         }
 
         /** 与上游一致：枪械、配件、弹药、弹药盒可以放入 */

@@ -174,6 +174,37 @@ internal class GunDisplayCaseTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE) 
     }
 
     override val isDisplayGlowing: Boolean get() = true
+
+    /** 与相邻展示柜的连接（按绝对方向 EnumFacing.index 的位掩码）。只有放置时选择连接的方向才会拼成一体 */
+    private var connections: Int = 0
+
+    internal fun isConnected(direction: EnumFacing): Boolean = connections and (1 shl direction.index) != 0
+
+    internal fun setConnected(direction: EnumFacing, connected: Boolean) {
+        val updated = if (connected) connections or (1 shl direction.index) else connections and (1 shl direction.index).inv()
+        if (updated != connections) {
+            connections = updated
+            update()
+        }
+    }
+
+    override fun readFromNBT(compound: NBTTagCompound) {
+        super.readFromNBT(compound)
+        // 没有记录连接的旧存档：保持原来“相邻即相连”的表现
+        connections = if (compound.hasKey(CONNECTIONS_TAG, Constants.NBT.TAG_INT)) compound.getInteger(CONNECTIONS_TAG) else ALL_CONNECTIONS
+        world?.takeIf { it.isRemote }?.markBlockRangeForRenderUpdate(pos, pos)
+    }
+
+    override fun writeToNBT(compound: NBTTagCompound): NBTTagCompound {
+        val tag = super.writeToNBT(compound)
+        tag.setInteger(CONNECTIONS_TAG, connections)
+        return tag
+    }
+
+    private companion object {
+        const val CONNECTIONS_TAG: String = "Connections"
+        const val ALL_CONNECTIONS: Int = 0x3F
+    }
 }
 
 /** 洞洞板（上游 GunPegboardBlockEntity）：转角时有第二个展示面，发光洞洞板的物品满亮度显示。 */
