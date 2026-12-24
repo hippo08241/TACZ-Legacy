@@ -292,11 +292,20 @@ trap cleanup EXIT INT TERM
 
 cd "$ROOT_DIR"
 
+# CraftTweaker 测试脚本：启用时复制到 run/scripts，否则移除，避免影响其他测试
+mkdir -p "$ROOT_DIR/run/scripts"
+if [[ "${FOCUSED_SMOKE_WITH_CRAFTTWEAKER:-false}" == "true" ]]; then
+  cp "$SCRIPT_DIR/focused_smoke/crafttweaker_gunsmith_test.zs" "$ROOT_DIR/run/scripts/tacz_focused_smoke_test.zs"
+else
+  rm -f "$ROOT_DIR/run/scripts/tacz_focused_smoke_test.zs"
+fi
+
 GRADLE_CMD=(
   ./gradlew
   --no-daemon
   "-Ptacz.devSrp=${FOCUSED_SMOKE_WITH_SRP:-false}"
   "-Ptacz.devAquaAcrobatics=${FOCUSED_SMOKE_WITH_AQUA_ACROBATICS:-false}"
+  "-Ptacz.devCraftTweaker=${FOCUSED_SMOKE_WITH_CRAFTTWEAKER:-false}"
   -Dtacz.focusedSmoke=true
   -Dtacz.focusedSmoke.autoWorld=true
   "-Dtacz.focusedSmoke.worldFolder=${WORLD_FOLDER}"
@@ -339,6 +348,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.ammoStorageGui=${FOCUSED_SMOKE_AMMO_STORAGE_GUI:-false}"
   "-Dtacz.focusedSmoke.craftPreviewRecipe=${FOCUSED_SMOKE_CRAFT_PREVIEW_RECIPE:-}"
   "-Dtacz.focusedSmoke.craftBlockId=${FOCUSED_SMOKE_CRAFT_BLOCK_ID:-}"
+  "-Dtacz.focusedSmoke.scriptRecipeTest=${FOCUSED_SMOKE_SCRIPT_RECIPE_TEST:-false}"
   "-Dtacz.focusedSmoke.srpPierce=${FOCUSED_SMOKE_SRP_PIERCE:-}"
   "-Dtacz.focusedSmoke.thirdPersonView=${FOCUSED_SMOKE_THIRD_PERSON_VIEW:-0}"
   "-Dtacz.focusedSmoke.muzzleFlashHoldMs=${FOCUSED_SMOKE_MUZZLE_FLASH_HOLD_MS:-50}"

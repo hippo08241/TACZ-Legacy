@@ -49,6 +49,10 @@ internal data class LegacyGunSmithRecipe(
     val result: ItemStack,
     val materials: List<LegacyGunSmithIngredient>,
     val sourceNamespace: String,
+    /** 脚本（CraftTweaker / GroovyScript）添加的配方 */
+    val scripted: Boolean = false,
+    /** 脚本配方限定的工作台；null 表示所有拥有该分类的工作台 */
+    val scriptBlockId: ResourceLocation? = null,
 )
 
 internal data class LegacyGunSmithTab(
@@ -61,15 +65,31 @@ internal object LegacyGunSmithingRuntime {
     private var cachedSnapshot: TACZRuntimeSnapshot? = null
     private var cachedRecipes: Map<ResourceLocation, LegacyGunSmithRecipe> = emptyMap()
 
+    private var cachedScriptRevision: Int = -1
+
     fun recipes(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, LegacyGunSmithRecipe> {
         synchronized(this) {
-            if (cachedSnapshot !== snapshot) {
+            val scriptRevision = GunSmithScriptRecipes.revision
+            if (cachedSnapshot !== snapshot || cachedScriptRevision != scriptRevision) {
                 cachedSnapshot = snapshot
-                cachedRecipes = snapshot.recipes.values.asSequence()
+                cachedScriptRevision = scriptRevision
+                val packRecipes = snapshot.recipes.values.asSequence()
                     .mapNotNull { parseRecipe(it, snapshot) }
                     .associateBy(LegacyGunSmithRecipe::id)
+                cachedRecipes = GunSmithScriptRecipes.apply(packRecipes, snapshot)
             }
             return cachedRecipes
+        }
+    }
+
+    /** 没有指定分类的脚本配方：按结果物品的类型归类（与枪包配方的默认分组规则一致） */
+    internal fun defaultGroupFor(stack: ItemStack, snapshot: TACZRuntimeSnapshot): ResourceLocation {
+        val item = stack.item
+        return when (item) {
+            is IGun -> ResourceLocation(TACZLegacy.MOD_ID, snapshot.guns[item.getGunId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
+            is com.tacz.legacy.api.item.IAmmo -> ResourceLocation(TACZLegacy.MOD_ID, "ammo")
+            is IAttachment -> ResourceLocation(TACZLegacy.MOD_ID, snapshot.attachments[item.getAttachmentId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
+            else -> ResourceLocation(TACZLegacy.MOD_ID, "misc")
         }
     }
 
@@ -136,6 +156,10 @@ internal object LegacyGunSmithingRuntime {
         }
         if (resolvedTabIds.isNotEmpty() && recipe.group !in resolvedTabIds) {
             return false
+        }
+        if (recipe.scripted) {
+            // 脚本配方不受枪包的配方过滤器限制，只看是否限定了工作台
+            return recipe.scriptBlockId == null || recipe.scriptBlockId == blockId
         }
         val filter = activeRecipeFilter(blockId, snapshot)
         return filter?.allows(recipe.id) ?: true

@@ -1,3 +1,6 @@
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar
 import org.jetbrains.gradle.ext.Gradle
@@ -196,6 +199,12 @@ dependencies {
     if (project.findProperty("tacz.devAquaAcrobatics")?.toString()?.toBoolean() == true) {
         runtimeOnly(rfg.deobf("curse.maven:aqua-acrobatics-321792:5225456"))
     }
+    // CraftTweaker（可选）：mods.tacz.GunSmithTable 脚本接口。
+    // CraftTweaker 的 jar 里有重复的 zip 条目，RFG 反混淆会失败，所以先去重再反混淆
+    compileOnly(rfg.deobf(files(craftTweakerDedupedJar())))
+    if (project.findProperty("tacz.devCraftTweaker")?.toString()?.toBoolean() == true) {
+        runtimeOnly(rfg.deobf(files(craftTweakerDedupedJar())))
+    }
     // 호환성 테스트용: -Ptacz.devSrp=true 일 때만 개발 클라이언트에 Scape and Run: Parasites를 넣는다
     if (project.findProperty("tacz.devSrp")?.toString()?.toBoolean() == true) {
         runtimeOnly(rfg.deobf("curse.maven:scape-and-run-parasites-348025:8787918"))
@@ -348,3 +357,30 @@ tasks.named<JacocoReport>("jacocoTestReport") {
         csv.required.set(false)
     }
 }
+
+/** 下载 CraftTweaker（不经过反混淆）并去掉重复的 zip 条目，返回去重后的 jar */
+fun craftTweakerDedupedJar(): File {
+    val out = layout.buildDirectory.file("dedup/crafttweaker-4.1.20.715.jar").get().asFile
+    if (out.isFile) {
+        return out
+    }
+    val raw = configurations.detachedConfiguration(dependencies.create("curse.maven:crafttweaker-239197:8051578"))
+        .apply { isTransitive = false }
+        .singleFile
+    out.parentFile.mkdirs()
+    val seen = HashSet<String>()
+    ZipInputStream(raw.inputStream().buffered()).use { input ->
+        ZipOutputStream(out.outputStream().buffered()).use { output ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (seen.add(entry.name)) {
+                    output.putNextEntry(ZipEntry(entry.name))
+                    input.copyTo(output)
+                    output.closeEntry()
+                }
+            }
+        }
+    }
+    return out
+}
+

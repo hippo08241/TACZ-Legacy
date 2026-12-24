@@ -1360,6 +1360,35 @@ internal object FocusedSmokeRuntime {
         }
     }
 
+    // ---- 脚本配方测试：CraftTweaker 脚本（scripts/focused_smoke/crafttweaker_gunsmith_test.zs）的修改应体现在工作台配方里 ----
+
+    private var scriptRecipeChecked: Boolean = false
+
+    @SubscribeEvent
+    fun onServerTickScriptRecipes(event: net.minecraftforge.fml.common.gameevent.TickEvent.ServerTickEvent) {
+        if (!enabled || scriptRecipeChecked || !serverGearReady || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.scriptRecipeTest") ||
+            event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END
+        ) {
+            return
+        }
+        scriptRecipeChecked = true
+        val runtime = com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
+        val recipes = runtime.recipes()
+        val cheap = recipes[ResourceLocation("tacz_test", "gun/cheap_m4a1")]
+        val bulk = recipes[ResourceLocation("tacz_test", "ammo/bulk_9mm")]
+        val aa12Removed = ResourceLocation("tacz", "gun/aa12") !in recipes
+        val ak47Removed = recipes.values.none { (it.result.item as? IGun)?.getGunId(it.result) == ResourceLocation("tacz", "ak47") }
+        val gunTable = com.tacz.legacy.api.DefaultAssets.DEFAULT_BLOCK_ID
+        val cheapVisible = runtime.visibleRecipes(gunTable, null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == cheap?.id }
+        val bulkInGunTable = runtime.visibleRecipes(gunTable, null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == bulk?.id }
+        val bulkInAmmoTable = runtime.visibleRecipes(ResourceLocation("tacz", "ammo_workbench"), null, emptySet(), "", ItemStack.EMPTY, false).any { it.id == bulk?.id }
+        log("SCRIPT_RECIPE_TEST cheap=${cheap?.group}/${cheap?.materials?.map { it.count }} cheapVisible=$cheapVisible bulk=${bulk?.result?.count}@${bulk?.group} " +
+            "bulkInGunTable=$bulkInGunTable bulkInAmmoTable=$bulkInAmmoTable aa12Removed=$aa12Removed ak47Removed=$ak47Removed total=${recipes.size}")
+        if (cheap == null || !cheapVisible || bulk == null || bulkInGunTable || !bulkInAmmoTable || !aa12Removed || !ak47Removed) {
+            markFailure("script_recipes")
+        }
+    }
+
     // ---- 其他实体开火的第三人称枪口火焰测试：面前放一只持枪僵尸，服务端定时广播它的开火消息 ----
 
     private var otherMuzzleZombie: net.minecraft.entity.monster.EntityZombie? = null

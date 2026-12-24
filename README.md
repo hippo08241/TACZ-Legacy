@@ -55,6 +55,28 @@
 
 ---
 
+## 스크립트로 제작대 레시피 수정 (CraftTweaker)
+
+CraftTweaker가 설치되어 있으면 `mods.tacz.GunSmithTable`로 총기 제작대 레시피를 추가하거나 제거할 수 있습니다.
+스크립트는 서버와 클라이언트 양쪽에 같은 내용으로 있어야 합니다(CraftTweaker의 일반적인 규칙).
+
+```zenscript
+import mods.tacz.GunSmithTable;
+
+// 추가: ID, 결과물, 재료(개수는 재료에 * 로 지정), [분류], [제작대]
+GunSmithTable.addRecipe("mypack:gun/cheap_m4a1", GunSmithTable.gun("tacz:m4a1"), [<minecraft:iron_ingot> * 4, <ore:plankWood>]);
+GunSmithTable.addRecipe("mypack:ammo/bulk_9mm", GunSmithTable.ammo("tacz:9mm", 60), [<minecraft:gunpowder> * 2], "tacz:ammo", "tacz:ammo_workbench");
+
+// 제거
+GunSmithTable.removeRecipe("tacz:gun/aa12");                 // 레시피 ID로
+GunSmithTable.removeByOutput(GunSmithTable.gun("tacz:ak47")); // 결과물로
+GunSmithTable.removeAll();                                     // 총기 팩 레시피 전부
+```
+
+- `GunSmithTable.gun(id)`, `ammo(id, 개수)`, `attachment(id)`로 TACZ 아이템을 만들 수 있습니다.
+- 분류를 생략하면 결과물 종류에 따라 자동으로 정해집니다(총기는 총기 종류, 탄약은 `tacz:ammo`).
+- 제작대를 생략하면 그 분류 탭이 있는 모든 제작대에 표시됩니다. 스크립트 레시피는 총기 팩의 레시피 필터에 영향을 받지 않습니다.
+
 ## 문서 안내
 
 - 프로젝트 개요: `PROJECT_OVERVIEW.md`
