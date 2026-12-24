@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.api.entity.IGunOperator
@@ -46,6 +47,21 @@ internal object LegacyClientOverlayEventHandler {
     private var heatScale: Float = 0.75f
     private var lastFocusedSmokeCrosshairKey: String? = null
     private var lastFocusedSmokeHudKey: String? = null
+
+    /**
+     * 打开枪械工作台、改装界面时不渲染快捷栏（与上游 PreventsHotbarEvent 一致），
+     * 否则快捷栏会叠在界面下方的物品与按钮上。
+     */
+    @SubscribeEvent
+    fun onRenderHotbar(event: RenderGameOverlayEvent.Pre) {
+        if (event.type != RenderGameOverlayEvent.ElementType.HOTBAR) {
+            return
+        }
+        val screen = Minecraft.getMinecraft().currentScreen
+        if (screen is GunSmithTableScreen || screen is GunRefitScreen) {
+            event.isCanceled = true
+        }
+    }
 
     @SubscribeEvent
     fun onRenderCrosshair(event: RenderGameOverlayEvent.Pre) {
