@@ -281,3 +281,6 @@ message.tacz.unload.cannot=今はアンロードできません
 message.tacz.unload.unsupported=この武器はクイック弾薬アンローディングをサポートしていません
 message.tacz.unload.no_ammo=アンロードする弾薬がありません
 message.tacz.crawl.require_aqua_acrobatics=伏せるには Aqua Acrobatics MOD が必要です
+tile.tacz.gun_display_case.name=銃のディスプレイケース
+gui.tacz.display_case.locked_hint=ロックされています。 [%s]でアンロックしてください。
+gui.tacz.display_case.unlocked_hint=ロックされていません。 [%s]でロックできます。

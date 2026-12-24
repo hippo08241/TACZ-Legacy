@@ -49,6 +49,7 @@ internal object LegacyBlocks {
     internal val WORKBENCH_C: LegacyGunSmithTableBlock = LegacyGunSmithTableBlock("workbench_c", WorkbenchLayout.TALL)
     internal val TARGET: LegacyTargetBlock = LegacyTargetBlock("target")
     internal val STATUE: LegacyStatueBlock = LegacyStatueBlock("statue")
+    internal val GUN_DISPLAY_CASE: LegacyGunDisplayCaseBlock = LegacyGunDisplayCaseBlock("gun_display_case")
 
     internal val allBlocks: List<BlockContainer> = listOf(
         GUN_SMITH_TABLE,
@@ -57,6 +58,7 @@ internal object LegacyBlocks {
         WORKBENCH_C,
         TARGET,
         STATUE,
+        GUN_DISPLAY_CASE,
     )
 
     internal fun registerAll(registry: IForgeRegistry<net.minecraft.block.Block>): Unit {

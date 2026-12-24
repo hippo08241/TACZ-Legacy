@@ -25,6 +25,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(SoundRegisterer)
         MinecraftForge.EVENT_BUS.register(LegacyMissingMappingHandler)
         MinecraftForge.EVENT_BUS.register(PreventGunLeftClickHandler)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.GunDisplayCaseEvents)
         MinecraftForge.EVENT_BUS.register(ShooterTickHandler)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }

@@ -285,3 +285,6 @@ message.tacz.unload.cannot=現在無法卸下彈藥
 message.tacz.unload.unsupported=該武器不具備立即卸下彈藥的能力
 message.tacz.unload.no_ammo=無彈藥可卸下
 message.tacz.crawl.require_aqua_acrobatics=趴下需要安裝 Aqua Acrobatics 模組
+tile.tacz.gun_display_case.name=槍械展示櫃
+gui.tacz.display_case.locked_hint=已上鎖。按 [%s] 以解鎖。
+gui.tacz.display_case.unlocked_hint=已解鎖。按 [%s] 以上鎖。

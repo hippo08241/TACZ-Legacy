@@ -1114,6 +1114,79 @@ internal object FocusedSmokeRuntime {
         }
     }
 
+    // ---- 枪械展示柜测试：在面前放两个相连的展示柜，用真实的右键交互放入物品并切换锁定 ----
+
+    private var displayCaseDone: Boolean = false
+    private var displayCaseTicks: Int = 0
+
+    @SubscribeEvent
+    fun onServerTickDisplayCase(event: net.minecraftforge.fml.common.gameevent.TickEvent.ServerTickEvent) {
+        if (!enabled || displayCaseDone || !serverGearReady || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.displayCaseTest") ||
+            event.phase != net.minecraftforge.fml.common.gameevent.TickEvent.Phase.END
+        ) {
+            return
+        }
+        if (++displayCaseTicks < 20) {
+            return
+        }
+        displayCaseDone = true
+        val server = net.minecraftforge.fml.common.FMLCommonHandler.instance().minecraftServerInstance ?: return
+        val player = focusedPlayerId?.let(server.playerList::getPlayerByUUID) ?: return
+        val world = player.serverWorld
+        val block = com.tacz.legacy.common.block.LegacyBlocks.GUN_DISPLAY_CASE
+        val front = player.horizontalFacing
+        val facing = front.opposite
+        // 放在视线上方一格，避免被第一人称手持枪挡住
+        val base = net.minecraft.util.math.BlockPos(player.posX, player.posY + 2.0, player.posZ).offset(front, 3)
+        val right = base.offset(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing))
+        for (pos in listOf(base, right)) {
+            world.setBlockState(pos, block.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.FACING, facing)
+                .withProperty(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LOCKED, false), 3)
+        }
+        val gunId = plannedScenario?.regularGunId ?: return markFailure("display_case_no_gun")
+        val savedMain = player.heldItemMainhand.copy()
+        // 方块内命中坐标：正面朝向 facing 的背板前表面，u 从正面看左→右
+        fun hitFor(slot: Int): Triple<Float, Float, Float> {
+            val u = (slot % 4 + 0.5f) / 4f
+            val y = (slot / 4 + 0.5f) / 4f
+            val d = 13f / 16f
+            return when (facing) {
+                net.minecraft.util.EnumFacing.SOUTH -> Triple(1f - u, y, 1f - d)
+                net.minecraft.util.EnumFacing.EAST -> Triple(1f - d, y, u)
+                net.minecraft.util.EnumFacing.WEST -> Triple(d, y, 1f - u)
+                else -> Triple(u, y, d)
+            }
+        }
+        fun click(pos: net.minecraft.util.math.BlockPos, slot: Int, stack: net.minecraft.item.ItemStack, sneak: Boolean = false): Boolean {
+            player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, stack)
+            player.isSneaking = sneak
+            val (hx, hy, hz) = hitFor(slot)
+            val result = block.onBlockActivated(world, pos, world.getBlockState(pos), player, net.minecraft.util.EnumHand.MAIN_HAND, facing, hx, hy, hz)
+            player.isSneaking = false
+            return result
+        }
+        val placedGun = click(base, 0, createGunStack(gunId))
+        val placedGun2 = click(right, 15, createGunStack(gunId))
+        val rotated = click(right, 15, net.minecraft.item.ItemStack.EMPTY)
+        val attachmentId = plannedScenario?.attachmentIds?.firstOrNull()
+        val placedAttachment = attachmentId != null && click(base, 10, net.minecraft.item.ItemStack(LegacyItems.ATTACHMENT).also { LegacyItems.ATTACHMENT.setAttachmentId(it, attachmentId) })
+        val rejected = !click(base, 3, net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE))
+        val actual = world.getBlockState(base).getActualState(world, base)
+        val connectedRight = actual.getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.RIGHT)
+        // Shift+空手右键：相连的两个一起锁上
+        click(base, 0, net.minecraft.item.ItemStack.EMPTY, sneak = true)
+        val lockedBoth = listOf(base, right).all { world.getBlockState(it).getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.LOCKED) }
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
+        val te = world.getTileEntity(base) as? com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
+        val te2 = world.getTileEntity(right) as? com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
+        log("DISPLAY_CASE_TEST facing=$facing placedGun=$placedGun placedGun2=$placedGun2 rotated=$rotated rotation=${te2?.getRotation(15)} " +
+            "placedAttachment=$placedAttachment appleRejected=$rejected connectedRight=$connectedRight lockedBoth=$lockedBoth " +
+            "slot0=${te?.getItem(0)?.displayName} slot10=${te?.getItem(10)?.displayName}")
+        if (!(placedGun && placedGun2 && rotated && rejected && connectedRight && lockedBoth) || te?.getItem(0)?.isEmpty != false || te2?.getRotation(15) != 1) {
+            markFailure("display_case_interaction")
+        }
+    }
+
     // ---- 其他实体开火的第三人称枪口火焰测试：面前放一只持枪僵尸，服务端定时广播它的开火消息 ----
 
     private var otherMuzzleZombie: net.minecraft.entity.monster.EntityZombie? = null

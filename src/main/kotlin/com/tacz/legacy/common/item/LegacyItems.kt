@@ -56,6 +56,8 @@ internal object LegacyItems {
     internal val WORKBENCH_C: LegacyBlockItem = createBlockItem(LegacyBlocks.WORKBENCH_C)
     internal val TARGET: LegacyBlockItem = createBlockItem(LegacyBlocks.TARGET)
     internal val STATUE: LegacyBlockItem = createBlockItem(LegacyBlocks.STATUE)
+    /** 展示柜等普通装饰方块：可堆叠 64，不带工作台的 BlockId */
+    internal val GUN_DISPLAY_CASE: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_DISPLAY_CASE)
 
     internal val allItems: List<Item> = listOf(
         MODERN_KINETIC_GUN,
@@ -69,6 +71,7 @@ internal object LegacyItems {
         WORKBENCH_C,
         TARGET,
         STATUE,
+        GUN_DISPLAY_CASE,
     )
 
     internal fun registerAll(registry: IForgeRegistry<Item>): Unit {
@@ -82,6 +85,12 @@ internal object LegacyItems {
     }
 
     private fun createBlockItem(block: net.minecraft.block.Block): LegacyBlockItem = LegacyBlockItem(block).apply {
+        registryName = requireNotNull(block.registryName)
+        setTranslationKey("${TACZLegacy.MOD_ID}.${requireNotNull(block.registryName).path}")
+        setCreativeTab(LegacyCreativeTabs.DECORATION)
+    }
+
+    private fun createPlainBlockItem(block: net.minecraft.block.Block): ItemBlock = ItemBlock(block).apply {
         registryName = requireNotNull(block.registryName)
         setTranslationKey("${TACZLegacy.MOD_ID}.${requireNotNull(block.registryName).path}")
         setCreativeTab(LegacyCreativeTabs.DECORATION)

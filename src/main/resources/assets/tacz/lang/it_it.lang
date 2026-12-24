@@ -281,3 +281,6 @@ message.tacz.unload.cannot=Cannot unload right now
 message.tacz.unload.unsupported=This weapon does not support quick ammo unloading
 message.tacz.unload.no_ammo=No ammo to unload
 message.tacz.crawl.require_aqua_acrobatics=Crawling requires the Aqua Acrobatics mod
+tile.tacz.gun_display_case.name=Gun Display Case
+gui.tacz.display_case.locked_hint=It's locked. [%s] to unlock.
+gui.tacz.display_case.unlocked_hint=It's unlocked. [%s] to lock.

@@ -289,3 +289,6 @@ message.tacz.unload.cannot=지금은 장전 해제할 수 없습니다
 message.tacz.unload.unsupported=이 무기는 빠른 장전 해제를 지원하지 않습니다
 message.tacz.unload.no_ammo=장전 해제할 탄약이 없습니다
 message.tacz.crawl.require_aqua_acrobatics=기어가기는 Aqua Acrobatics 모드가 있어야 사용할 수 있습니다
+tile.tacz.gun_display_case.name=총기 진열장
+gui.tacz.display_case.locked_hint=잠겨 있습니다. [%s]를 입력하여 잠금을 해제하세요.
+gui.tacz.display_case.unlocked_hint=잠겨 있지 않습니다. [%s]를 입력하여 잠금 하세요.

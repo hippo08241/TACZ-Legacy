@@ -49,6 +49,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyMovementFovHandler)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeClientHooks)
         // RefitTransform also uses @JvmStatic handlers on a Kotlin object.
         MinecraftForge.EVENT_BUS.register(RefitTransform::class.java)
@@ -90,6 +91,10 @@ internal class ClientProxy : CommonProxy() {
 
         // World-space TESR for gun smith table / workbench blocks
         ClientRegistry.bindTileEntitySpecialRenderer(GunSmithTableTileEntity::class.java, GunSmithTableTileEntityRenderer())
+        ClientRegistry.bindTileEntitySpecialRenderer(
+            com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity::class.java,
+            com.tacz.legacy.client.renderer.block.GunDisplayCaseRenderer(),
+        )
         ModelRegisterer.registerAmmoBoxPropertyOverride()
 
         // Load client-side assets (models, textures) from the already-loaded gun pack snapshot

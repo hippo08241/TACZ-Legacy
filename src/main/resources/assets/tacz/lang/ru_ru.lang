@@ -281,3 +281,6 @@ message.tacz.unload.cannot=Сейчас нельзя разрядить
 message.tacz.unload.unsupported=Это оружие не поддерживает быструю разрядку
 message.tacz.unload.no_ammo=Нет патронов
 message.tacz.crawl.require_aqua_acrobatics=Crawling requires the Aqua Acrobatics mod
+tile.tacz.gun_display_case.name=Оружейная витрина
+gui.tacz.display_case.locked_hint=Она заблокирована. Нажмите [%s], чтобы разблокировать.
+gui.tacz.display_case.unlocked_hint=Она разблокирована. Нажмите [%s], чтобы заблокировать.

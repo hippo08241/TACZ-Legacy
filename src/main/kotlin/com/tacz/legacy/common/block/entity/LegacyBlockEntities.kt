@@ -20,6 +20,7 @@ internal object LegacyBlockEntities {
         GameRegistry.registerTileEntity(GunSmithTableTileEntity::class.java, ResourceLocation(TACZLegacy.MOD_ID, "gun_smith_table"))
         GameRegistry.registerTileEntity(TargetTileEntity::class.java, ResourceLocation(TACZLegacy.MOD_ID, "target"))
         GameRegistry.registerTileEntity(StatueTileEntity::class.java, ResourceLocation(TACZLegacy.MOD_ID, "statue"))
+        GameRegistry.registerTileEntity(GunDisplayCaseTileEntity::class.java, ResourceLocation(TACZLegacy.MOD_ID, "gun_display_case"))
         registered = true
     }
 }
