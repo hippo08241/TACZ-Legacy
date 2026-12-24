@@ -86,6 +86,8 @@ public class GunCombatData private constructor(
     public val reloadType: String,
     public val scriptId: ResourceLocation?,
     public val scriptParams: Map<String, Any>?,
+    /** 带数据脚本的枪械是否仍允许按默认逻辑卸弹（上游 allow_ammo_unload） */
+    public val allowAmmoUnload: Boolean = false,
     public val meleeData: GunMeleeCombatData?,
     public val bulletData: BulletCombatData,
 ) {
@@ -292,6 +294,7 @@ public class GunCombatData private constructor(
                 isReloadInfinite = isInfinite,
                 reloadType = reloadType,
                 scriptId = scriptId,
+                allowAmmoUnload = raw.getAsJsonPrimitive("allow_ammo_unload")?.asBoolean ?: false,
                 scriptParams = scriptParams,
                 meleeData = meleeData,
                 bulletData = bulletCombatData,

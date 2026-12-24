@@ -2,6 +2,7 @@ package com.tacz.legacy.client.input
 
 import net.minecraft.client.settings.KeyBinding
 import net.minecraftforge.client.settings.KeyConflictContext
+import net.minecraftforge.client.settings.KeyModifier
 import net.minecraftforge.fml.client.registry.ClientRegistry
 import org.lwjgl.input.Keyboard
 
@@ -20,6 +21,8 @@ internal object LegacyKeyBindings {
     internal val REFIT: KeyBinding = KeyBinding("key.tacz.refit.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_Z, CATEGORY)
     // 与上游相同，默认和近战共用 V：瞄准时切换倍率，不瞄准时近战
     internal val ZOOM: KeyBinding = KeyBinding("key.tacz.zoom.desc", KeyConflictContext.IN_GAME, Keyboard.KEY_V, CATEGORY)
+    // 与上游相同默认 Alt+R；按住 Alt 时 Forge 只把按键交给带 Alt 修饰的绑定，不会同时触发换弹
+    internal val UNLOAD: KeyBinding = KeyBinding("key.tacz.unload.desc", KeyConflictContext.IN_GAME, KeyModifier.ALT, Keyboard.KEY_R, CATEGORY)
 
     private var registered: Boolean = false
 
@@ -37,5 +40,6 @@ internal object LegacyKeyBindings {
         ClientRegistry.registerKeyBinding(INTERACT)
         ClientRegistry.registerKeyBinding(REFIT)
         ClientRegistry.registerKeyBinding(ZOOM)
+        ClientRegistry.registerKeyBinding(UNLOAD)
     }
 }

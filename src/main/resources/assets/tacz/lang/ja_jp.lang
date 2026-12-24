@@ -276,3 +276,7 @@ tooltip.tacz.gun.type=種類:
 tooltip.tacz.page.next=次へ
 tooltip.tacz.page.previous=前へ
 tooltip.tacz.refit.unload=アンロードする
+key.tacz.unload.desc=銃をアンロードする
+message.tacz.unload.cannot=今はアンロードできません
+message.tacz.unload.unsupported=この武器はクイック弾薬アンローディングをサポートしていません
+message.tacz.unload.no_ammo=アンロードする弾薬がありません

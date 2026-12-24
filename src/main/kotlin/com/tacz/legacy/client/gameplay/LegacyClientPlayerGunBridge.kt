@@ -22,6 +22,8 @@ import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSele
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerMelee
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerZoom
+import com.tacz.legacy.common.entity.shooter.LivingEntityUnload
+import com.tacz.legacy.common.network.message.client.ClientMessagePlayerUnloadGun
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.BoltType
@@ -73,6 +75,7 @@ internal object LegacyClientPlayerGunBridge {
 
         stopSprintWhileReloading(player, operator)
         processAimInput(player, operator)
+        processUnloadInput(player, operator)
         processReloadInput(player, operator)
         processFireSelectInput(player, operator)
         processInspectInput(player, operator)
@@ -115,6 +118,7 @@ internal object LegacyClientPlayerGunBridge {
             TACZClientGunSoundCoordinator.playDrawSound(player, display)
             LegacyClientShootCoordinator.resetTiming()
             lastHeldGunSignature = signature
+            autoReloadSuppressed = false
         }
         lastHeldGunStack = mainHand.copy()
     }
@@ -156,8 +160,46 @@ internal object LegacyClientPlayerGunBridge {
         }
     }
 
+    /** 卸弹后暂停自动换弹（否则弹匣一空就会立刻自动换弹），手动换弹或切枪时恢复 */
+    private var autoReloadSuppressed: Boolean = false
+
+    /** 卸弹（与上游 LocalPlayerUnload 一致）：先在本地判断能否卸弹并给出提示，再请求服务端执行 */
+    private fun processUnloadInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        while (LegacyKeyBindings.UNLOAD.isPressed) {
+            requestUnload(player, operator)
+        }
+    }
+
+    /** @return 是否向服务端发出了卸弹请求 */
+    internal fun requestUnload(player: EntityPlayerSP, operator: IGunOperator): Boolean {
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: return false
+        val busy = operator.getSynReloadState().stateType.isReloading() || operator.getSynIsBolting() ||
+            operator.getSynShootCoolDown() != 0L || operator.getSynDrawCoolDown() != 0L ||
+            operator.getSynMeleeCoolDown() != 0L || operator.getSynSprintTime() > 0f ||
+            operator.getSynIsAiming() || operator.getSynAimingProgress() > 0f || player.isSprinting
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack))
+        if (busy || gunData == null) {
+            player.sendStatusMessage(TextComponentTranslation("message.tacz.unload.cannot"), true)
+            return false
+        }
+        if (!LivingEntityUnload.canUnloadAmmo(iGun, stack, gunData)) {
+            player.sendStatusMessage(TextComponentTranslation("message.tacz.unload.unsupported"), true)
+            return false
+        }
+        if (LivingEntityUnload.loadedAmmoCount(iGun, stack, gunData) <= 0) {
+            player.sendStatusMessage(TextComponentTranslation("message.tacz.unload.no_ammo"), true)
+            return false
+        }
+        autoReloadSuppressed = true
+        TACZClientGunSoundCoordinator.stopPlayGunSound()
+        TACZNetworkHandler.sendToServer(ClientMessagePlayerUnloadGun(player.inventory.currentItem, iGun.getGunId(stack)))
+        return true
+    }
+
     private fun processReloadInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
         while (LegacyKeyBindings.RELOAD.isPressed) {
+            autoReloadSuppressed = false
             val stack = player.heldItemMainhand
             val iGun = stack.item as? IGun ?: continue
             if (iGun.useInventoryAmmo(stack)) {
@@ -419,7 +461,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processAutoReload(player: EntityPlayerSP, operator: IGunOperator): Unit {
-        if (!LegacyConfigManager.client.autoReload || player.ticksExisted % 5 != 0) {
+        if (!LegacyConfigManager.client.autoReload || autoReloadSuppressed || player.ticksExisted % 5 != 0) {
             return
         }
         val stack = player.heldItemMainhand

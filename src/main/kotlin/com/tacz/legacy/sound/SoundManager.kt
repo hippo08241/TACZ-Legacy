@@ -30,6 +30,7 @@ public object SoundManager {
     public const val FLESH_HIT_SOUND: String = "flesh_hit"
     public const val KILL_SOUND: String = "kill"
     public const val UNINSTALL_SOUND: String = "uninstall"
+    public const val UNLOAD_SOUND: String = "unload"
     public const val INSTALL_SOUND: String = "install"
 
     @JvmStatic
@@ -86,6 +87,7 @@ public object SoundManager {
         FLESH_HIT_SOUND,
         KILL_SOUND,
         UNINSTALL_SOUND,
+        UNLOAD_SOUND,
         INSTALL_SOUND,
     )
 }

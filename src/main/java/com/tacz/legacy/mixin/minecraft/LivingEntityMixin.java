@@ -56,6 +56,9 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     @Unique
     private LivingEntityAmmoCheck tacz$ammoCheck;
 
+    @Unique
+    private LivingEntityUnload tacz$unload;
+
     @Inject(method = "<init>*", at = @At("RETURN"))
     private void tacz$onInit(CallbackInfo ci) {
         EntityLivingBase self = (EntityLivingBase) (Object) this;
@@ -69,6 +72,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
         tacz$melee = new LivingEntityMelee(self, tacz$dataHolder, tacz$drawGun);
         tacz$sprint = new LivingEntitySprint(self, tacz$dataHolder);
         tacz$ammoCheck = new LivingEntityAmmoCheck(self, tacz$dataHolder);
+        tacz$unload = new LivingEntityUnload(self, tacz$dataHolder, tacz$drawGun, tacz$shoot, tacz$melee);
     }
 
     /**
@@ -163,6 +167,11 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     @Override
     public void zoom() {
         tacz$aim.zoom();
+    }
+
+    @Override
+    public void unloadAmmo() {
+        tacz$unload.unloadAmmo();
     }
 
     @Override

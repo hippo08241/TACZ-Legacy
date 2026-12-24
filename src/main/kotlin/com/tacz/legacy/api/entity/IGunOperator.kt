@@ -36,6 +36,9 @@ public interface IGunOperator {
     /** 切换已安装的可变倍率瞄具的倍率（与上游 IGunOperator.zoom 一致） */
     public fun zoom()
 
+    /** 把弹匣与膛内子弹退回背包（与上游 IGunOperator.unloadAmmo 一致），仅服务端生效 */
+    public fun unloadAmmo()
+
     public fun getDataHolder(): ShooterDataHolder
 
     /**

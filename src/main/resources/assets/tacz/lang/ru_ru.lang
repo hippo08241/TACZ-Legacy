@@ -276,3 +276,7 @@ tooltip.tacz.gun.type=Тип:
 tooltip.tacz.page.next=Вперёд
 tooltip.tacz.page.previous=Назад
 tooltip.tacz.refit.unload=Снять
+key.tacz.unload.desc=Разрядить оружие
+message.tacz.unload.cannot=Сейчас нельзя разрядить
+message.tacz.unload.unsupported=Это оружие не поддерживает быструю разрядку
+message.tacz.unload.no_ammo=Нет патронов

@@ -276,3 +276,7 @@ tooltip.tacz.gun.type=Тип:
 tooltip.tacz.page.next=Наступна
 tooltip.tacz.page.previous=Попередня
 tooltip.tacz.refit.unload=Зняти
+key.tacz.unload.desc=Unload Ammo
+message.tacz.unload.cannot=Cannot unload right now
+message.tacz.unload.unsupported=This weapon does not support quick ammo unloading
+message.tacz.unload.no_ammo=No ammo to unload

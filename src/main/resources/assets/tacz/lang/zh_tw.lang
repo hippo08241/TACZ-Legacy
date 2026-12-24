@@ -276,3 +276,7 @@ tooltip.tacz.gun.type=類別：
 tooltip.tacz.page.next=下一個
 tooltip.tacz.page.previous=上一個
 tooltip.tacz.refit.unload=卸下
+key.tacz.unload.desc=卸下彈藥
+message.tacz.unload.cannot=現在無法卸下彈藥
+message.tacz.unload.unsupported=該武器不具備立即卸下彈藥的能力
+message.tacz.unload.no_ammo=無彈藥可卸下

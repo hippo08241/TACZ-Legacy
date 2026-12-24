@@ -287,3 +287,7 @@ tooltip.tacz.gun.type=Tür:
 tooltip.tacz.page.next=Sıradaki
 tooltip.tacz.page.previous=Önceki
 tooltip.tacz.refit.unload=Boşalt
+key.tacz.unload.desc=Unload Ammo
+message.tacz.unload.cannot=Cannot unload right now
+message.tacz.unload.unsupported=This weapon does not support quick ammo unloading
+message.tacz.unload.no_ammo=No ammo to unload
