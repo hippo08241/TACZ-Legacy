@@ -72,6 +72,26 @@ internal object ModelRegisterer {
             },
             LegacyItems.AMMO_BOX,
         )
+        // 染色洞洞板：只给 tintindex 0 的面（灰度贴图）上色
+        event.itemColors.registerItemColorHandler(
+            IItemColor { stack, tintIndex ->
+                if (tintIndex == 0) com.tacz.legacy.common.item.GunPegboardItem.getColor(stack) else -1
+            },
+            LegacyItems.GUN_PEGBOARD,
+            LegacyItems.GLOW_GUN_PEGBOARD,
+        )
+    }
+
+    @SubscribeEvent
+    internal fun onBlockColor(event: ColorHandlerEvent.Block): Unit {
+        event.blockColors.registerBlockColorHandler(
+            net.minecraft.client.renderer.color.IBlockColor { _, world, pos, tintIndex ->
+                if (tintIndex != 0 || world == null || pos == null) -1
+                else com.tacz.legacy.common.block.LegacyGunPegboardBlock.colorAt(world, pos)
+            },
+            com.tacz.legacy.common.block.LegacyBlocks.GUN_PEGBOARD,
+            com.tacz.legacy.common.block.LegacyBlocks.GLOW_GUN_PEGBOARD,
+        )
     }
 
     internal fun registerAmmoBoxPropertyOverride(): Unit {

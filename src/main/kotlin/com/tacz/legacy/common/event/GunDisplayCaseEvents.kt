@@ -22,4 +22,27 @@ internal object GunDisplayCaseEvents {
             event.isCanceled = true
         }
     }
+
+    /** 拿着染色洞洞板右键有水的炼药锅：洗掉颜色并消耗一格水（与原版皮革盔甲相同） */
+    @SubscribeEvent
+    fun onRightClickBlock(event: PlayerInteractEvent.RightClickBlock) {
+        val stack = event.itemStack
+        if (stack.item !is com.tacz.legacy.common.item.GunPegboardItem || !com.tacz.legacy.common.item.GunPegboardItem.hasColor(stack)) {
+            return
+        }
+        val world = event.world
+        val state = world.getBlockState(event.pos)
+        val cauldron = state.block as? net.minecraft.block.BlockCauldron ?: return
+        val level = state.getValue(net.minecraft.block.BlockCauldron.LEVEL)
+        if (level <= 0) {
+            return
+        }
+        event.isCanceled = true
+        event.cancellationResult = net.minecraft.util.EnumActionResult.SUCCESS
+        if (!world.isRemote) {
+            com.tacz.legacy.common.item.GunPegboardItem.setColor(stack, -1)
+            cauldron.setWaterLevel(world, event.pos, state, level - 1)
+            event.entityPlayer.addStat(net.minecraft.stats.StatList.ARMOR_CLEANED)
+        }
+    }
 }

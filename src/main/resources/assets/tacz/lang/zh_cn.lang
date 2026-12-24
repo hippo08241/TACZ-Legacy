@@ -342,3 +342,5 @@ message.tacz.ammo_storage.no_ammo_box_stock=补充失败，无该种类库存
 message.tacz.ammo_storage.no_gun_stock=缺少该弹药库存
 tooltip.tacz.ammo_storage.description=可携带的大容量弹药库，
 tooltip.tacz.ammo_storage.description.extra=能快捷补充或收纳弹药盒中的弹药
+tooltip.tacz.gun_pegboard.dye=可使用染料改变颜色，或用炼药锅清除颜色。
+tooltip.tacz.gun_pegboard.link_color=默认挂板与染色挂板相邻时将会自动连接颜色

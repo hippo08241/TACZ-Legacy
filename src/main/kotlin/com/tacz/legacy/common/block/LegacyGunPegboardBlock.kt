@@ -18,6 +18,11 @@ import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.init.SoundEvents
 import net.minecraft.item.ItemBlock
+import net.minecraft.item.ItemStack
+import com.tacz.legacy.common.item.GunPegboardItem
+import net.minecraft.util.NonNullList
+import net.minecraft.world.ChunkCache
+import net.minecraft.world.chunk.Chunk
 import net.minecraft.tileentity.TileEntity
 import net.minecraft.util.BlockRenderLayer
 import net.minecraft.util.EnumFacing
@@ -55,7 +60,8 @@ internal enum class PegboardShape(private val serializedName: String) : IStringS
 /**
  * 洞洞板（移植自上游 GunPegboardBlock，含发光版）。
  * 正面 4x4 展示格：右键放入/旋转，左键取出。贴着另一块垂直的洞洞板时自动拼成转角，折面也能挂物品。
- * 元数据只存朝向；转角形状在 [getActualState] 中按相邻方块计算。上游的染色功能尚未移植（DYED 恒为 false）。
+ * 元数据只存朝向；转角形状在 [getActualState] 中按相邻方块计算，是否染色（DYED）按 TileEntity 的颜色计算。
+ * 染色：合成台里与染料合成；未染色的洞洞板贴着染色的放置会继承颜色；炼药锅里的水可以洗掉颜色。
  */
 internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolean) :
     LegacyBaseBlock(path, Material.IRON, SoundType.METAL), DisplayGridBlock {
@@ -81,6 +87,29 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
 
     override fun getActualState(state: IBlockState, worldIn: IBlockAccess, pos: BlockPos): IBlockState =
         state.withProperty(SHAPE, connectedShape(worldIn, pos, state.getValue(FACING)))
+            .withProperty(DYED, colorAt(worldIn, pos) >= 0)
+
+    // ---- 染色洞洞板的掉落物带颜色：推迟移除方块，让掉落物能读到 TileEntity ----
+
+    override fun removedByPlayer(state: IBlockState, world: World, pos: BlockPos, player: EntityPlayer, willHarvest: Boolean): Boolean =
+        if (willHarvest) true else super.removedByPlayer(state, world, pos, player, willHarvest)
+
+    override fun harvestBlock(worldIn: World, player: EntityPlayer, pos: BlockPos, state: IBlockState, te: TileEntity?, stack: ItemStack) {
+        super.harvestBlock(worldIn, player, pos, state, te, stack)
+        worldIn.setBlockToAir(pos)
+    }
+
+    override fun getDrops(drops: NonNullList<ItemStack>, world: IBlockAccess, pos: BlockPos, state: IBlockState, fortune: Int) {
+        val pegboard = world.getTileEntity(pos) as? GunPegboardTileEntity
+        drops.add(ItemStack(this).also {
+            if (pegboard != null && pegboard.color >= 0 && !pegboard.inheritedColor) GunPegboardItem.setColor(it, pegboard.color)
+        })
+    }
+
+    override fun getPickBlock(state: IBlockState, target: RayTraceResult, world: World, pos: BlockPos, player: EntityPlayer): ItemStack =
+        ItemStack(this).also { stack ->
+            (world.getTileEntity(pos) as? GunPegboardTileEntity)?.color?.takeIf { it >= 0 }?.let { GunPegboardItem.setColor(stack, it) }
+        }
 
     override fun withRotation(state: IBlockState, rot: Rotation): IBlockState =
         state.withProperty(FACING, rot.rotate(state.getValue(FACING)))
@@ -234,6 +263,12 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
         internal val FACING: PropertyDirection = PropertyDirection.create("facing", EnumFacing.Plane.HORIZONTAL)
         internal val DYED: PropertyBool = PropertyBool.create("dyed")
         internal val SHAPE: PropertyEnum<PegboardShape> = PropertyEnum.create("shape", PegboardShape::class.java)
+
+        /** 方块所在位置的染色颜色；渲染线程里读取时不创建 TileEntity */
+        internal fun colorAt(world: IBlockAccess, pos: BlockPos): Int {
+            val te = if (world is ChunkCache) world.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK) else world.getTileEntity(pos)
+            return (te as? GunPegboardTileEntity)?.color ?: -1
+        }
 
         private fun plateBox(facing: EnumFacing): AxisAlignedBB = when (facing) {
             EnumFacing.SOUTH -> AxisAlignedBB(0.0, 0.0, 0.0, 1.0, 1.0, 3.0 / 16.0)

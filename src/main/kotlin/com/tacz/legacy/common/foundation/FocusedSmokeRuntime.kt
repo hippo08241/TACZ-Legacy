@@ -1220,6 +1220,47 @@ internal object FocusedSmokeRuntime {
             markFailure("pegboard_interaction")
         }
 
+        // 洞洞板染色：染料合成 → 放置时继承 → 掉落物颜色 → 炼药锅洗色
+        val dyeGrid = net.minecraft.inventory.InventoryCrafting(object : net.minecraft.inventory.Container() {
+            override fun canInteractWith(playerIn: net.minecraft.entity.player.EntityPlayer): Boolean = true
+        }, 3, 3)
+        dyeGrid.setInventorySlotContents(0, net.minecraft.item.ItemStack(LegacyItems.GLOW_GUN_PEGBOARD))
+        dyeGrid.setInventorySlotContents(1, net.minecraft.item.ItemStack(net.minecraft.init.Items.DYE, 1, net.minecraft.item.EnumDyeColor.RED.dyeDamage))
+        val dyed = net.minecraft.item.crafting.CraftingManager.findMatchingRecipe(dyeGrid, world)?.getCraftingResult(dyeGrid) ?: net.minecraft.item.ItemStack.EMPTY
+        val dyedColor = com.tacz.legacy.common.item.GunPegboardItem.getColor(dyed)
+        peg?.setColor(dyedColor, false)
+        val dyedState = world.getBlockState(boardA).getActualState(world, boardA).getValue(com.tacz.legacy.common.block.LegacyGunPegboardBlock.DYED)
+        val boardC = boardA.offset(facing.rotateYCCW())
+        val placeSide = facing.rotateYCCW()
+        val placedC = LegacyItems.GLOW_GUN_PEGBOARD.placeBlockAt(net.minecraft.item.ItemStack(LegacyItems.GLOW_GUN_PEGBOARD), player, world, boardC, placeSide, 0.5f, 0.5f, 0.5f,
+            pegboard.defaultState.withProperty(com.tacz.legacy.common.block.LegacyGunPegboardBlock.FACING, facing))
+        val pegC = world.getTileEntity(boardC) as? com.tacz.legacy.common.block.entity.GunPegboardTileEntity
+        fun dropColor(pos: net.minecraft.util.math.BlockPos): Int {
+            val list = net.minecraft.util.NonNullList.create<net.minecraft.item.ItemStack>()
+            pegboard.getDrops(list, world, pos, world.getBlockState(pos), 0)
+            return com.tacz.legacy.common.item.GunPegboardItem.getColor(list.first())
+        }
+        val dropA = dropColor(boardA)
+        val dropC = dropColor(boardC)
+        // 炼药锅放在展示柜右下方的脚边（储存箱在展示柜正下方）
+        val cauldronPos = base.down(2).offset(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.rightOf(facing))
+        world.setBlockState(cauldronPos, net.minecraft.init.Blocks.CAULDRON.defaultState.withProperty(net.minecraft.block.BlockCauldron.LEVEL, 3), 3)
+        val washStack = dyed.copy()
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, washStack)
+        val washEvent = net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(player, net.minecraft.util.EnumHand.MAIN_HAND, cauldronPos,
+            net.minecraft.util.EnumFacing.UP, net.minecraft.util.math.Vec3d(cauldronPos).add(0.5, 1.0, 0.5))
+        com.tacz.legacy.common.event.GunDisplayCaseEvents.onRightClickBlock(washEvent)
+        player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
+        val washedColor = com.tacz.legacy.common.item.GunPegboardItem.getColor(washStack)
+        val cauldronLevel = world.getBlockState(cauldronPos).getValue(net.minecraft.block.BlockCauldron.LEVEL)
+        log("PEGBOARD_DYE_TEST dyedColor=${Integer.toHexString(dyedColor)} dyedState=$dyedState placedC=$placedC inheritedC=${pegC?.color?.let(Integer::toHexString)}/${pegC?.inheritedColor} " +
+            "dropA=${Integer.toHexString(dropA)} dropC=$dropC washed=$washedColor cauldron=3->$cauldronLevel canceled=${washEvent.isCanceled}")
+        if (dyedColor < 0 || !dyedState || !placedC || pegC?.color != dyedColor || pegC.inheritedColor != true || dropA != dyedColor || dropC != -1 ||
+            washedColor != -1 || cauldronLevel != 2
+        ) {
+            markFailure("pegboard_dye")
+        }
+
         // 弹药储存箱：存入、补充/倒空弹药盒、界面取放、带内容掉落、升级配方、比较器
         val storageBlock = com.tacz.legacy.common.block.LegacyBlocks.AMMO_STORAGE
         val storagePos = base.down(2)

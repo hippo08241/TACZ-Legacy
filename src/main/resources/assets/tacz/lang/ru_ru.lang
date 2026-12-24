@@ -303,3 +303,5 @@ message.tacz.ammo_storage.no_ammo_box_stock=Пополнение не выпол
 message.tacz.ammo_storage.no_gun_stock=Запас патронов отсутствует
 tooltip.tacz.ammo_storage.description=Вместительное переносное хранилище для патронов
 tooltip.tacz.ammo_storage.description.extra=для быстрого пополнения или хранения содержимого ящиков с патронами
+tooltip.tacz.gun_pegboard.dye=Используйте красители, чтобы изменить цвет или котел, чтобы убрать его.
+tooltip.tacz.gun_pegboard.link_color=Неокрашенные пегборды автоматически перекрашиваются в цвет рядом поставленных покрашенных пегбордов.

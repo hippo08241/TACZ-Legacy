@@ -32,6 +32,7 @@ internal class AmmoStorageUpgradeRecipe(from: Item, material: String, to: Item) 
     }
 }
 
+/** 代码注册的特殊配方（储存箱升级、洞洞板染色） */
 internal object AmmoStorageRecipeRegisterer {
     @SubscribeEvent
     fun onRegisterRecipes(event: RegistryEvent.Register<IRecipe>) {
@@ -43,5 +44,6 @@ internal object AmmoStorageRecipeRegisterer {
             AmmoStorageUpgradeRecipe(LegacyItems.AMMO_STORAGE_GOLD, "gemDiamond", LegacyItems.AMMO_STORAGE_DIAMOND)
                 .setRegistryName(ResourceLocation(TACZLegacy.MOD_ID, "ammo_storage_diamond")),
         )
+        event.registry.register(GunPegboardDyeRecipe())
     }
 }

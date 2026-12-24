@@ -101,7 +101,7 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
         InventoryHelper.spawnItemStack(world, front.x + 0.5, front.y + 0.5, front.z + 0.5, stack.copy())
     }
 
-    private fun update() {
+    protected fun update() {
         markDirty()
         val world = world ?: return
         val state: IBlockState = world.getBlockState(pos)
@@ -196,4 +196,43 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
 
     override val isDisplayGlowing: Boolean
         get() = (world?.getBlockState(pos)?.block as? LegacyGunPegboardBlock)?.glowing == true
+
+    /** 染色颜色（RGB），-1 表示未染色 */
+    internal var color: Int = -1
+        private set
+
+    /** 颜色是放置时从相邻洞洞板继承的：拆下时不给掉落物染色 */
+    internal var inheritedColor: Boolean = false
+        private set
+
+    internal fun setColor(color: Int, inherited: Boolean) {
+        val normalized = if (color < 0) -1 else color and 0xFFFFFF
+        val inheritedNow = normalized >= 0 && inherited
+        if (this.color == normalized && inheritedColor == inheritedNow) {
+            return
+        }
+        this.color = normalized
+        inheritedColor = inheritedNow
+        update()
+    }
+
+    override fun readFromNBT(compound: NBTTagCompound) {
+        super.readFromNBT(compound)
+        color = if (compound.hasKey(COLOR_TAG, Constants.NBT.TAG_INT)) compound.getInteger(COLOR_TAG) and 0xFFFFFF else -1
+        inheritedColor = color >= 0 && compound.getBoolean(INHERITED_COLOR_TAG)
+        // 颜色改变后客户端需要重建区块网格才能刷新方块染色
+        world?.takeIf { it.isRemote }?.markBlockRangeForRenderUpdate(pos, pos)
+    }
+
+    override fun writeToNBT(compound: NBTTagCompound): NBTTagCompound {
+        val tag = super.writeToNBT(compound)
+        if (color >= 0) tag.setInteger(COLOR_TAG, color)
+        if (inheritedColor) tag.setBoolean(INHERITED_COLOR_TAG, true)
+        return tag
+    }
+
+    private companion object {
+        const val COLOR_TAG: String = "Color"
+        const val INHERITED_COLOR_TAG: String = "InheritedColor"
+    }
 }
