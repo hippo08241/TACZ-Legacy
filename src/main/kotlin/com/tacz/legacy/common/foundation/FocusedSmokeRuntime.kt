@@ -987,6 +987,8 @@ internal object FocusedSmokeRuntime {
         if ((gunData?.boltType ?: BoltType.OPEN_BOLT) != BoltType.OPEN_BOLT) {
             iGun.setBulletInBarrel(stack, true)
         }
+        // 与创造栏/工作台产出的枪一致：带默认原厂配件
+        com.tacz.legacy.common.item.VirtualOemAttachment.installDefaults(stack)
         return stack
     }
 

@@ -462,14 +462,27 @@ internal object FocusedSmokeClientHooks {
         if (mc.currentScreen !is GunRefitScreen) {
             mc.displayGuiScreen(GunRefitScreen())
         }
+        refitAttachmentItemsBefore = countAttachmentItems(player)
         transition(Step.WAIT_REFIT, "REFIT_SCREEN_OPEN gun=${plan.regularGunId}")
     }
+
+    /** 截图用：选中槽位后、装配件前额外停留的时间 */
+    private val refitHoldMs: Long
+        get() = java.lang.Long.getLong("tacz.focusedSmoke.refitHoldMs", 0L)
+
+    private var refitAttachmentItemsBefore: Int = 0
+
+    private fun countAttachmentItems(player: EntityPlayerSP): Int =
+        (0 until player.inventory.sizeInventory).sumOf { slot ->
+            val stack = player.inventory.getStackInSlot(slot)
+            if (stack.item is com.tacz.legacy.api.item.IAttachment) stack.count else 0
+        }
 
     private fun handleWaitRefit(player: EntityPlayerSP) {
         val mc = Minecraft.getMinecraft()
         val refitScreen = mc.currentScreen as? GunRefitScreen
         if (refitScreen == null) {
-            if (elapsedMs() > REFIT_PREVIEW_WAIT_MS) {
+            if (elapsedMs() > REFIT_PREVIEW_WAIT_MS + refitHoldMs * 2) {
                 FocusedSmokeRuntime.markFailure("refit_screen_unavailable")
                 step = Step.FAILED
             }
@@ -498,7 +511,7 @@ internal object FocusedSmokeClientHooks {
                 )
             }
         }
-        if (!refitInstallTriggered && elapsedMs() >= REFIT_INSTALL_DELAY_MS) {
+        if (!refitInstallTriggered && elapsedMs() >= REFIT_INSTALL_DELAY_MS + refitHoldMs) {
             refitInstallTriggered = true
             refitExpectedAttachmentId = refitScreen.triggerFocusedSmokeInstallFirstCandidate()?.toString()
             if (refitExpectedAttachmentId == null) {
@@ -514,18 +527,22 @@ internal object FocusedSmokeClientHooks {
                 )
             }
         }
-        if (!refitInstallVerified && refitExpectedAttachmentId != null && elapsedMs() >= REFIT_INSTALL_VERIFY_DELAY_MS) {
+        if (!refitInstallVerified && refitExpectedAttachmentId != null && elapsedMs() >= REFIT_INSTALL_VERIFY_DELAY_MS + refitHoldMs) {
             val installedId = refitScreen.focusedSmokeSelectedAttachmentId()?.toString()
             if (installedId == refitExpectedAttachmentId) {
                 refitInstallVerified = true
+                val installed = (player.heldItemMainhand.item as? IGun)?.getAttachment(player.heldItemMainhand, refitScreen.focusedSmokeSelectedType())
                 TACZLegacy.logger.info(
-                    "[FocusedSmoke] REFIT_ATTACHMENT_APPLIED gun={} attachment={}",
+                    "[FocusedSmoke] REFIT_ATTACHMENT_APPLIED gun={} attachment={} virtualOem={} inventoryAttachments={}->{}",
                     currentGunId(player),
                     installedId,
+                    installed?.let(com.tacz.legacy.common.item.VirtualOemAttachment::isMarked) ?: false,
+                    refitAttachmentItemsBefore,
+                    countAttachmentItems(player),
                 )
             }
         }
-        if (!refitLaserPreviewTriggered && elapsedMs() >= REFIT_LASER_PREVIEW_DELAY_MS) {
+        if (!refitLaserPreviewTriggered && elapsedMs() >= REFIT_LASER_PREVIEW_DELAY_MS + refitHoldMs) {
             refitLaserPreviewTriggered = true
             val previewColor = refitScreen.triggerFocusedSmokeAdjustLaserPreview()
             if (previewColor == null) {
@@ -543,7 +560,7 @@ internal object FocusedSmokeClientHooks {
                 )
             }
         }
-        if (elapsedMs() >= REFIT_PREVIEW_WAIT_MS) {
+        if (elapsedMs() >= REFIT_PREVIEW_WAIT_MS + refitHoldMs * 2) {
             if (refitExpectedAttachmentId != null && !refitInstallVerified) {
                 FocusedSmokeRuntime.markFailure("refit_attachment_not_applied")
                 step = Step.FAILED
@@ -738,6 +755,7 @@ internal object FocusedSmokeClientHooks {
 
     private const val SWEEP_INSPECT_TICK: Int = 30
     private const val SWEEP_TICKS_PER_GUN: Int = 55
+    private const val SWEEP_RESTORE_SETTLE_TICKS: Int = 40
 
     private var hurtTiltSent: Boolean = false
 
@@ -764,16 +782,20 @@ internal object FocusedSmokeClientHooks {
     private var sweepIds: List<net.minecraft.util.ResourceLocation> = emptyList()
     private var sweepInspect: Boolean = false
     private var sweepDone: Boolean = false
+    private var sweepRestoredTicks: Int = 0
 
     private fun runGunSweep(player: EntityPlayerSP): Boolean {
         if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.gunSweep")) {
             return false
         }
         if (sweepDone) {
-            // 等服务端把常规测试用的枪放回手上，再交还给后续测试
+            // 等服务端把常规测试用的枪放回手上并完成抽枪，再交还给后续测试
             val regular = FocusedSmokeRuntime.currentPlan()?.regularGunId ?: return false
             val held = player.heldItemMainhand
-            return (held.item as? IGun)?.getGunId(held) != regular && ++sweepTicks < 100
+            if ((held.item as? IGun)?.getGunId(held) != regular) {
+                return ++sweepTicks < 100
+            }
+            return ++sweepRestoredTicks < SWEEP_RESTORE_SETTLE_TICKS
         }
         val server = Minecraft.getMinecraft().integratedServer ?: return false
         if (sweepIndex < 0) {
