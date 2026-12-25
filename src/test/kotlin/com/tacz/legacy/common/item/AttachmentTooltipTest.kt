@@ -136,6 +136,13 @@ class AttachmentTooltipTest {
     }
 
     @Test
+    fun `untranslated item name shows the raw key like upstream`() {
+        // laser_peq15 是隐藏配件，枪包语言文件里没有它的名字；上游显示键名本身
+        assertEquals("tacz.attachment.laser_peq15", LegacyItems.ATTACHMENT.getItemStackDisplayName(attachment("laser_peq15")))
+        assertEquals("Lopro Tactical Laser", plain(LegacyItems.ATTACHMENT.getItemStackDisplayName(attachment("laser_lopro"))))
+    }
+
+    @Test
     fun `markers are invisible formatting codes`() {
         val marker = TooltipMarkers.mark(TooltipMarkers.GUN_GRID)
         assertEquals("", plain(marker))
