@@ -40,6 +40,7 @@ import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.inventory.AmmoStorageContainer
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.item.LegacyItems
+import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.I18n
@@ -56,6 +57,11 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(ModelRegisterer)
         MinecraftForge.EVENT_BUS.register(ClientConfigEventHandler)
         MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
+        // 物品提示需要客户端的字体折行与按键名
+        LegacyRuntimeTooltipSupport.wrapText = { text, width ->
+            Minecraft.getMinecraft().fontRenderer?.listFormattedStringToWidth(text, width) ?: text.lines()
+        }
+        LegacyRuntimeTooltipSupport.refitKeyName = { LegacyKeyBindings.REFIT.displayName }
         MinecraftForge.EVENT_BUS.register(TACZClientAudioHooks)
         MinecraftForge.EVENT_BUS.register(LegacyClientHitMarkHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)

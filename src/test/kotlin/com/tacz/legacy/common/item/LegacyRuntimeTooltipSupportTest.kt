@@ -55,14 +55,39 @@ class LegacyRuntimeTooltipSupportTest {
         val tooltip = mutableListOf<String>()
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = true)
 
-        assertTrue(tooltip.any { it.contains("Reliable demo rifle.") })
-        assertTrue(tooltip.any { it.contains("Demo Round") && it.contains("13/31") })
-        assertTrue(tooltip.any { it.contains("Fire Mode") && it.contains("AUTO") })
-        assertTrue(tooltip.any { it.contains("Damage") && it.contains("8") })
-        assertTrue(tooltip.any { it.contains("AP Ratio") && it.contains("25") })
-        assertTrue(tooltip.any { it.contains("Headshot") && it.contains("1.5") })
-        assertTrue(tooltip.any { it.contains("Demo Pack") })
-        assertTrue(tooltip.any { it.contains("demo:test_rifle") })
+        // 与上游 ClientGunTooltip 相同的结构：描述 → 弹药名/数量 → 等级/类型/伤害 → 穿甲/爆头/移速 → 改装提示 → 枪包名
+        val plain = tooltip.map { line -> line.replace(Regex("§."), "") }
+        val description = plain.indexOfFirst { it.contains("Reliable demo rifle.") }
+        val ammoName = plain.indexOfFirst { it == "Demo Round" }
+        assertTrue(description in 0 until ammoName)
+        assertEquals("13/31", plain[ammoName + 1])
+        val damage = plain.indexOfFirst { it.startsWith("Damage") }
+        assertTrue(damage > ammoName && plain[damage].endsWith("8"))
+        assertTrue(plain.any { it.startsWith("Type") && it.contains("Rifle") })
+        assertTrue(plain.any { it.contains("25%") && it.contains("Armor") })
+        assertTrue(plain.any { it.contains("150%") && it.contains("Headshot") })
+        // 默认 WeightSpeedMultiplier 0.015 × 重量 3.4 = -5.1%
+        assertTrue(plain.any { it.contains("-5.1%") })
+        assertTrue(plain.any { it.contains("Z") && it.contains("Attachments") })
+        assertTrue(plain.any { it == "Demo Pack" })
+        assertTrue(plain.any { it.contains("demo:test_rifle") })
+        // 上游提示里没有发射模式 / RPM / 重量行
+        assertFalse(plain.any { it.contains("Fire Mode") || it.startsWith("RPM") })
+    }
+
+    @Test
+    fun `gun tooltip shows dummy ammo and inventory mode like upstream`() {
+        loadDemoPack()
+        val gunItem = ModernKineticGunItem()
+        val stack = ItemStack(gunItem)
+        gunItem.setGunId(stack, ResourceLocation("demo", "test_rifle"))
+        gunItem.setCurrentAmmoCount(stack, 12)
+        gunItem.setBulletInBarrel(stack, true)
+        gunItem.setDummyAmmoAmount(stack, 90)
+
+        val tooltip = mutableListOf<String>()
+        LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = false)
+        assertTrue(tooltip.map { it.replace(Regex("§."), "") }.contains("13/31 (90)"))
     }
 
     @Test

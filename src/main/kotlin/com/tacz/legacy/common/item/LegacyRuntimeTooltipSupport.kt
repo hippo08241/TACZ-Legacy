@@ -5,7 +5,6 @@ import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IGun
-import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.BoltType
@@ -17,6 +16,7 @@ import com.tacz.legacy.common.resource.TACZBlockIndexDefinition
 import com.tacz.legacy.common.resource.TACZGunIndexDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.common.resource.TACZGunPropertyResolver
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
@@ -32,8 +32,20 @@ internal object LegacyRuntimeTooltipSupport {
     internal const val GUN_DISPLAY_ID_TAG: String = "GunDisplayId"
     internal const val GUN_HEAT_AMOUNT_TAG: String = "HeatAmount"
 
-    private val WEIGHT_FORMAT: DecimalFormat = DecimalFormat("0.##")
     private val DAMAGE_FORMAT: DecimalFormat = DecimalFormat("0.##")
+    private val PERCENT_FORMAT: DecimalFormat = DecimalFormat("0.##%")
+    private val PERCENT_D1_FORMAT: DecimalFormat = DecimalFormat("0.#%")
+    private val AMMO_PERCENT_FORMAT: DecimalFormat = DecimalFormat("0%")
+    private const val GUN_DESCRIPTION_MAX_LINES: Int = 3
+    private const val GUN_DESCRIPTION_WRAP_WIDTH: Int = 300
+
+    /** 客户端注入：按像素宽度折行（服务端与单元测试只按换行符拆分）。 */
+    @Volatile
+    internal var wrapText: (String, Int) -> List<String> = { text, _ -> text.lines() }
+
+    /** 客户端注入：改装键当前绑定的按键名。 */
+    @Volatile
+    internal var refitKeyName: () -> String = { "Z" }
 
     internal data class HeatInfo(
         val current: Float,
@@ -154,35 +166,66 @@ internal object LegacyRuntimeTooltipSupport {
         return burst.booleanValue("continuous_shoot")
     }
 
+    /**
+     * 枪械提示，结构与上游 ClientGunTooltip 一致：
+     * 描述（最多 3 行）→ 弹药 → 等级/类型/伤害 → 穿甲/爆头/移速 → 改装键提示 → 枪包名。
+     */
     private fun appendGunTooltip(stack: ItemStack, iGun: IGun, tooltip: MutableList<String>, advanced: Boolean): Unit {
         val gunId = iGun.getGunId(stack)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val loadedGun = snapshot.guns[gunId]
         val gunData = GunDataAccessor.getGunData(gunId)
+        if (loadedGun == null || gunData == null) {
+            appendIdLine(advanced, tooltip, gunId)
+            return
+        }
         val hideFlags = GunTooltipPart.getHideFlags(stack)
+        val displayRaw = resolveGunDisplayId(stack, iGun)?.let(snapshot.gunDisplays::get)?.raw
 
-        if (loadedGun != null && !isHidden(hideFlags, GunTooltipPart.DESCRIPTION)) {
-            appendDescription(tooltip, loadedGun.index.tooltip)
+        if (!isHidden(hideFlags, GunTooltipPart.DESCRIPTION)) {
+            appendWrappedDescription(tooltip, loadedGun.index.tooltip)
         }
-        if (loadedGun != null && gunData != null && !isHidden(hideFlags, GunTooltipPart.AMMO_INFO)) {
-            appendGunAmmoInfo(stack, iGun, gunData, tooltip)
+        if (!isHidden(hideFlags, GunTooltipPart.AMMO_INFO)) {
+            appendGunAmmoInfo(stack, iGun, gunData, displayRaw, tooltip)
         }
-        if (loadedGun != null && !isHidden(hideFlags, GunTooltipPart.BASE_INFO)) {
-            appendGunBaseInfo(stack, iGun, loadedGun.index, loadedGun.data.raw, tooltip)
+        val showBase = !isHidden(hideFlags, GunTooltipPart.BASE_INFO)
+        val showExtra = !isHidden(hideFlags, GunTooltipPart.EXTRA_DAMAGE_INFO)
+        if (showBase || showExtra) {
+            val stats = TACZGunPropertyResolver.resolveTooltipStats(stack, iGun, gunData)
+            if (showBase) {
+                appendGunBaseInfo(loadedGun.index, stats, displayRaw, tooltip)
+            }
+            if (showExtra) {
+                appendExtraDamageInfo(stats, tooltip)
+            }
         }
-        if (loadedGun != null && !isHidden(hideFlags, GunTooltipPart.EXTRA_DAMAGE_INFO)) {
-            appendExtraDamageInfo(loadedGun.data.raw, tooltip)
+        if (!isHidden(hideFlags, GunTooltipPart.UPGRADES_TIP)) {
+            val keyName = refitKeyName().uppercase(Locale.ENGLISH)
+            tooltip += "${TextFormatting.YELLOW}${TextFormatting.ITALIC}" +
+                localizedFormattedLabel("tooltip.tacz.gun.tips", "<<< Press %s in-game for Attachments >>>", keyName)
         }
-        if (loadedGun != null && !isHidden(hideFlags, GunTooltipPart.PACK_INFO)) {
+        if (!isHidden(hideFlags, GunTooltipPart.PACK_INFO)) {
             appendPackInfo(gunId, tooltip)
         }
         appendIdLine(advanced, tooltip, gunId)
+    }
+
+    private fun appendWrappedDescription(tooltip: MutableList<String>, tooltipKeyOrText: String?): Unit {
+        val description = tooltipKeyOrText?.takeIf { it.isNotBlank() }?.let(::localizeOrRaw)?.trim().orEmpty()
+        if (description.isBlank()) {
+            return
+        }
+        description.lines()
+            .flatMap { line -> wrapText(line, GUN_DESCRIPTION_WRAP_WIDTH) }
+            .take(GUN_DESCRIPTION_MAX_LINES)
+            .forEach { line -> tooltip += "${TextFormatting.GRAY}$line" }
     }
 
     private fun appendGunAmmoInfo(
         stack: ItemStack,
         iGun: IGun,
         gunData: GunCombatData,
+        displayRaw: JsonObject?,
         tooltip: MutableList<String>,
     ): Unit {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
@@ -192,62 +235,65 @@ internal object LegacyRuntimeTooltipSupport {
             ?.let(::localizeOrRaw)
             ?.takeIf { it.isNotBlank() }
             ?: localizedLabel("config.tacz.common.ammo", "Ammo")
+        tooltip += "${TextFormatting.GOLD}$ammoName"
+
+        if (iGun.useInventoryAmmo(stack)) {
+            tooltip += "${TextFormatting.YELLOW}${localizedLabel("tooltip.tacz.gun.inventory_mode", "Use Inv. Ammo")}"
+            return
+        }
         val currentAmmo = getCurrentAmmoWithBarrel(stack, iGun, gunData)
         val maxAmmo = getMaxAmmoWithBarrel(stack, gunData)
-        tooltip += "${TextFormatting.GRAY}$ammoName${TextFormatting.DARK_GRAY}: ${TextFormatting.WHITE}$currentAmmo/$maxAmmo"
+        val percentStyle = displayRaw?.stringValue("ammo_count_style").equals("percent", ignoreCase = true)
+        val countText = if (percentStyle) {
+            AMMO_PERCENT_FORMAT.format(currentAmmo.toDouble() / (if (maxAmmo == 0) 1 else maxAmmo))
+        } else {
+            "$currentAmmo/$maxAmmo"
+        }
+        val text = if (iGun.useDummyAmmo(stack)) "$countText (${iGun.getDummyAmmoAmount(stack)})" else countText
+        tooltip += "${TextFormatting.DARK_GRAY}$text"
     }
 
     private fun appendGunBaseInfo(
-        stack: ItemStack,
-        iGun: IGun,
         gunIndex: TACZGunIndexDefinition,
-        raw: JsonObject,
+        stats: TACZGunPropertyResolver.TooltipStats,
+        displayRaw: JsonObject?,
         tooltip: MutableList<String>,
     ): Unit {
-        val fireModeLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.fire_mode", "Fire Mode: ")
-        val rpmLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.rpm", "RPM")
-        val weightLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.weight", "Weight")
-        val typeText = gunTypeText(gunIndex.type)
-        val currentFireMode = fireModeText(iGun.getFireMode(stack))
-        tooltip += "${TextFormatting.DARK_GRAY}$fireModeLabel$currentFireMode"
-        raw.intValue("rpm").takeIf { it > 0 }?.let { rpm ->
-            tooltip += "${TextFormatting.DARK_GRAY}$rpmLabel: ${TextFormatting.GRAY}$rpm"
+        // 上游的等级系统未实现（等级与上限都为 0），提示固定显示 0 (MAX)
+        tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.level", "Level: ")}${TextFormatting.DARK_PURPLE}0 (MAX)"
+        if (gunIndex.type.isNotBlank()) {
+            // 枪包语言文件提供 tacz.type.<type>.name；没有时用首字母大写的类型名
+            val fallbackTypeName = gunIndex.type.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
+            val typeName = localizedLabel("tacz.type.${gunIndex.type}.name", fallbackTypeName)
+            tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.type", "Type: ")}${TextFormatting.AQUA}$typeName"
         }
-        raw.floatValue("weight").takeIf { it > 0f }?.let { weight ->
-            tooltip += "${TextFormatting.DARK_GRAY}$weightLabel: ${TextFormatting.GRAY}${WEIGHT_FORMAT.format(weight)}"
+        val perProjectile = (displayRaw?.stringValue("damage_style") ?: "per_projectile").equals("per_projectile", ignoreCase = true)
+        val damageText = StringBuilder(DAMAGE_FORMAT.format(stats.damage))
+        if (perProjectile && stats.bulletAmount > 1) {
+            damageText.append(" (").append(DAMAGE_FORMAT.format(stats.damage / stats.bulletAmount)).append("x").append(stats.bulletAmount).append(")")
         }
-        if (typeText.isNotBlank()) {
-            tooltip += "${TextFormatting.DARK_GRAY}$typeText"
+        stats.explosionDamage?.let { explosion ->
+            damageText.append(" + ").append(DAMAGE_FORMAT.format(explosion)).append(localizedLabel("tooltip.tacz.gun.explosion", " (Explosion)"))
         }
+        tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.damage", "Damage: ")}${TextFormatting.AQUA}$damageText"
     }
 
-    private fun appendExtraDamageInfo(raw: JsonObject, tooltip: MutableList<String>): Unit {
-        val bullet = raw.get("bullet")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
-        val damage = bullet.floatValue("damage")
-        val extraDamage = bullet.get("extra_damage")?.takeIf { it.isJsonObject }?.asJsonObject
-        val armorIgnore = extraDamage?.floatValue("armor_ignore") ?: 0f
-        val headShot = extraDamage?.floatValue("head_shot_multiplier") ?: 0f
-        val damageLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.damage", "Damage")
-        val armorIgnoreLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.armor_ignore", "AP Ratio")
-        val headShotLabel = localizedLabel("gui.tacz.gun_refit.property_diagrams.head_shot", "Headshot")
-
-        if (damage > 0f) {
-            tooltip += "${TextFormatting.DARK_GRAY}$damageLabel: ${TextFormatting.GRAY}${DAMAGE_FORMAT.format(damage)}"
-        }
-        if (armorIgnore > 0f) {
-            tooltip += "${TextFormatting.DARK_GRAY}$armorIgnoreLabel: ${TextFormatting.GRAY}${DAMAGE_FORMAT.format(armorIgnore * 100f)}%"
-        }
-        if (headShot > 0f) {
-            tooltip += "${TextFormatting.DARK_GRAY}$headShotLabel: ${TextFormatting.GRAY}x${DAMAGE_FORMAT.format(headShot)}"
-        }
+    private fun appendExtraDamageInfo(stats: TACZGunPropertyResolver.TooltipStats, tooltip: MutableList<String>): Unit {
+        tooltip += "${TextFormatting.GOLD}" +
+            localizedFormattedLabel("tooltip.tacz.gun.armor_ignore", "%s Minecraft Armor Piercing", PERCENT_FORMAT.format(stats.armorIgnore))
+        tooltip += "${TextFormatting.GOLD}" +
+            localizedFormattedLabel("tooltip.tacz.gun.head_shot_multiplier", "%s Headshot Damage", PERCENT_FORMAT.format(stats.headShotMultiplier))
+        val movementPenalty = -LegacyConfigManager.server.weightSpeedMultiplier * stats.weight
+        tooltip += "${TextFormatting.RED}" +
+            localizedFormattedLabel("tooltip.tacz.gun.movement_speed", "Movement speed: %s", PERCENT_D1_FORMAT.format(movementPenalty))
     }
 
     private fun appendPackInfo(gunId: ResourceLocation, tooltip: MutableList<String>): Unit {
+        // 上游只显示枪包名（蓝色斜体），没有 "Pack:" 前缀
         val packName = TACZGunPackRuntimeRegistry.getSnapshot().packInfos[gunId.namespace]?.name?.let(::localizeOrRaw)
             ?.takeIf { it.isNotBlank() }
-            ?: gunId.namespace
-        val label = localizedLabel("tooltip.tacz.gun.pack", "Pack: ")
-        tooltip += "${TextFormatting.DARK_GRAY}$label$packName"
+            ?: return
+        tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$packName"
     }
 
     private fun appendIndexedTooltip(entry: IndexedTooltipEntry?, tooltip: MutableList<String>): Unit {
@@ -334,35 +380,6 @@ internal object LegacyRuntimeTooltipSupport {
         return resolveAmmoId(stack) ?: resolveAttachmentId(stack) ?: resolveBlockId(stack)
     }
 
-    private fun fireModeText(fireMode: FireMode): String {
-        val key = when (fireMode) {
-            FireMode.AUTO -> "gui.tacz.gun_refit.property_diagrams.auto"
-            FireMode.BURST -> "gui.tacz.gun_refit.property_diagrams.burst"
-            FireMode.SEMI -> "gui.tacz.gun_refit.property_diagrams.semi"
-            FireMode.UNKNOWN -> "gui.tacz.gun_refit.property_diagrams.unknown"
-        }
-        val localized = TACZGunPackPresentation.localizedText(TACZGunPackRuntimeRegistry.getSnapshot(), key)
-        return localized ?: if (I18n.canTranslate(key)) I18n.translateToLocal(key) else fireMode.name
-    }
-
-    private fun gunTypeText(type: String): String {
-        if (type.isBlank()) {
-            return ""
-        }
-        val normalized = type.lowercase(Locale.ROOT)
-        val knownKey = when (normalized) {
-            "pistol" -> "itemGroup.tacz.guns.pistol"
-            "sniper" -> "itemGroup.tacz.guns.sniper"
-            "rifle" -> "itemGroup.tacz.guns.rifle"
-            "shotgun" -> "itemGroup.tacz.guns.shotgun"
-            "smg" -> "itemGroup.tacz.guns.smg"
-            "rpg" -> "itemGroup.tacz.guns.rpg"
-            "mg" -> "itemGroup.tacz.guns.mg"
-            else -> null
-        }
-        return knownKey?.let(::localizeOrRaw)?.takeIf { it.isNotBlank() } ?: normalized.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
-    }
-
     private fun isHidden(mask: Int, part: GunTooltipPart): Boolean {
         return mask and part.mask != 0
     }
@@ -405,6 +422,9 @@ internal object LegacyRuntimeTooltipSupport {
 
     private fun JsonObject.floatValue(memberName: String): Float =
         get(memberName)?.takeIf { it.isJsonPrimitive }?.asFloat ?: 0f
+
+    private fun JsonObject.stringValue(memberName: String): String? =
+        get(memberName)?.takeIf { it.isJsonPrimitive }?.asString
 
     private fun JsonObject.booleanValue(memberName: String): Boolean =
         get(memberName)?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false

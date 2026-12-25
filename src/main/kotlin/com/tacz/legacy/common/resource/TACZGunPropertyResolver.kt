@@ -10,6 +10,7 @@ import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.api.modifier.Modifier
 import com.tacz.legacy.api.modifier.ParameterizedCachePair
+import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
@@ -49,6 +50,64 @@ internal object TACZGunPropertyResolver {
             }
             iGun.getAttachmentId(stack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID }
         }
+    }
+
+    /** 物品提示里显示的数值（上游 AttachmentDataUtils 的 *WithAttachment 系列，含开火模式调整、配件、基础倍率配置）。 */
+    internal data class TooltipStats(
+        val damage: Double,
+        val bulletAmount: Int,
+        /** 显示爆炸伤害时为倍率后的爆炸伤害，否则为 null */
+        val explosionDamage: Double?,
+        val armorIgnore: Double,
+        val headShotMultiplier: Double,
+        val weight: Double,
+    )
+
+    internal fun resolveTooltipStats(stack: ItemStack, iGun: IGun, gunData: GunCombatData): TooltipStats {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val gunId = iGun.getGunId(stack)
+        val gunEntry = snapshot.guns[gunId]
+        val adjust = gunEntry?.data?.raw?.let { parseFireModeAdjust(it, iGun.getFireMode(stack)) } ?: FireModeAdjust()
+        val attachmentIds = collectAttachmentIds(stack, iGun)
+        val config = LegacyConfigManager.server
+        val bullet = gunData.bulletData
+        val extra = bullet.extraDamageData
+
+        // 上游：有距离衰减表时取第一档伤害，否则取子弹伤害；再加开火模式调整、乘基础倍率、套配件修改器
+        val damageBase = (adjust.damage + (extra?.damageAdjust?.firstOrNull()?.damage ?: bullet.damage)) * config.damageBaseMultiplier
+        val damage = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "damage"), damageBase)
+
+        // 上游：没有 extra_damage 时直接显示 0% 穿甲、100% 爆头（不套修改器）
+        val armorIgnore: Double
+        val headShot: Double
+        if (extra == null) {
+            armorIgnore = 0.0
+            headShot = 1.0
+        } else {
+            val armorBase = (extra.armorIgnore + adjust.armorIgnore) * config.armorIgnoreBaseMultiplier
+            armorIgnore = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "armor_ignore"), armorBase)
+            val headShotBase = (extra.headShotMultiplier + adjust.headShot) * config.headShotBaseMultiplier
+            headShot = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "head_shot"), headShotBase)
+        }
+
+        val weight = TACZAttachmentModifierRegistry.evalNumeric(
+            collectNumericModifiers(snapshot, gunId, attachmentIds, "weight_modifier"),
+            (gunEntry?.data?.weight ?: 0f).toDouble(),
+        )
+
+        val explosion = bullet.explosionData
+        val explosionEnabled = explosion != null && (explosion.explode || attachmentIds.any { attachmentId ->
+            val value = snapshot.attachmentDataFor(gunId, attachmentId)?.modifiers?.get("explosion")?.getValue() as? JsonElement
+            value?.takeIf(JsonElement::isJsonObject)?.asJsonObject?.get("explode")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+        })
+        return TooltipStats(
+            damage = damage,
+            bulletAmount = resolveBulletAmount(stack, iGun, gunData),
+            explosionDamage = if (explosionEnabled) explosion!!.damage * config.damageBaseMultiplier else null,
+            armorIgnore = armorIgnore.coerceIn(0.0, 1.0),
+            headShotMultiplier = headShot,
+            weight = weight,
+        )
     }
 
     internal fun resolveBulletAmount(stack: ItemStack, iGun: IGun, gunData: GunCombatData): Int {
