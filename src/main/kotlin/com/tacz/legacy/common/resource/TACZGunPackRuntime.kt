@@ -99,6 +99,8 @@ internal data class TACZAmmoIndexDefinition(
     val stackSize: Int = 1,
     @SerializedName("tooltip")
     val tooltip: String? = null,
+    @SerializedName("sort")
+    val sort: Int = 0,
 )
 
 internal data class TACZBlockIndexDefinition(

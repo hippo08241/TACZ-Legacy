@@ -143,6 +143,19 @@ class AttachmentTooltipTest {
     }
 
     @Test
+    fun `creative ordering follows upstream namespace then sort`() {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val ammoSorts = com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedAmmos(snapshot).map { it.value.sort }
+        assertTrue(ammoSorts.size > 1)
+        assertEquals(ammoSorts.sorted(), ammoSorts)
+        // 上游按 sort 排，不是按 ID 字母顺序
+        val ammoIds = com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedAmmos(snapshot).map { it.key.toString() }
+        assertFalse(ammoIds == ammoIds.sorted())
+        val gunSorts = com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedGuns(snapshot).map { it.index.sort }
+        assertEquals(gunSorts.sorted(), gunSorts)
+    }
+
+    @Test
     fun `markers are invisible formatting codes`() {
         val marker = TooltipMarkers.mark(TooltipMarkers.GUN_GRID)
         assertEquals("", plain(marker))

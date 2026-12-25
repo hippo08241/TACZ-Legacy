@@ -237,24 +237,31 @@ internal object TACZGunPackPresentation {
         return displayId.takeIf(snapshot.blockDisplays::containsKey)
     }
 
+    /**
+     * 上游 ContentPackOrder.byNamespace + sort：默认枪包（tacz）在前，其余命名空间按字母顺序，
+     * 同一命名空间内按 sort（限制在 0..65536）；上游同序时取决于 HashMap，这里用 ID 保证稳定。
+     */
+    private fun <T> contentOrder(id: (T) -> ResourceLocation, sort: (T) -> Int): Comparator<T> =
+        compareBy<T>({ if (id(it).namespace == TACZ_NAMESPACE) 0 else 1 }, { id(it).namespace }, { sort(it).coerceIn(0, 65536) }, { id(it).toString() })
+
     fun sortedGuns(snapshot: TACZRuntimeSnapshot): List<TACZLoadedGun> =
-        snapshot.guns.values.sortedWith(compareBy<TACZLoadedGun> { it.index.sort }.thenBy { it.id.toString() })
+        snapshot.guns.values.sortedWith(contentOrder(TACZLoadedGun::id) { it.index.sort })
 
     fun sortedAttachments(snapshot: TACZRuntimeSnapshot, includeHidden: Boolean = false): List<TACZLoadedAttachment> =
         snapshot.attachments.values
             .asSequence()
             .filter { includeHidden || !it.index.hidden }
-            .sortedWith(compareBy<TACZLoadedAttachment> { it.index.sort }.thenBy { it.id.toString() })
+            .sortedWith(contentOrder(TACZLoadedAttachment::id) { it.index.sort })
             .toList()
 
     fun sortedAmmos(snapshot: TACZRuntimeSnapshot): List<Map.Entry<ResourceLocation, TACZAmmoIndexDefinition>> =
-        snapshot.ammos.entries.sortedBy { it.key.toString() }
+        snapshot.ammos.entries.sortedWith(contentOrder({ it.key }) { it.value.sort })
 
     fun sortedBlocksForItem(snapshot: TACZRuntimeSnapshot, itemId: ResourceLocation): List<TACZLoadedBlock> =
         snapshot.blocks.values
             .asSequence()
             .filter { it.index.id == itemId }
-            .sortedWith(compareBy<TACZLoadedBlock> { it.index.sort }.thenBy { it.id.toString() })
+            .sortedWith(contentOrder(TACZLoadedBlock::id) { it.index.sort })
             .toList()
 
     fun workbenchTabs(snapshot: TACZRuntimeSnapshot, blockId: ResourceLocation): List<TACZWorkbenchTabDefinition> =
@@ -365,6 +372,7 @@ internal object TACZGunPackPresentation {
     }
 
     private const val TAG_PREFIX: String = "#"
+    private const val TACZ_NAMESPACE: String = "tacz"
     private const val DEFAULT_LASER_COLOR: Int = 0xFF0000
     private const val INVALID_LASER_COLOR: Int = 0xFFFFFF
     private const val DEFAULT_LOCALE: String = "en_us"
