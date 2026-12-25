@@ -1,6 +1,8 @@
 package com.tacz.legacy.common.gui
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
+import com.tacz.legacy.common.inventory.AmmoStorageContainer
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.util.math.BlockPos
@@ -11,8 +13,8 @@ internal object LegacyGuiHandler : IGuiHandler {
     override fun getServerGuiElement(id: Int, player: EntityPlayer, world: World, x: Int, y: Int, z: Int): Any? {
         return when (id) {
             LegacyGuiIds.GUN_SMITH_TABLE -> GunSmithTableContainer(player.inventory, world, BlockPos(x, y, z))
-            LegacyGuiIds.AMMO_STORAGE -> (world.getTileEntity(BlockPos(x, y, z)) as? com.tacz.legacy.common.block.entity.AmmoStorageTileEntity)
-                ?.let { com.tacz.legacy.common.inventory.AmmoStorageContainer(player, it) }
+            LegacyGuiIds.AMMO_STORAGE -> (world.getTileEntity(BlockPos(x, y, z)) as? AmmoStorageTileEntity)
+                ?.let { AmmoStorageContainer(player, it) }
             else -> null
         }
     }

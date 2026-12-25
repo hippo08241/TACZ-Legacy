@@ -4,9 +4,8 @@ import com.tacz.legacy.client.ClientProxy
 import com.tacz.legacy.command.TaczServerCommand
 import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.config.LegacyConfigManager
-import com.tacz.legacy.common.foundation.BootstrapDiagnostics
-import com.tacz.legacy.common.foundation.BootstrapStep
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
+import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import net.minecraftforge.fml.common.Mod
 import net.minecraftforge.fml.common.SidedProxy
 import net.minecraftforge.fml.common.event.FMLInitializationEvent
@@ -46,16 +45,12 @@ public object TACZLegacy {
     public fun preInit(event: FMLPreInitializationEvent): Unit {
         logger = event.modLog
         event.modMetadata.version = Tags.VERSION
-        BootstrapDiagnostics.reset()
 
         logger.info("[FoundationSmoke] Starting TACZ-Legacy foundation bootstrap on {}.", event.side)
-        BootstrapDiagnostics.record(BootstrapStep.PRELOAD_CONFIG)
         LegacyConfigManager.loadPreloadConfig(event.modConfigurationDirectory)
 
-        BootstrapDiagnostics.record(BootstrapStep.CORE_CONFIG)
         LegacyConfigManager.loadMainConfigs(event)
 
-        BootstrapDiagnostics.record(BootstrapStep.DEFAULT_PACK_EXPORT)
         val exportResult = DefaultGunPackExporter.exportIfNeeded(requireNotNull(LegacyConfigManager.getGameDirectory()))
         logger.info(
             "Default gun pack export: exported={}, skipped={}, target={}, backup={}",
@@ -65,7 +60,6 @@ public object TACZLegacy {
             exportResult.backupDirectory,
         )
 
-        BootstrapDiagnostics.record(BootstrapStep.PROXY_PRE_INIT)
         proxy.preInit()
         logger.info("[FoundationSmoke] PREINIT complete.")
     }
@@ -73,22 +67,19 @@ public object TACZLegacy {
     @Mod.EventHandler
     public fun init(event: FMLInitializationEvent): Unit {
         proxy.init()
-        BootstrapDiagnostics.record(BootstrapStep.PROXY_INIT)
         logger.info("[FoundationSmoke] INIT complete.")
     }
 
     @Mod.EventHandler
     public fun postInit(event: FMLPostInitializationEvent): Unit {
         proxy.postInit()
-        com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat.postInit()
-        BootstrapDiagnostics.record(BootstrapStep.PROXY_POST_INIT)
+        AquaAcrobaticsCompat.postInit()
         logger.info("[FoundationSmoke] POSTINIT complete.")
     }
 
     @Mod.EventHandler
     public fun serverStarting(event: FMLServerStartingEvent): Unit {
         event.registerServerCommand(TaczServerCommand)
-        BootstrapDiagnostics.record(BootstrapStep.SERVER_COMMANDS)
         logger.info("Registered /tacz foundation command.")
     }
 }

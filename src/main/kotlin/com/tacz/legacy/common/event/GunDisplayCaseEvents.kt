@@ -2,6 +2,10 @@ package com.tacz.legacy.common.event
 
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.DisplayGridBlock
+import com.tacz.legacy.common.item.GunPegboardItem
+import net.minecraft.block.BlockCauldron
+import net.minecraft.stats.StatList
+import net.minecraft.util.EnumActionResult
 import net.minecraftforge.event.entity.player.PlayerInteractEvent
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
 
@@ -27,22 +31,22 @@ internal object GunDisplayCaseEvents {
     @SubscribeEvent
     fun onRightClickBlock(event: PlayerInteractEvent.RightClickBlock) {
         val stack = event.itemStack
-        if (stack.item !is com.tacz.legacy.common.item.GunPegboardItem || !com.tacz.legacy.common.item.GunPegboardItem.hasColor(stack)) {
+        if (stack.item !is GunPegboardItem || !GunPegboardItem.hasColor(stack)) {
             return
         }
         val world = event.world
         val state = world.getBlockState(event.pos)
-        val cauldron = state.block as? net.minecraft.block.BlockCauldron ?: return
-        val level = state.getValue(net.minecraft.block.BlockCauldron.LEVEL)
+        val cauldron = state.block as? BlockCauldron ?: return
+        val level = state.getValue(BlockCauldron.LEVEL)
         if (level <= 0) {
             return
         }
         event.isCanceled = true
-        event.cancellationResult = net.minecraft.util.EnumActionResult.SUCCESS
+        event.cancellationResult = EnumActionResult.SUCCESS
         if (!world.isRemote) {
-            com.tacz.legacy.common.item.GunPegboardItem.setColor(stack, -1)
+            GunPegboardItem.setColor(stack, -1)
             cauldron.setWaterLevel(world, event.pos, state, level - 1)
-            event.entityPlayer.addStat(net.minecraft.stats.StatList.ARMOR_CLEANED)
+            event.entityPlayer.addStat(StatList.ARMOR_CLEANED)
         }
     }
 }

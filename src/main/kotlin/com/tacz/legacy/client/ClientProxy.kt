@@ -4,14 +4,20 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.audio.TACZClientAudioHooks
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
+import com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
 import com.tacz.legacy.client.event.LegacyClientInputEventHandler
 import com.tacz.legacy.client.event.LegacyClientOverlayEventHandler
 import com.tacz.legacy.client.event.LegacyMovementFovHandler
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
 import com.tacz.legacy.client.foundation.FocusedSmokeClientHooks
+import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
+import com.tacz.legacy.client.gui.AmmoStorageScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.input.LegacyKeyBindings
+import com.tacz.legacy.client.particle.LegacyParticleFactoryRegistry
+import com.tacz.legacy.client.registry.ModelRegisterer
+import com.tacz.legacy.client.renderer.block.DisplayGridRenderer
 import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
 import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
 import com.tacz.legacy.client.renderer.entity.RenderKineticBullet
@@ -21,17 +27,21 @@ import com.tacz.legacy.client.renderer.item.TACZAttachmentItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZBlockItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZGunItemRenderer
 import com.tacz.legacy.client.resource.TACZClientAssetManager
+import com.tacz.legacy.client.util.RenderHelper
 import com.tacz.legacy.common.CommonProxy
+import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
+import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
+import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
-import com.tacz.legacy.common.foundation.BootstrapDiagnostics
-import com.tacz.legacy.common.foundation.BootstrapStep
-import com.tacz.legacy.common.gui.LegacyGuiIds
-import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.entity.EntityKineticBullet
+import com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier
+import com.tacz.legacy.common.gui.LegacyGuiIds
+import com.tacz.legacy.common.inventory.AmmoStorageContainer
+import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.item.LegacyItems
-import com.tacz.legacy.client.particle.LegacyParticleFactoryRegistry
-import com.tacz.legacy.client.registry.ModelRegisterer
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import net.minecraft.client.Minecraft
+import net.minecraft.client.resources.I18n
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.util.math.BlockPos
 import net.minecraft.world.World
@@ -49,7 +59,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyMovementFovHandler)
-        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler)
+        MinecraftForge.EVENT_BUS.register(GunDisplayCaseHighlightHandler)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeClientHooks)
         // RefitTransform also uses @JvmStatic handlers on a Kotlin object.
         MinecraftForge.EVENT_BUS.register(RefitTransform::class.java)
@@ -72,10 +82,10 @@ internal class ClientProxy : CommonProxy() {
         LegacyKeyBindings.registerAll()
         LegacyParticleFactoryRegistry.register()
         // 本地玩家的换弹被取消（服务端拒绝、其他模组调用 cancelReload 等）时停止换弹动画
-        com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier.clientListener = { entity ->
-            val player = net.minecraft.client.Minecraft.getMinecraft().player
+        ReloadCancelNotifier.clientListener = { entity ->
+            val player = Minecraft.getMinecraft().player
             if (player != null && entity === player) {
-                com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver.cancelReloadAnimation(player.heldItemMainhand)
+                LegacyClientGunAnimationDriver.cancelReloadAnimation(player.heldItemMainhand)
             }
         }
 
@@ -92,12 +102,12 @@ internal class ClientProxy : CommonProxy() {
         // World-space TESR for gun smith table / workbench blocks
         ClientRegistry.bindTileEntitySpecialRenderer(GunSmithTableTileEntity::class.java, GunSmithTableTileEntityRenderer())
         ClientRegistry.bindTileEntitySpecialRenderer(
-            com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity::class.java,
-            com.tacz.legacy.client.renderer.block.DisplayGridRenderer(),
+            GunDisplayCaseTileEntity::class.java,
+            DisplayGridRenderer(),
         )
         ClientRegistry.bindTileEntitySpecialRenderer(
-            com.tacz.legacy.common.block.entity.GunPegboardTileEntity::class.java,
-            com.tacz.legacy.client.renderer.block.DisplayGridRenderer(),
+            GunPegboardTileEntity::class.java,
+            DisplayGridRenderer(),
         )
         ModelRegisterer.registerAmmoBoxPropertyOverride()
 
@@ -106,20 +116,19 @@ internal class ClientProxy : CommonProxy() {
         TACZClientAssetManager.reload(snapshot)
         TACZBloomBridge.initIfPresent()
         // 瞄具镜片遮罩需要模板缓冲，必须在渲染开始前启用（渲染中途启用会重建帧缓冲导致画面错乱）
-        com.tacz.legacy.client.util.RenderHelper.ensureMainFramebufferStencil()
+        RenderHelper.ensureMainFramebufferStencil()
 
-        BootstrapDiagnostics.record(BootstrapStep.CLIENT_RUNTIME_READY)
         TACZLegacy.logger.info("[FoundationSmoke] CLIENT runtime hooks ready.")
     }
 
     override fun createClientGuiElement(id: Int, player: EntityPlayer, world: World, pos: BlockPos): Any? {
         return when (id) {
             LegacyGuiIds.GUN_SMITH_TABLE -> GunSmithTableScreen(GunSmithTableContainer(player.inventory, world, pos), player.inventory)
-            LegacyGuiIds.AMMO_STORAGE -> com.tacz.legacy.client.gui.AmmoStorageScreen(
-                com.tacz.legacy.common.inventory.AmmoStorageContainer(player, null),
+            LegacyGuiIds.AMMO_STORAGE -> AmmoStorageScreen(
+                AmmoStorageContainer(player, null),
                 // 方块刚放下时客户端可能还没收到方块更新，此时用通用标题
-                (world.getBlockState(pos).block as? com.tacz.legacy.common.block.LegacyAmmoStorageBlock)?.localizedName
-                    ?: net.minecraft.client.resources.I18n.format("gui.tacz.ammo_storage.title"),
+                (world.getBlockState(pos).block as? LegacyAmmoStorageBlock)?.localizedName
+                    ?: I18n.format("gui.tacz.ammo_storage.title"),
             )
             else -> null
         }

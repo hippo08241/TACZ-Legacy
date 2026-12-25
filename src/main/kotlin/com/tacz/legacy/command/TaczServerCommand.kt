@@ -1,10 +1,12 @@
 package com.tacz.legacy.command
 
+import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.config.ServerToggleKey
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.common.item.GunTooltipPart
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import java.util.Locale
 import net.minecraft.command.CommandBase
 import net.minecraft.command.CommandException
 import net.minecraft.command.ICommandSender
@@ -14,7 +16,6 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.text.TextComponentString
 import net.minecraft.util.text.TextComponentTranslation
-import java.util.Locale
 
 internal object TaczServerCommand : CommandBase() {
     private val toggleNameMap: Map<String, ServerToggleKey> = mapOf(
@@ -187,10 +188,10 @@ internal object TaczServerCommand : CommandBase() {
     private fun withHeldGun(
         player: EntityPlayerMP,
         sender: ICommandSender,
-        operation: (ItemStack, com.tacz.legacy.api.item.IGun) -> Unit,
+        operation: (ItemStack, IGun) -> Unit,
     ): Unit {
         val stack = player.heldItemMainhand
-        val gun = com.tacz.legacy.api.item.IGun.getIGunOrNull(stack)
+        val gun = IGun.getIGunOrNull(stack)
         if (stack.isEmpty || gun == null) {
             sender.sendMessage(TextComponentString("[TACZ] ${player.name} is not holding a TACZ gun."))
             return
