@@ -326,83 +326,124 @@ internal object TACZGunPackRuntimeRegistry {
     }
 }
 
-internal object TACZGunPackScanner {
-    private val GUNPACK_INFO_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/gunpack_info\\.json$", Pattern.CASE_INSENSITIVE)
-    private val GUN_INDEX_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/index/guns/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val GUN_DATA_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/data/guns/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val ATTACHMENT_INDEX_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/index/attachments/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val ATTACHMENT_DATA_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/data/attachments/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val AMMO_INDEX_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/index/ammo/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val BLOCK_INDEX_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/index/blocks/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val BLOCK_DATA_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/data/blocks/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val RECIPE_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/recipes/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val RECIPE_FILTER_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/recipe_filters/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val ATTACHMENT_TAG_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/tacz_tags/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val GUN_DISPLAY_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val AMMO_DISPLAY_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/display/ammo/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val ATTACHMENT_DISPLAY_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/display/attachments/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val BLOCK_DISPLAY_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/display/blocks/([\\w/.-]+)\\.json$", Pattern.CASE_INSENSITIVE)
-    private val LANG_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/lang/([\\w-]+)\\.(json|lang)$", Pattern.CASE_INSENSITIVE)
-    private val DATA_SCRIPT_PATTERN: Pattern = Pattern.compile("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$", Pattern.CASE_INSENSITIVE)
+/**
+ * 枪包中以资源 ID 为键的条目类型。
+ * gunpack_info（键为命名空间）与 lang（键为语言）不属于这里，由扫描器单独处理。
+ */
+internal enum class TACZPackEntryType(regex: String) {
+    GUN_INDEX("^data/([a-z0-9_.-]+)/index/guns/([\\w/.-]+)\\.json$"),
+    GUN_DATA("^data/([a-z0-9_.-]+)/data/guns/([\\w/.-]+)\\.json$"),
+    ATTACHMENT_INDEX("^data/([a-z0-9_.-]+)/index/attachments/([\\w/.-]+)\\.json$"),
+    ATTACHMENT_DATA("^data/([a-z0-9_.-]+)/data/attachments/([\\w/.-]+)\\.json$"),
+    AMMO_INDEX("^data/([a-z0-9_.-]+)/index/ammo/([\\w/.-]+)\\.json$"),
+    BLOCK_INDEX("^data/([a-z0-9_.-]+)/index/blocks/([\\w/.-]+)\\.json$"),
+    BLOCK_DATA("^data/([a-z0-9_.-]+)/data/blocks/([\\w/.-]+)\\.json$"),
+    RECIPE("^data/([a-z0-9_.-]+)/recipes/([\\w/.-]+)\\.json$"),
+    RECIPE_FILTER("^data/([a-z0-9_.-]+)/recipe_filters/([\\w/.-]+)\\.json$"),
+    ATTACHMENT_TAG("^data/([a-z0-9_.-]+)/tacz_tags/([\\w/.-]+)\\.json$"),
+    GUN_DISPLAY("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$"),
+    AMMO_DISPLAY("^assets/([a-z0-9_.-]+)/display/ammo/([\\w/.-]+)\\.json$"),
+    ATTACHMENT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachments/([\\w/.-]+)\\.json$"),
+    BLOCK_DISPLAY("^assets/([a-z0-9_.-]+)/display/blocks/([\\w/.-]+)\\.json$"),
+    DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$"),
+    ;
 
-    internal fun scan(packsRoot: File): TACZRuntimeSnapshot {
-        if (!packsRoot.exists()) {
-            packsRoot.mkdirs()
+    private val pattern: Pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE)
+
+    /** 条目路径属于本类型时返回其资源 ID，否则返回 null。 */
+    fun resourceIdOf(entryName: String): ResourceLocation? {
+        val matcher = pattern.matcher(entryName)
+        return if (matcher.matches()) ResourceLocation(matcher.group(1), matcher.group(2)) else null
+    }
+
+    companion object {
+        private val ALL: Array<TACZPackEntryType> = values()
+
+        fun match(entryName: String): Pair<TACZPackEntryType, ResourceLocation>? {
+            for (type in ALL) {
+                val id = type.resourceIdOf(entryName) ?: continue
+                return type to id
+            }
+            return null
         }
-        val rawPacks = LinkedHashMap<String, TACZLoadedPack>()
-        val rawPackInfos = LinkedHashMap<String, TACZPackInfo>()
-        val rawGunIndices = LinkedHashMap<ResourceLocation, TACZGunIndexDefinition>()
-        val rawGunData = LinkedHashMap<ResourceLocation, TACZGunDataDefinition>()
-        val rawAttachmentIndices = LinkedHashMap<ResourceLocation, TACZAttachmentIndexDefinition>()
-        val rawAttachmentData = LinkedHashMap<ResourceLocation, TACZAttachmentDataDefinition>()
-        val rawAmmoIndices = LinkedHashMap<ResourceLocation, TACZAmmoIndexDefinition>()
-        val rawBlockIndices = LinkedHashMap<ResourceLocation, TACZBlockIndexDefinition>()
-        val rawBlockData = LinkedHashMap<ResourceLocation, TACZBlockDataDefinition>()
-        val rawRecipes = LinkedHashMap<ResourceLocation, TACZRecipeDefinition>()
-        val rawRecipeFilters = LinkedHashMap<ResourceLocation, TACZRecipeFilterDefinition>()
-        val rawAttachmentTags = LinkedHashMap<ResourceLocation, LinkedHashSet<String>>()
-        val rawAllowAttachmentTags = LinkedHashMap<ResourceLocation, LinkedHashSet<String>>()
-        val rawGunDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
-        val rawAmmoDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
-        val rawAttachmentDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
-        val rawBlockDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
-        val rawTranslations = LinkedHashMap<String, LinkedHashMap<String, String>>()
-        val rawDataScripts = LinkedHashMap<ResourceLocation, String>()
-        val issues = mutableListOf<String>()
+    }
+}
 
-        val entries = packsRoot.listFiles()?.sortedBy { it.name.lowercase(Locale.ROOT) }.orEmpty()
-        entries.forEach { candidate ->
-            scanCandidate(
-                candidate = candidate,
-                rawPacks = rawPacks,
-                rawPackInfos = rawPackInfos,
-                rawGunIndices = rawGunIndices,
-                rawGunData = rawGunData,
-                rawAttachmentIndices = rawAttachmentIndices,
-                rawAttachmentData = rawAttachmentData,
-                rawAmmoIndices = rawAmmoIndices,
-                rawBlockIndices = rawBlockIndices,
-                rawBlockData = rawBlockData,
-                rawRecipes = rawRecipes,
-                rawRecipeFilters = rawRecipeFilters,
-                rawAttachmentTags = rawAttachmentTags,
-                rawAllowAttachmentTags = rawAllowAttachmentTags,
-                rawGunDisplays = rawGunDisplays,
-                rawAmmoDisplays = rawAmmoDisplays,
-                rawAttachmentDisplays = rawAttachmentDisplays,
-                rawBlockDisplays = rawBlockDisplays,
-                rawTranslations = rawTranslations,
-                rawDataScripts = rawDataScripts,
-                issues = issues,
-            )
+/**
+ * 扫描期间按加载顺序累积枪包条目（后加载的同 ID 条目覆盖先加载的，标签条目合并），
+ * 最后由 [build] 链接索引与数据并组装成不可变的 [TACZRuntimeSnapshot]。
+ */
+internal class TACZPackAccumulator {
+    val packs = LinkedHashMap<String, TACZLoadedPack>()
+    val packInfos = LinkedHashMap<String, TACZPackInfo>()
+    val gunIndices = LinkedHashMap<ResourceLocation, TACZGunIndexDefinition>()
+    val gunData = LinkedHashMap<ResourceLocation, TACZGunDataDefinition>()
+    val attachmentIndices = LinkedHashMap<ResourceLocation, TACZAttachmentIndexDefinition>()
+    val attachmentData = LinkedHashMap<ResourceLocation, TACZAttachmentDataDefinition>()
+    val ammoIndices = LinkedHashMap<ResourceLocation, TACZAmmoIndexDefinition>()
+    val blockIndices = LinkedHashMap<ResourceLocation, TACZBlockIndexDefinition>()
+    val blockData = LinkedHashMap<ResourceLocation, TACZBlockDataDefinition>()
+    val recipes = LinkedHashMap<ResourceLocation, TACZRecipeDefinition>()
+    val recipeFilters = LinkedHashMap<ResourceLocation, TACZRecipeFilterDefinition>()
+    val attachmentTags = LinkedHashMap<ResourceLocation, LinkedHashSet<String>>()
+    val allowAttachmentTags = LinkedHashMap<ResourceLocation, LinkedHashSet<String>>()
+    val gunDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val ammoDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val attachmentDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val blockDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val translations = LinkedHashMap<String, LinkedHashMap<String, String>>()
+    val dataScripts = LinkedHashMap<ResourceLocation, String>()
+    val issues = mutableListOf<String>()
+
+    /** 解析一个条目并放入对应集合；解析失败时抛出异常，由调用方记录。 */
+    fun accept(type: TACZPackEntryType, id: ResourceLocation, text: String): Unit {
+        when (type) {
+            TACZPackEntryType.GUN_INDEX -> gunIndices[id] = TACZJson.fromJson(text, TACZGunIndexDefinition::class.java)
+            TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(TACZJson.parseObject(text))
+            TACZPackEntryType.ATTACHMENT_INDEX -> attachmentIndices[id] = TACZJson.fromJson(text, TACZAttachmentIndexDefinition::class.java)
+            TACZPackEntryType.ATTACHMENT_DATA -> {
+                val jsonObject = TACZJson.parseObject(text)
+                attachmentData[id] = TACZAttachmentDataDefinition(
+                    raw = jsonObject,
+                    weight = jsonObject.floatValue("weight"),
+                    extendedMagLevel = jsonObject.intValue("extended_mag_level"),
+                    modifiers = TACZAttachmentModifierRegistry.readModifiers(text, jsonObject),
+                )
+            }
+            TACZPackEntryType.AMMO_INDEX -> {
+                val index = TACZJson.fromJson(text, TACZAmmoIndexDefinition::class.java)
+                ammoIndices[id] = index.copy(stackSize = index.stackSize.coerceAtLeast(1))
+            }
+            TACZPackEntryType.BLOCK_INDEX -> blockIndices[id] = TACZJson.fromJson(text, TACZBlockIndexDefinition::class.java)
+            TACZPackEntryType.BLOCK_DATA -> blockData[id] = parseBlockData(TACZJson.parseObject(text))
+            TACZPackEntryType.RECIPE -> recipes[id] = TACZRecipeDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.RECIPE_FILTER -> recipeFilters[id] = TACZJson.fromJson(text, TACZRecipeFilterDefinition::class.java)
+            TACZPackEntryType.ATTACHMENT_TAG -> {
+                val values = parseTagEntries(text)
+                val normalizedPath = id.path.removePrefix(ATTACHMENT_TAG_ROOT_PREFIX)
+                if (normalizedPath.startsWith(ALLOW_ATTACHMENT_PREFIX) && normalizedPath.length > ALLOW_ATTACHMENT_PREFIX.length) {
+                    val gunId = ResourceLocation(id.namespace, normalizedPath.substring(ALLOW_ATTACHMENT_PREFIX.length))
+                    mergeTagEntries(allowAttachmentTags, gunId, values)
+                } else {
+                    mergeTagEntries(attachmentTags, ResourceLocation(id.namespace, normalizedPath), values)
+                }
+            }
+            TACZPackEntryType.GUN_DISPLAY -> gunDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.AMMO_DISPLAY -> ammoDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.ATTACHMENT_DISPLAY -> attachmentDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.BLOCK_DISPLAY -> blockDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
         }
+    }
 
+    /** 链接索引与数据（缺数据/缺类型的索引记为问题并跳过），组装快照。 */
+    fun build(): TACZRuntimeSnapshot {
         val guns = LinkedHashMap<ResourceLocation, TACZLoadedGun>()
-        rawGunIndices.entries
+        gunIndices.entries
             .sortedWith(compareBy<Map.Entry<ResourceLocation, TACZGunIndexDefinition>> { it.value.sort.coerceIn(0, 65536) }.thenBy { it.key.toString() })
             .forEach { (id, index) ->
                 val dataId = index.data
-                val data = dataId?.let(rawGunData::get)
+                val data = dataId?.let(gunData::get)
                 if (data == null) {
                     issues += "Gun index $id references missing data ${dataId ?: "<null>"}."
                     return@forEach
@@ -415,11 +456,11 @@ internal object TACZGunPackScanner {
             }
 
         val attachments = LinkedHashMap<ResourceLocation, TACZLoadedAttachment>()
-        rawAttachmentIndices.entries
+        attachmentIndices.entries
             .sortedWith(compareBy<Map.Entry<ResourceLocation, TACZAttachmentIndexDefinition>> { it.value.sort.coerceIn(0, 65536) }.thenBy { it.key.toString() })
             .forEach { (id, index) ->
                 val dataId = index.data
-                val data = dataId?.let(rawAttachmentData::get)
+                val data = dataId?.let(attachmentData::get)
                 if (data == null) {
                     issues += "Attachment index $id references missing data ${dataId ?: "<null>"}."
                     return@forEach
@@ -432,11 +473,11 @@ internal object TACZGunPackScanner {
             }
 
         val blocks = LinkedHashMap<ResourceLocation, TACZLoadedBlock>()
-        rawBlockIndices.entries
+        blockIndices.entries
             .sortedWith(compareBy<Map.Entry<ResourceLocation, TACZBlockIndexDefinition>> { it.value.sort.coerceIn(0, 65536) }.thenBy { it.key.toString() })
             .forEach { (id, index) ->
                 val dataId = index.data
-                val data = dataId?.let(rawBlockData::get)
+                val data = dataId?.let(blockData::get)
                 if (data == null) {
                     issues += "Block index $id references missing data ${dataId ?: "<null>"}."
                     return@forEach
@@ -445,265 +486,24 @@ internal object TACZGunPackScanner {
             }
 
         return TACZRuntimeSnapshot(
-            packs = rawPacks.toMap(),
-            packInfos = rawPackInfos.toMap(),
+            packs = packs.toMap(),
+            packInfos = packInfos.toMap(),
             guns = guns.toMap(),
             attachments = attachments.toMap(),
-            ammos = rawAmmoIndices.toMap(),
+            ammos = ammoIndices.toMap(),
             blocks = blocks.toMap(),
-            recipes = rawRecipes.toMap(),
-            recipeFilters = rawRecipeFilters.toMap(),
-            attachmentTags = rawAttachmentTags.mapValues { (_, values) -> values.toSet() },
-            allowAttachmentTags = rawAllowAttachmentTags.mapValues { (_, values) -> values.toSet() },
-            gunDisplays = rawGunDisplays.toMap(),
-            ammoDisplays = rawAmmoDisplays.toMap(),
-            attachmentDisplays = rawAttachmentDisplays.toMap(),
-            blockDisplays = rawBlockDisplays.toMap(),
-            dataScripts = rawDataScripts.toMap(),
-            translations = rawTranslations.mapValues { (_, values) -> values.toMap() },
+            recipes = recipes.toMap(),
+            recipeFilters = recipeFilters.toMap(),
+            attachmentTags = attachmentTags.mapValues { (_, values) -> values.toSet() },
+            allowAttachmentTags = allowAttachmentTags.mapValues { (_, values) -> values.toSet() },
+            gunDisplays = gunDisplays.toMap(),
+            ammoDisplays = ammoDisplays.toMap(),
+            attachmentDisplays = attachmentDisplays.toMap(),
+            blockDisplays = blockDisplays.toMap(),
+            dataScripts = dataScripts.toMap(),
+            translations = translations.mapValues { (_, values) -> values.toMap() },
             issues = issues.toList(),
         )
-    }
-
-    private fun scanCandidate(
-        candidate: File,
-        rawPacks: MutableMap<String, TACZLoadedPack>,
-        rawPackInfos: MutableMap<String, TACZPackInfo>,
-        rawGunIndices: MutableMap<ResourceLocation, TACZGunIndexDefinition>,
-        rawGunData: MutableMap<ResourceLocation, TACZGunDataDefinition>,
-        rawAttachmentIndices: MutableMap<ResourceLocation, TACZAttachmentIndexDefinition>,
-        rawAttachmentData: MutableMap<ResourceLocation, TACZAttachmentDataDefinition>,
-        rawAmmoIndices: MutableMap<ResourceLocation, TACZAmmoIndexDefinition>,
-        rawBlockIndices: MutableMap<ResourceLocation, TACZBlockIndexDefinition>,
-        rawBlockData: MutableMap<ResourceLocation, TACZBlockDataDefinition>,
-        rawRecipes: MutableMap<ResourceLocation, TACZRecipeDefinition>,
-        rawRecipeFilters: MutableMap<ResourceLocation, TACZRecipeFilterDefinition>,
-        rawAttachmentTags: MutableMap<ResourceLocation, LinkedHashSet<String>>,
-        rawAllowAttachmentTags: MutableMap<ResourceLocation, LinkedHashSet<String>>,
-        rawGunDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawAmmoDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawAttachmentDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawBlockDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawTranslations: MutableMap<String, LinkedHashMap<String, String>>,
-        rawDataScripts: MutableMap<ResourceLocation, String>,
-        issues: MutableList<String>,
-    ): Unit {
-        if (!candidate.isDirectory && !(candidate.isFile && candidate.name.lowercase(Locale.ROOT).endsWith(".zip"))) {
-            return
-        }
-        runCatching {
-            when {
-                candidate.isDirectory -> TACZDirectoryPackSource(candidate).use { source ->
-                    loadPack(
-                        source = source,
-                        candidate = candidate,
-                        rawPacks = rawPacks,
-                        rawPackInfos = rawPackInfos,
-                        rawGunIndices = rawGunIndices,
-                        rawGunData = rawGunData,
-                        rawAttachmentIndices = rawAttachmentIndices,
-                        rawAttachmentData = rawAttachmentData,
-                        rawAmmoIndices = rawAmmoIndices,
-                        rawBlockIndices = rawBlockIndices,
-                        rawBlockData = rawBlockData,
-                        rawRecipes = rawRecipes,
-                        rawRecipeFilters = rawRecipeFilters,
-                        rawAttachmentTags = rawAttachmentTags,
-                        rawAllowAttachmentTags = rawAllowAttachmentTags,
-                        rawGunDisplays = rawGunDisplays,
-                        rawAmmoDisplays = rawAmmoDisplays,
-                        rawAttachmentDisplays = rawAttachmentDisplays,
-                        rawBlockDisplays = rawBlockDisplays,
-                        rawTranslations = rawTranslations,
-                        rawDataScripts = rawDataScripts,
-                        issues = issues,
-                    )
-                }
-                else -> ZipFile(candidate).use { zipFile ->
-                    TACZZipPackSource(candidate, zipFile).use { source ->
-                        loadPack(
-                            source = source,
-                            candidate = candidate,
-                            rawPacks = rawPacks,
-                            rawPackInfos = rawPackInfos,
-                            rawGunIndices = rawGunIndices,
-                            rawGunData = rawGunData,
-                            rawAttachmentIndices = rawAttachmentIndices,
-                            rawAttachmentData = rawAttachmentData,
-                            rawAmmoIndices = rawAmmoIndices,
-                            rawBlockIndices = rawBlockIndices,
-                            rawBlockData = rawBlockData,
-                            rawRecipes = rawRecipes,
-                            rawRecipeFilters = rawRecipeFilters,
-                            rawAttachmentTags = rawAttachmentTags,
-                            rawAllowAttachmentTags = rawAllowAttachmentTags,
-                            rawGunDisplays = rawGunDisplays,
-                            rawAmmoDisplays = rawAmmoDisplays,
-                            rawAttachmentDisplays = rawAttachmentDisplays,
-                            rawBlockDisplays = rawBlockDisplays,
-                            rawTranslations = rawTranslations,
-                            rawDataScripts = rawDataScripts,
-                            issues = issues,
-                        )
-                    }
-                }
-            }
-        }.onFailure { throwable ->
-            TACZLegacy.logger.warn("[GunPackRuntime] Skipping pack {} due to load failure.", candidate.name, throwable)
-            issues += "Pack ${candidate.name} skipped because it could not be read safely (${throwable.message ?: throwable.javaClass.simpleName})."
-        }
-    }
-
-    private fun loadPack(
-        source: TACZPackSource,
-        candidate: File,
-        rawPacks: MutableMap<String, TACZLoadedPack>,
-        rawPackInfos: MutableMap<String, TACZPackInfo>,
-        rawGunIndices: MutableMap<ResourceLocation, TACZGunIndexDefinition>,
-        rawGunData: MutableMap<ResourceLocation, TACZGunDataDefinition>,
-        rawAttachmentIndices: MutableMap<ResourceLocation, TACZAttachmentIndexDefinition>,
-        rawAttachmentData: MutableMap<ResourceLocation, TACZAttachmentDataDefinition>,
-        rawAmmoIndices: MutableMap<ResourceLocation, TACZAmmoIndexDefinition>,
-        rawBlockIndices: MutableMap<ResourceLocation, TACZBlockIndexDefinition>,
-        rawBlockData: MutableMap<ResourceLocation, TACZBlockDataDefinition>,
-        rawRecipes: MutableMap<ResourceLocation, TACZRecipeDefinition>,
-        rawRecipeFilters: MutableMap<ResourceLocation, TACZRecipeFilterDefinition>,
-        rawAttachmentTags: MutableMap<ResourceLocation, LinkedHashSet<String>>,
-        rawAllowAttachmentTags: MutableMap<ResourceLocation, LinkedHashSet<String>>,
-        rawGunDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawAmmoDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawAttachmentDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawBlockDisplays: MutableMap<ResourceLocation, TACZDisplayDefinition>,
-        rawTranslations: MutableMap<String, LinkedHashMap<String, String>>,
-        rawDataScripts: MutableMap<ResourceLocation, String>,
-        issues: MutableList<String>,
-    ): Unit {
-        val packMetaText = source.readText("gunpack.meta.json") ?: return
-        val meta = runCatching { TACZJson.fromJson(packMetaText, TACZPackMeta::class.java) }.getOrElse { throwable ->
-            issues += "Failed to read gunpack meta from ${candidate.name}: ${throwable.message}"
-            return
-        }
-        if (meta.name.isBlank()) {
-            issues += "Pack ${candidate.name} has empty namespace in gunpack.meta.json."
-            return
-        }
-        if (!TACZPackDependencyChecker.allMatch(meta.dependencies)) {
-            issues += "Pack ${candidate.name} skipped because dependency version check failed."
-            return
-        }
-
-        val packInfoByNamespace = LinkedHashMap<String, TACZPackInfo>()
-        source.listEntries().forEach { entryName ->
-            try {
-                when {
-                    entryName == "gunpack.meta.json" -> Unit
-                    GUNPACK_INFO_PATTERN.matcher(entryName).matches() -> {
-                        val matcher = GUNPACK_INFO_PATTERN.matcher(entryName)
-                        matcher.find()
-                        val namespace = matcher.group(1)
-                        val info = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZPackInfo::class.java)
-                        packInfoByNamespace[namespace] = info
-                        rawPackInfos[namespace] = info
-                    }
-                    GUN_INDEX_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, GUN_INDEX_PATTERN)
-                        val index = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZGunIndexDefinition::class.java)
-                        rawGunIndices[id] = index
-                    }
-                    GUN_DATA_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, GUN_DATA_PATTERN)
-                        val jsonObject = TACZJson.parseObject(requireNotNull(source.readText(entryName)))
-                        rawGunData[id] = parseGunData(jsonObject)
-                    }
-                    ATTACHMENT_INDEX_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, ATTACHMENT_INDEX_PATTERN)
-                        val index = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZAttachmentIndexDefinition::class.java)
-                        rawAttachmentIndices[id] = index
-                    }
-                    ATTACHMENT_DATA_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, ATTACHMENT_DATA_PATTERN)
-                        val rawText = requireNotNull(source.readText(entryName))
-                        val jsonObject = TACZJson.parseObject(rawText)
-                        rawAttachmentData[id] = TACZAttachmentDataDefinition(
-                            raw = jsonObject,
-                            weight = jsonObject.floatValue("weight"),
-                            extendedMagLevel = jsonObject.intValue("extended_mag_level"),
-                            modifiers = TACZAttachmentModifierRegistry.readModifiers(rawText, jsonObject),
-                        )
-                    }
-                    AMMO_INDEX_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, AMMO_INDEX_PATTERN)
-                        val index = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZAmmoIndexDefinition::class.java)
-                        rawAmmoIndices[id] = index.copy(stackSize = index.stackSize.coerceAtLeast(1))
-                    }
-                    BLOCK_INDEX_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, BLOCK_INDEX_PATTERN)
-                        val index = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZBlockIndexDefinition::class.java)
-                        rawBlockIndices[id] = index
-                    }
-                    BLOCK_DATA_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, BLOCK_DATA_PATTERN)
-                        rawBlockData[id] = parseBlockData(TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    RECIPE_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, RECIPE_PATTERN)
-                        rawRecipes[id] = TACZRecipeDefinition(id, TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    RECIPE_FILTER_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, RECIPE_FILTER_PATTERN)
-                        rawRecipeFilters[id] = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZRecipeFilterDefinition::class.java)
-                    }
-                    ATTACHMENT_TAG_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, ATTACHMENT_TAG_PATTERN)
-                        val values = parseTagEntries(requireNotNull(source.readText(entryName)))
-                        val normalizedPath = id.path.removePrefix(ATTACHMENT_TAG_ROOT_PREFIX)
-                        if (normalizedPath.startsWith(ALLOW_ATTACHMENT_PREFIX) && normalizedPath.length > ALLOW_ATTACHMENT_PREFIX.length) {
-                            val gunId = ResourceLocation(id.namespace, normalizedPath.substring(ALLOW_ATTACHMENT_PREFIX.length))
-                            mergeTagEntries(rawAllowAttachmentTags, gunId, values)
-                        } else {
-                            mergeTagEntries(rawAttachmentTags, ResourceLocation(id.namespace, normalizedPath), values)
-                        }
-                    }
-                    GUN_DISPLAY_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, GUN_DISPLAY_PATTERN)
-                        rawGunDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    AMMO_DISPLAY_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, AMMO_DISPLAY_PATTERN)
-                        rawAmmoDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    ATTACHMENT_DISPLAY_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, ATTACHMENT_DISPLAY_PATTERN)
-                        rawAttachmentDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    BLOCK_DISPLAY_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, BLOCK_DISPLAY_PATTERN)
-                        rawBlockDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(requireNotNull(source.readText(entryName))))
-                    }
-                    LANG_PATTERN.matcher(entryName).matches() -> {
-                        val matcher = LANG_PATTERN.matcher(entryName)
-                        matcher.find()
-                        val locale = normalizeLocaleName(matcher.group(2))
-                        val extension = matcher.group(3)
-                        val translations = parseTranslations(requireNotNull(source.readText(entryName)), extension)
-                        if (translations.isNotEmpty()) {
-                            rawTranslations.computeIfAbsent(locale) { LinkedHashMap() }.putAll(translations)
-                        }
-                    }
-                    DATA_SCRIPT_PATTERN.matcher(entryName).matches() -> {
-                        val id = resourceIdFrom(entryName, DATA_SCRIPT_PATTERN)
-                        val scriptSource = source.readText(entryName)
-                        if (scriptSource != null) {
-                            rawDataScripts[id] = scriptSource
-                        }
-                    }
-                }
-            } catch (throwable: Throwable) {
-                issues += "Failed to parse ${candidate.name}:$entryName (${throwable.message})"
-            }
-        }
-
-        rawPacks[candidate.name] = TACZLoadedPack(meta = meta, sourceFile = candidate, infoByNamespace = packInfoByNamespace)
     }
 
     private fun parseGunData(jsonObject: JsonObject): TACZGunDataDefinition = TACZGunDataDefinition(
@@ -736,6 +536,100 @@ internal object TACZGunPackScanner {
         return element.asJsonArray.mapNotNull { entry ->
             runCatching { entry.asString.trim() }.getOrNull()?.takeIf(String::isNotBlank)
         }
+    }
+
+    private fun mergeTagEntries(target: MutableMap<ResourceLocation, LinkedHashSet<String>>, id: ResourceLocation, values: List<String>): Unit {
+        if (values.isEmpty()) {
+            return
+        }
+        target.computeIfAbsent(id) { linkedSetOf() }.addAll(values)
+    }
+}
+
+internal object TACZGunPackScanner {
+    private val GUNPACK_INFO_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/gunpack_info\\.json$", Pattern.CASE_INSENSITIVE)
+    private val LANG_PATTERN: Pattern = Pattern.compile("^assets/([a-z0-9_.-]+)/lang/([\\w-]+)\\.(json|lang)$", Pattern.CASE_INSENSITIVE)
+
+    internal fun scan(packsRoot: File): TACZRuntimeSnapshot {
+        if (!packsRoot.exists()) {
+            packsRoot.mkdirs()
+        }
+        val accumulator = TACZPackAccumulator()
+        val entries = packsRoot.listFiles()?.sortedBy { it.name.lowercase(Locale.ROOT) }.orEmpty()
+        entries.forEach { candidate -> scanCandidate(candidate, accumulator) }
+        return accumulator.build()
+    }
+
+    private fun scanCandidate(candidate: File, accumulator: TACZPackAccumulator): Unit {
+        if (!candidate.isDirectory && !(candidate.isFile && candidate.name.lowercase(Locale.ROOT).endsWith(".zip"))) {
+            return
+        }
+        runCatching {
+            when {
+                candidate.isDirectory -> TACZDirectoryPackSource(candidate).use { source -> loadPack(source, candidate, accumulator) }
+                else -> ZipFile(candidate).use { zipFile ->
+                    TACZZipPackSource(candidate, zipFile).use { source -> loadPack(source, candidate, accumulator) }
+                }
+            }
+        }.onFailure { throwable ->
+            TACZLegacy.logger.warn("[GunPackRuntime] Skipping pack {} due to load failure.", candidate.name, throwable)
+            accumulator.issues += "Pack ${candidate.name} skipped because it could not be read safely (${throwable.message ?: throwable.javaClass.simpleName})."
+        }
+    }
+
+    private fun loadPack(source: TACZPackSource, candidate: File, accumulator: TACZPackAccumulator): Unit {
+        val issues = accumulator.issues
+        val packMetaText = source.readText("gunpack.meta.json") ?: return
+        val meta = runCatching { TACZJson.fromJson(packMetaText, TACZPackMeta::class.java) }.getOrElse { throwable ->
+            issues += "Failed to read gunpack meta from ${candidate.name}: ${throwable.message}"
+            return
+        }
+        if (meta.name.isBlank()) {
+            issues += "Pack ${candidate.name} has empty namespace in gunpack.meta.json."
+            return
+        }
+        if (!TACZPackDependencyChecker.allMatch(meta.dependencies)) {
+            issues += "Pack ${candidate.name} skipped because dependency version check failed."
+            return
+        }
+
+        val packInfoByNamespace = LinkedHashMap<String, TACZPackInfo>()
+        source.listEntries().forEach { entryName ->
+            try {
+                if (entryName == "gunpack.meta.json") {
+                    return@forEach
+                }
+                val infoMatcher = GUNPACK_INFO_PATTERN.matcher(entryName)
+                if (infoMatcher.matches()) {
+                    val namespace = infoMatcher.group(1)
+                    val info = TACZJson.fromJson(requireNotNull(source.readText(entryName)), TACZPackInfo::class.java)
+                    packInfoByNamespace[namespace] = info
+                    accumulator.packInfos[namespace] = info
+                    return@forEach
+                }
+                val langMatcher = LANG_PATTERN.matcher(entryName)
+                if (langMatcher.matches()) {
+                    val locale = normalizeLocaleName(langMatcher.group(2))
+                    val extension = langMatcher.group(3)
+                    val translations = parseTranslations(requireNotNull(source.readText(entryName)), extension)
+                    if (translations.isNotEmpty()) {
+                        accumulator.translations.computeIfAbsent(locale) { LinkedHashMap() }.putAll(translations)
+                    }
+                    return@forEach
+                }
+                val (type, id) = TACZPackEntryType.match(entryName) ?: return@forEach
+                val text = if (type == TACZPackEntryType.DATA_SCRIPT) {
+                    source.readText(entryName) ?: return@forEach
+                } else {
+                    requireNotNull(source.readText(entryName))
+                }
+                accumulator.accept(type, id, text)
+            } catch (throwable: Throwable) {
+                issues += "Failed to parse ${candidate.name}:$entryName (${throwable.message})"
+            }
+        }
+
+        accumulator.packs[candidate.name] = TACZLoadedPack(meta = meta, sourceFile = candidate, infoByNamespace = packInfoByNamespace)
     }
 
     private fun parseTranslations(json: String, extension: String): Map<String, String> {
@@ -771,19 +665,6 @@ internal object TACZGunPackScanner {
             }
         }
         return result
-    }
-
-    private fun mergeTagEntries(target: MutableMap<ResourceLocation, LinkedHashSet<String>>, id: ResourceLocation, values: List<String>): Unit {
-        if (values.isEmpty()) {
-            return
-        }
-        target.computeIfAbsent(id) { linkedSetOf() }.addAll(values)
-    }
-
-    private fun resourceIdFrom(entryName: String, pattern: Pattern): ResourceLocation {
-        val matcher = pattern.matcher(entryName)
-        require(matcher.find()) { "Path did not match expected pattern: $entryName" }
-        return ResourceLocation(matcher.group(1), matcher.group(2))
     }
 
     private fun normalizeLocaleName(value: String): String = value.lowercase(Locale.ROOT).replace('-', '_')
