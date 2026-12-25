@@ -73,7 +73,7 @@ public class LivingEntityBolt(
      * 默认拉栓逻辑 — 与上游 defaultTickBolt 对齐。
      */
     private fun defaultTickBolt(api: TACZGunScriptAPI, gunData: GunCombatData): Boolean {
-        val boltActionTime = (gunData.boltTimeS * 1000).toLong()
+        val boltActionTime = (gunData.boltActionTimeS * 1000).toLong()
         val rawFeedTime = gunData.boltFeedTimeS
         val boltFeedTime = if (rawFeedTime < 0) boltActionTime else (rawFeedTime * 1000).toLong()
 

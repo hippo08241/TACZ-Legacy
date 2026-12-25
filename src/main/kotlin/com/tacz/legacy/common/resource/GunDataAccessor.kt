@@ -64,7 +64,7 @@ public class GunCombatData private constructor(
     public val reloadFinishingTimeS: Float,
     public val emptyReloadFeedingTimeS: Float,
     public val emptyReloadFinishingTimeS: Float,
-    public val boltTimeS: Float,
+    public val boltActionTimeS: Float,
     public val boltFeedTimeS: Float,
     public val fireModesSet: List<String>,
     public val burstMinInterval: Float,
@@ -147,7 +147,8 @@ public class GunCombatData private constructor(
             val isInfinite = reloadObj?.getAsJsonPrimitive("infinite")?.asBoolean ?: false
             val reloadType = reloadObj?.getAsJsonPrimitive("type")?.asString ?: "magazine"
 
-            val boltTime = raw.getAsJsonPrimitive("bolt_time")?.asFloat ?: 0.5f
+            // 上游键名是 bolt_action_time（默认 0）；bolt_time 只出现在部分枪的 script_param 里，供脚本使用
+            val boltActionTime = raw.getAsJsonPrimitive("bolt_action_time")?.asFloat ?: 0f
             val boltFeedTime = raw.getAsJsonPrimitive("bolt_feed_time")?.asFloat ?: -1f
 
             val burstObj = raw.safeGetObject("burst_data") ?: raw.safeGetObject("burst")
@@ -275,7 +276,7 @@ public class GunCombatData private constructor(
                 reloadFinishingTimeS = finishingTime,
                 emptyReloadFeedingTimeS = emptyFeedingTime,
                 emptyReloadFinishingTimeS = emptyFinishingTime,
-                boltTimeS = boltTime,
+                boltActionTimeS = boltActionTime,
                 boltFeedTimeS = boltFeedTime,
                 fireModesSet = fireModes,
                 burstMinInterval = burstInterval,
