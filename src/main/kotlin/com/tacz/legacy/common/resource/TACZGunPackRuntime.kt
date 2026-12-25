@@ -518,11 +518,12 @@ internal class TACZPackAccumulator {
     private fun parseGunData(jsonObject: JsonObject): TACZGunDataDefinition = TACZGunDataDefinition(
         raw = jsonObject,
         ammoId = jsonObject.resourceLocation("ammo"),
-        ammoAmount = jsonObject.intValue("ammo_amount"),
+        // 缺省值与上游 GunData 一致（ammo_amount 30、rpm 300、aim_time 0.2）
+        ammoAmount = jsonObject.intValue("ammo_amount", 30),
         extendedMagAmmoAmount = jsonObject.intArray("extended_mag_ammo_amount"),
-        roundsPerMinute = jsonObject.intValue("rpm"),
+        roundsPerMinute = jsonObject.intValue("rpm", 300),
         weight = jsonObject.floatValue("weight"),
-        aimTime = jsonObject.floatValue("aim_time"),
+        aimTime = jsonObject.floatValue("aim_time", 0.2f),
         allowAttachmentTypes = jsonObject.stringArray("allow_attachment_types"),
     )
 
@@ -935,9 +936,9 @@ internal object TACZJson {
 private fun JsonObject.resourceLocation(key: String): ResourceLocation? =
     get(key)?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() }?.let(::ResourceLocation)
 
-private fun JsonObject.intValue(key: String): Int = get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
+private fun JsonObject.intValue(key: String, defaultValue: Int = 0): Int = get(key)?.takeIf { !it.isJsonNull }?.asInt ?: defaultValue
 
-private fun JsonObject.floatValue(key: String): Float = get(key)?.takeIf { !it.isJsonNull }?.asFloat ?: 0.0f
+private fun JsonObject.floatValue(key: String, defaultValue: Float = 0.0f): Float = get(key)?.takeIf { !it.isJsonNull }?.asFloat ?: defaultValue
 
 private fun JsonObject.intArray(key: String): IntArray? =
     getAsJsonArray(key)?.map { it.asInt }?.toIntArray()

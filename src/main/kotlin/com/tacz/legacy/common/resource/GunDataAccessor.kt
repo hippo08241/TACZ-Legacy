@@ -113,6 +113,30 @@ public class GunCombatData private constructor(
     public fun canSlide(): Boolean = canSlide
 
     public companion object {
+        private const val DEFAULT_TACTICAL_RELOAD_TIME: Float = 2.0f
+        private const val DEFAULT_EMPTY_RELOAD_TIME: Float = 2.5f
+
+        /**
+         * 上游 IgniteSerializer：`"ignite": true/false` 同时作用于实体和方块，
+         * 或 `"ignite": {"entity": .., "block": ..}`。ignite_entity / ignite_block 是本移植早期写法，仅作回退。
+         */
+        private fun parseIgnite(bulletObj: JsonObject?): Pair<Boolean, Boolean> {
+            val element = bulletObj?.get("ignite")
+            if (element != null && element.isJsonPrimitive && element.asJsonPrimitive.isBoolean) {
+                return element.asBoolean to element.asBoolean
+            }
+            val igniteObj = element?.takeIf(JsonElement::isJsonObject)?.asJsonObject
+            val entity = igniteObj?.getAsJsonPrimitive("entity")?.asBoolean
+                ?: igniteObj?.getAsJsonPrimitive("ignite_entity")?.asBoolean
+                ?: bulletObj?.getAsJsonPrimitive("ignite_entity")?.asBoolean
+                ?: false
+            val block = igniteObj?.getAsJsonPrimitive("block")?.asBoolean
+                ?: igniteObj?.getAsJsonPrimitive("ignite_block")?.asBoolean
+                ?: bulletObj?.getAsJsonPrimitive("ignite_block")?.asBoolean
+                ?: false
+            return entity to block
+        }
+
         internal fun fromRawJson(raw: JsonObject, def: TACZGunDataDefinition): GunCombatData {
             val bolt = raw.getAsJsonPrimitive("bolt")?.asString?.let { name ->
                 try { BoltType.valueOf(name.uppercase()) } catch (_: Exception) { BoltType.OPEN_BOLT }
@@ -124,26 +148,29 @@ public class GunCombatData private constructor(
             val fireSoundMultiplier = fireSound?.getAsJsonPrimitive("fire_multiplier")?.asFloat ?: 1.0f
             val silenceSoundMultiplier = fireSound?.getAsJsonPrimitive("silence_multiplier")?.asFloat ?: 1.0f
 
-            val drawTime = raw.getAsJsonPrimitive("draw_time")?.asFloat ?: 0.35f
-            val putAwayTime = raw.getAsJsonPrimitive("put_away_time")?.asFloat ?: 0.35f
-            val sprintTime = raw.getAsJsonPrimitive("sprint_time")?.asFloat ?: 0.15f
+            // 缺省值与上游 GunData 字段默认值一致
+            val drawTime = raw.getAsJsonPrimitive("draw_time")?.asFloat ?: 0.4f
+            val putAwayTime = raw.getAsJsonPrimitive("put_away_time")?.asFloat ?: 0.4f
+            val sprintTime = raw.getAsJsonPrimitive("sprint_time")?.asFloat ?: 0.2f
 
             val reloadObj = raw.safeGetObject("reload")
             val feedObj = reloadObj?.safeGetObject("feed")
             val cooldownObj = reloadObj?.safeGetObject("cooldown")
+            // 上游 GunReloadTime：feed / cooldown 各自缺省 tactical 2.0s、empty 2.5s。
+            // feeding_time 等扁平键是本移植早期的写法，只在上游键缺失时作为兼容回退。
             val feedingTime = feedObj?.getAsJsonPrimitive("tactical")?.asFloat
                 ?: feedObj?.getAsJsonPrimitive("time")?.asFloat
                 ?: reloadObj?.getAsJsonPrimitive("feeding_time")?.asFloat
-                ?: 1.0f
+                ?: DEFAULT_TACTICAL_RELOAD_TIME
             val emptyFeedingTime = feedObj?.getAsJsonPrimitive("empty")?.asFloat
                 ?: reloadObj?.getAsJsonPrimitive("empty_feeding_time")?.asFloat
-                ?: feedingTime
+                ?: DEFAULT_EMPTY_RELOAD_TIME
             val finishingTime = cooldownObj?.getAsJsonPrimitive("tactical")?.asFloat
                 ?: reloadObj?.getAsJsonPrimitive("finishing_time")?.asFloat
-                ?: 0.5f
+                ?: DEFAULT_TACTICAL_RELOAD_TIME
             val emptyFinishingTime = cooldownObj?.getAsJsonPrimitive("empty")?.asFloat
                 ?: reloadObj?.getAsJsonPrimitive("empty_finishing_time")?.asFloat
-                ?: finishingTime
+                ?: DEFAULT_EMPTY_RELOAD_TIME
             val isInfinite = reloadObj?.getAsJsonPrimitive("infinite")?.asBoolean ?: false
             val reloadType = reloadObj?.getAsJsonPrimitive("type")?.asString ?: "magazine"
 
@@ -186,19 +213,20 @@ public class GunCombatData private constructor(
 
             val meleeObj = raw.safeGetObject("melee")
             val meleeData = if (meleeObj != null) {
-                val cooldown = meleeObj.getAsJsonPrimitive("cooldown")?.asFloat ?: 0.5f
+                // 上游 GunMeleeData / GunDefaultMeleeData 的字段默认值
+                val cooldown = meleeObj.getAsJsonPrimitive("cooldown")?.asFloat ?: 1.0f
                 val defaultObj = meleeObj.safeGetObject("default")
                 val defaultData = if (defaultObj != null) {
                     GunDefaultMeleeCombatData(
                         animationType = defaultObj.getAsJsonPrimitive("animation_type")?.asString ?: "melee_push",
                         prepTime = defaultObj.getAsJsonPrimitive("prep")?.asFloat
                             ?: defaultObj.getAsJsonPrimitive("prep_time")?.asFloat
-                            ?: 0.0f,
-                        cooldown = defaultObj.getAsJsonPrimitive("cooldown")?.asFloat ?: 0.3f,
-                        damage = defaultObj.getAsJsonPrimitive("damage")?.asFloat ?: 1.0f,
-                        distance = defaultObj.getAsJsonPrimitive("distance")?.asFloat ?: 2.0f,
+                            ?: 0.1f,
+                        cooldown = defaultObj.getAsJsonPrimitive("cooldown")?.asFloat ?: 0.0f,
+                        damage = defaultObj.getAsJsonPrimitive("damage")?.asFloat ?: 0.0f,
+                        distance = defaultObj.getAsJsonPrimitive("distance")?.asFloat ?: 1.0f,
                         rangeAngle = defaultObj.getAsJsonPrimitive("range_angle")?.asFloat ?: 30.0f,
-                        knockback = defaultObj.getAsJsonPrimitive("knockback")?.asFloat ?: 0.0f,
+                        knockback = defaultObj.getAsJsonPrimitive("knockback")?.asFloat ?: 0.2f,
                     )
                 } else null
                 GunMeleeCombatData(cooldown = cooldown, defaultMeleeData = defaultData)
@@ -207,6 +235,7 @@ public class GunCombatData private constructor(
             val bulletObj = raw.safeGetObject("bullet")
             val extraDamageObj = bulletObj?.safeGetObject("extra_damage")
             val explosionObj = bulletObj?.safeGetObject("explosion")
+            val ignite = parseIgnite(bulletObj)
             val bulletCombatData = BulletCombatData(
                 damage = bulletObj?.getAsJsonPrimitive("damage")?.asFloat ?: 5.0f,
                 speed = bulletObj?.getAsJsonPrimitive("speed")?.asFloat ?: 5.0f,
@@ -217,11 +246,9 @@ public class GunCombatData private constructor(
                 bulletAmount = bulletObj?.getAsJsonPrimitive("bullet_amount")?.asInt ?: 1,
                 knockback = bulletObj?.getAsJsonPrimitive("knockback")?.asFloat ?: 0.0f,
                 tracerCountInterval = bulletObj?.getAsJsonPrimitive("tracer_count_interval")?.asInt ?: -1,
-                igniteEntity = bulletObj?.safeGetObject("ignite")?.getAsJsonPrimitive("ignite_entity")?.asBoolean
-                    ?: bulletObj?.getAsJsonPrimitive("ignite_entity")?.asBoolean ?: false,
+                igniteEntity = ignite.first,
                 igniteEntityTime = bulletObj?.getAsJsonPrimitive("ignite_entity_time")?.asInt ?: 2,
-                igniteBlock = bulletObj?.safeGetObject("ignite")?.getAsJsonPrimitive("ignite_block")?.asBoolean
-                    ?: bulletObj?.getAsJsonPrimitive("ignite_block")?.asBoolean ?: false,
+                igniteBlock = ignite.second,
                 extraDamageData = extraDamageObj?.let { extra ->
                     BulletExtraDamageData(
                         armorIgnore = extra.getAsJsonPrimitive("armor_ignore")?.asFloat ?: 0.0f,
@@ -340,11 +367,12 @@ public class AttachmentMeleeCombatData(
         internal fun fromRawJson(raw: JsonObject): AttachmentMeleeCombatData? {
             val melee = raw.safeGetObject("melee") ?: return null
             return AttachmentMeleeCombatData(
-                prepTime = melee.getAsJsonPrimitive("prep")?.asFloat ?: 0.0f,
+                // 上游 attachment MeleeData 的字段默认值
+                prepTime = melee.getAsJsonPrimitive("prep")?.asFloat ?: 0.1f,
                 cooldown = melee.getAsJsonPrimitive("cooldown")?.asFloat ?: 0.0f,
                 damage = melee.getAsJsonPrimitive("damage")?.asFloat ?: 0.0f,
-                distance = melee.getAsJsonPrimitive("distance")?.asFloat ?: 0.0f,
-                rangeAngle = melee.getAsJsonPrimitive("range_angle")?.asFloat ?: 0.0f,
+                distance = melee.getAsJsonPrimitive("distance")?.asFloat ?: 1.0f,
+                rangeAngle = melee.getAsJsonPrimitive("range_angle")?.asFloat ?: 30.0f,
                 knockback = melee.getAsJsonPrimitive("knockback")?.asFloat ?: 0.0f,
             )
         }

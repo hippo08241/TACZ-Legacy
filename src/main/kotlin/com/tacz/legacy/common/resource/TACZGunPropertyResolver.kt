@@ -246,25 +246,21 @@ internal object TACZGunPropertyResolver {
     }
 
     internal fun parseInaccuracyDefaults(raw: JsonObject, adjust: FireModeAdjust): Map<String, Float> {
+        // 与上游 CommonGunIndex.checkInaccuracy 一致：缺失的状态逐项用默认表补齐
         val inaccuracy = raw.jsonObject("inaccuracy")
-        val standBase = inaccuracy?.floatValue(INACCURACY_STAND) ?: DEFAULT_INACCURACY[INACCURACY_STAND]!!
+        fun base(key: String): Float = inaccuracy?.floatOrNull(key) ?: DEFAULT_INACCURACY.getValue(key)
         return linkedMapOf(
-            INACCURACY_STAND to (standBase + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_MOVE to ((inaccuracy?.floatValue(INACCURACY_MOVE) ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_SNEAK to ((inaccuracy?.floatValue(INACCURACY_SNEAK) ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_LIE to ((inaccuracy?.floatValue(INACCURACY_LIE) ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_AIM to ((inaccuracy?.floatValue(INACCURACY_AIM) ?: DEFAULT_INACCURACY[INACCURACY_AIM]!!) + adjust.aimInaccuracy).coerceAtLeast(0f),
+            INACCURACY_STAND to (base(INACCURACY_STAND) + adjust.otherInaccuracy).coerceAtLeast(0f),
+            INACCURACY_MOVE to (base(INACCURACY_MOVE) + adjust.otherInaccuracy).coerceAtLeast(0f),
+            INACCURACY_SNEAK to (base(INACCURACY_SNEAK) + adjust.otherInaccuracy).coerceAtLeast(0f),
+            INACCURACY_LIE to (base(INACCURACY_LIE) + adjust.otherInaccuracy).coerceAtLeast(0f),
+            INACCURACY_AIM to (base(INACCURACY_AIM) + adjust.aimInaccuracy).coerceAtLeast(0f),
         )
     }
 
-    private fun curveMagnitude(curve: JsonArray?): Float {
-        val first = curve?.firstOrNull()?.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return 0f
-        val values = first.getAsJsonArray("value")?.mapNotNull { value -> runCatching { abs(value.asFloat) }.getOrNull() }.orEmpty()
-        return values.maxOrNull() ?: 0f
-    }
-
-    private fun buildRecoilSpline(curve: JsonArray?, modifier: Float): PolynomialSplineFunction? {
-        val frames = curve
+    /** 读取反冲关键帧并按时间排序（上游 checkRecoil 会 Arrays.sort）。 */
+    private fun parseRecoilFrames(curve: JsonArray?): List<RecoilKeyFrame> {
+        return curve
             ?.mapNotNull { element ->
                 val frame = element.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return@mapNotNull null
                 val time = frame.get("time")?.takeIf { !it.isJsonNull }?.asDouble ?: return@mapNotNull null
@@ -274,7 +270,18 @@ internal object TACZGunPropertyResolver {
                 }
                 RecoilKeyFrame(time = time, min = values[0], max = values[1])
             }
+            ?.sortedBy(RecoilKeyFrame::time)
             .orEmpty()
+    }
+
+    /** 上游 RecoilModifier.getMaxInGunRecoilKeyFrame：取时间最早的关键帧的最大绝对值。 */
+    private fun curveMagnitude(curve: JsonArray?): Float {
+        val first = parseRecoilFrames(curve).firstOrNull() ?: return 0f
+        return maxOf(abs(first.min), abs(first.max)).toFloat()
+    }
+
+    private fun buildRecoilSpline(curve: JsonArray?, modifier: Float): PolynomialSplineFunction? {
+        val frames = parseRecoilFrames(curve)
         if (frames.isEmpty()) {
             return null
         }
@@ -286,7 +293,8 @@ internal object TACZGunPropertyResolver {
             times[index + 1] = frame.time * 1000.0 + 30.0
             values[index + 1] = (frame.min + Math.random() * (frame.max - frame.min)) * modifier
         }
-        return RECOIL_SPLINE_INTERPOLATOR.interpolate(times, values)
+        // 关键帧过少或时间重复时样条插值会抛异常；此时放弃这次相机后坐力，而不是让射击流程崩溃
+        return runCatching { RECOIL_SPLINE_INTERPOLATOR.interpolate(times, values) }.getOrNull()
     }
 
     private fun lerp(start: Float, end: Float, progress: Float): Float {
@@ -320,6 +328,9 @@ private fun JsonObject.jsonObject(key: String): JsonObject? =
 
 private fun JsonObject.floatValue(key: String): Float =
     get(key)?.takeIf { !it.isJsonNull }?.asFloat ?: 0f
+
+private fun JsonObject.floatOrNull(key: String): Float? =
+    get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
 
 private fun JsonObject.intValue(key: String): Int =
     get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0

@@ -31,6 +31,89 @@ class GunCombatDataParityTest {
     }
 
     @Test
+    fun `missing timing and capacity fields fall back to upstream GunData defaults`() {
+        val data = parse("""{"ammo": "tacz:9mm"}""")
+        assertEquals(0.4f, data.drawTimeS, 0f)
+        assertEquals(0.4f, data.putAwayTimeS, 0f)
+        assertEquals(0.2f, data.sprintTimeS, 0f)
+        assertEquals(0.2f, data.aimTimeS, 0f)
+        assertEquals(300, data.roundsPerMinute)
+        assertEquals(30, data.ammoAmount)
+        assertEquals(2.0f, data.reloadFeedingTimeS, 0f)
+        assertEquals(2.5f, data.emptyReloadFeedingTimeS, 0f)
+        assertEquals(2.0f, data.reloadFinishingTimeS, 0f)
+        assertEquals(2.5f, data.emptyReloadFinishingTimeS, 0f)
+    }
+
+    @Test
+    fun `partial reload blocks fill each missing time independently`() {
+        val data = parse("""{"reload": {"feed": {"empty": 3.0}, "cooldown": {"tactical": 1.0}}}""")
+        assertEquals(2.0f, data.reloadFeedingTimeS, 0f)
+        assertEquals(3.0f, data.emptyReloadFeedingTimeS, 0f)
+        assertEquals(1.0f, data.reloadFinishingTimeS, 0f)
+        assertEquals(2.5f, data.emptyReloadFinishingTimeS, 0f)
+    }
+
+    @Test
+    fun `bullet ignite accepts upstream boolean and object forms`() {
+        val both = parse("""{"bullet": {"ignite": true}}""").bulletData
+        assertEquals(true, both.igniteEntity)
+        assertEquals(true, both.igniteBlock)
+
+        val entityOnly = parse("""{"bullet": {"ignite": {"entity": true}}}""").bulletData
+        assertEquals(true, entityOnly.igniteEntity)
+        assertEquals(false, entityOnly.igniteBlock)
+
+        val none = parse("""{"bullet": {"damage": 4}}""").bulletData
+        assertEquals(false, none.igniteEntity)
+        assertEquals(false, none.igniteBlock)
+    }
+
+    @Test
+    fun `melee fields fall back to upstream defaults`() {
+        val melee = parse("""{"melee": {"default": {}}}""").meleeData!!
+        assertEquals(1.0f, melee.cooldown, 0f)
+        val default = melee.defaultMeleeData!!
+        assertEquals("melee_push", default.animationType)
+        assertEquals(0.1f, default.prepTime, 0f)
+        assertEquals(0.0f, default.cooldown, 0f)
+        assertEquals(0.0f, default.damage, 0f)
+        assertEquals(1.0f, default.distance, 0f)
+        assertEquals(30.0f, default.rangeAngle, 0f)
+        assertEquals(0.2f, default.knockback, 0f)
+
+        val accumulator = TACZPackAccumulator()
+        val id = ResourceLocation("test", "bayonet")
+        accumulator.accept(TACZPackEntryType.ATTACHMENT_DATA, id, """{"melee": {"damage": 6}}""")
+        val attachmentMelee = accumulator.attachmentData.getValue(id).meleeData!!
+        assertEquals(6.0f, attachmentMelee.damage, 0f)
+        assertEquals(0.1f, attachmentMelee.prepTime, 0f)
+        assertEquals(1.0f, attachmentMelee.distance, 0f)
+        assertEquals(30.0f, attachmentMelee.rangeAngle, 0f)
+    }
+
+    @Test
+    fun `missing inaccuracy states use upstream default table per state`() {
+        val raw = TACZJson.parseObject("""{"inaccuracy": {"stand": 2.0, "aim": 0.5}}""")
+        val defaults = TACZGunPropertyResolver.parseInaccuracyDefaults(raw, TACZGunPropertyResolver.FireModeAdjust())
+        assertEquals(2.0f, defaults.getValue("stand"), 0f)
+        assertEquals(5.75f, defaults.getValue("move"), 0f)
+        assertEquals(3.5f, defaults.getValue("sneak"), 0f)
+        assertEquals(2.5f, defaults.getValue("lie"), 0f)
+        assertEquals(0.5f, defaults.getValue("aim"), 0f)
+    }
+
+    @Test
+    fun `recoil magnitude uses the earliest keyframe after sorting`() {
+        val raw = TACZJson.parseObject(
+            """{"recoil": {"pitch": [{"time": 0.3, "value": [9, 9]}, {"time": 0, "value": [1, 2]}], "yaw": [{"time": 0, "value": [-0.5, 0.25]}]}}""",
+        )
+        val (pitch, yaw) = TACZGunPropertyResolver.parseRecoilDefaults(raw)
+        assertEquals(2.0f, pitch, 0f)
+        assertEquals(0.5f, yaw, 0f)
+    }
+
+    @Test
     fun `default pack manual action guns keep their own bolt times`() {
         val gameDir = Files.createTempDirectory("tacz-bolt-parity").toFile()
         try {
