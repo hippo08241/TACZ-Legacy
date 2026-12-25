@@ -1,17 +1,24 @@
 package com.tacz.legacy.common.config
 
 import net.minecraft.util.ResourceLocation
-import java.util.EnumMap
-import java.util.LinkedHashSet
 
 internal enum class InteractListType {
     BLOCK,
     ENTITY,
 }
 
+/**
+ * 서버 설정의 상호작용 키 화이트리스트/블랙리스트 해석 결과(블랙리스트 우선).
+ * [HeadShotAabbConfigRead]와 같은 이유로 새 목록을 만든 뒤 한 번에 교체한다.
+ */
 internal object InteractKeyConfigRead {
-    private val whitelist: EnumMap<InteractListType, MutableSet<ResourceLocation>> = EnumMap(InteractListType::class.java)
-    private val blacklist: EnumMap<InteractListType, MutableSet<ResourceLocation>> = EnumMap(InteractListType::class.java)
+    private class Lists(
+        val whitelist: Map<InteractListType, Set<ResourceLocation>>,
+        val blacklist: Map<InteractListType, Set<ResourceLocation>>,
+    )
+
+    @Volatile
+    private var lists: Lists = Lists(emptyMap(), emptyMap())
 
     internal fun reload(
         blockWhitelist: List<String>,
@@ -19,44 +26,28 @@ internal object InteractKeyConfigRead {
         blockBlacklist: List<String>,
         entityBlacklist: List<String>,
     ): Unit {
-        whitelist.clear()
-        blacklist.clear()
-        handleConfigData(blockWhitelist, whitelist, InteractListType.BLOCK)
-        handleConfigData(entityWhitelist, whitelist, InteractListType.ENTITY)
-        handleConfigData(blockBlacklist, blacklist, InteractListType.BLOCK)
-        handleConfigData(entityBlacklist, blacklist, InteractListType.ENTITY)
+        lists = Lists(
+            whitelist = mapOf(InteractListType.BLOCK to parse(blockWhitelist), InteractListType.ENTITY to parse(entityWhitelist)),
+            blacklist = mapOf(InteractListType.BLOCK to parse(blockBlacklist), InteractListType.ENTITY to parse(entityBlacklist)),
+        )
     }
 
-    internal fun canInteractBlock(id: ResourceLocation): Boolean {
-        if (blacklist[InteractListType.BLOCK]?.contains(id) == true) {
+    internal fun canInteractBlock(id: ResourceLocation): Boolean = canInteract(InteractListType.BLOCK, id)
+
+    internal fun canInteractEntity(id: ResourceLocation): Boolean = canInteract(InteractListType.ENTITY, id)
+
+    private fun canInteract(type: InteractListType, id: ResourceLocation): Boolean {
+        val current = lists
+        if (current.blacklist[type]?.contains(id) == true) {
             return false
         }
-        return whitelist[InteractListType.BLOCK]?.contains(id) == true
+        return current.whitelist[type]?.contains(id) == true
     }
 
-    internal fun canInteractEntity(id: ResourceLocation): Boolean {
-        if (blacklist[InteractListType.ENTITY]?.contains(id) == true) {
-            return false
-        }
-        return whitelist[InteractListType.ENTITY]?.contains(id) == true
-    }
-
-    internal fun snapshotWhitelist(type: InteractListType): Set<ResourceLocation> = LinkedHashSet(whitelist[type] ?: emptySet())
-
-    internal fun snapshotBlacklist(type: InteractListType): Set<ResourceLocation> = LinkedHashSet(blacklist[type] ?: emptySet())
-
-    private fun handleConfigData(
-        configData: List<String>,
-        store: EnumMap<InteractListType, MutableSet<ResourceLocation>>,
-        type: InteractListType,
-    ): Unit {
-        configData
-            .asSequence()
+    private fun parse(configData: List<String>): Set<ResourceLocation> =
+        configData.asSequence()
             .map(String::trim)
             .filter(String::isNotEmpty)
-            .forEach { raw ->
-                runCatching { ResourceLocation(raw) }
-                    .onSuccess { id -> store.computeIfAbsent(type) { LinkedHashSet() }.add(id) }
-            }
-    }
+            .mapNotNull { raw -> runCatching { ResourceLocation(raw) }.getOrNull() }
+            .toCollection(LinkedHashSet())
 }

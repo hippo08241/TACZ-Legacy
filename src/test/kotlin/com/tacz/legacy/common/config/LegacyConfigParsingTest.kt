@@ -36,4 +36,33 @@ class LegacyConfigParsingTest {
         assertFalse(InteractKeyConfigRead.canInteractBlock(ResourceLocation("tacz", "target")))
         assertTrue(InteractKeyConfigRead.canInteractEntity(ResourceLocation("minecraft", "armor_stand")))
     }
+
+    @Test
+    fun `reloading derived config while another thread reads never exposes a partial list`() {
+        val target = ResourceLocation("tacz", "target")
+        val entries = listOf("tacz:target [0, 1, 2, 3, 4, 5]") + (0 until 200).map { "tacz:filler_$it [0, 0, 0, 1, 1, 1]" }
+        HeadShotAabbConfigRead.reload(entries)
+        InteractKeyConfigRead.reload(listOf("tacz:target"), emptyList(), emptyList(), emptyList())
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val running = java.util.concurrent.atomic.AtomicBoolean(true)
+        val reader = Thread {
+            while (running.get()) {
+                try {
+                    if (HeadShotAabbConfigRead.getAabb(target) == null || !InteractKeyConfigRead.canInteractBlock(target)) {
+                        failures.incrementAndGet()
+                    }
+                } catch (t: Throwable) {
+                    failures.incrementAndGet()
+                }
+            }
+        }
+        reader.start()
+        repeat(2000) {
+            HeadShotAabbConfigRead.reload(entries)
+            InteractKeyConfigRead.reload(listOf("tacz:target"), emptyList(), emptyList(), emptyList())
+        }
+        running.set(false)
+        reader.join()
+        assertEquals(0, failures.get())
+    }
 }
