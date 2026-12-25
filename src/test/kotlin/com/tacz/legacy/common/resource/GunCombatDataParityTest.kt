@@ -104,6 +104,21 @@ class GunCombatDataParityTest {
     }
 
     @Test
+    fun `hipfire inaccuracy modifier only affects standing and moving`() {
+        val modifiers = listOf(
+            mapOf("default" to com.tacz.legacy.api.modifier.Modifier(addend = -1.0)),
+            mapOf("aim" to com.tacz.legacy.api.modifier.Modifier(addend = 0.5)),
+        )
+        val defaults = mapOf("stand" to 5f, "move" to 6f, "sneak" to 4f, "lie" to 3f, "aim" to 1f)
+        val result = TACZAttachmentModifierRegistry.evalInaccuracy(modifiers, defaults)
+        assertEquals(4f, result.getValue("stand"), 1e-6f)
+        assertEquals(5f, result.getValue("move"), 1e-6f)
+        assertEquals(4f, result.getValue("sneak"), 1e-6f)
+        assertEquals(3f, result.getValue("lie"), 1e-6f)
+        assertEquals(1.5f, result.getValue("aim"), 1e-6f)
+    }
+
+    @Test
     fun `recoil magnitude uses the earliest keyframe after sorting`() {
         val raw = TACZJson.parseObject(
             """{"recoil": {"pitch": [{"time": 0.3, "value": [9, 9]}, {"time": 0, "value": [1, 2]}], "yaw": [{"time": 0, "value": [-0.5, 0.25]}]}}""",

@@ -63,7 +63,8 @@ class TACZGunPropertyResolverTest {
         val profile = TACZGunPropertyResolver.resolveInaccuracyProfile(gunStack, gunItem)
 
         assertEquals(1.5f, profile.getValue("stand"), 0.0001f)
-        assertEquals(0.375f, profile.getValue("aim"), 0.0001f)
+        // 配件的 inaccuracy（x0.5）只作用于站立/移动，瞄准值 = 0.25 + 开火模式调整 0.5（上游 InaccuracyModifier）
+        assertEquals(0.75f, profile.getValue("aim"), 0.0001f)
         assertEquals(1.5f, TACZGunPropertyResolver.resolveHeatInaccuracyMultiplier(gunStack, gunItem, gunData), 0.0001f)
         assertEquals(0.875f, TACZGunPropertyResolver.resolveHeatRpmModifier(gunStack, gunItem, gunData), 0.0001f)
     }

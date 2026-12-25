@@ -924,7 +924,13 @@ internal object TACZAttachmentModifierRegistry {
     ): Map<String, Float> {
         val result = LinkedHashMap<String, Float>()
         defaults.forEach { (key, defaultValue) ->
-            val values = modifiers.mapNotNull { modifierMap -> modifierMap[key] ?: modifierMap["default"] }
+            // 上游 InaccuracyModifier：inaccuracy 只作用于站立/移动；瞄准、潜行、趴下只认各自专门的字段
+            val values = modifiers.mapNotNull { modifierMap ->
+                when (key) {
+                    "stand", "move" -> modifierMap["default"]
+                    else -> modifierMap[key]
+                }
+            }
             result[key] = ModifierEvaluator.eval(values, defaultValue.toDouble()).toFloat()
         }
         return result
