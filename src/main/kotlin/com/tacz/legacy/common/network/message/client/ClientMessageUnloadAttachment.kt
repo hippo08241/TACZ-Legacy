@@ -39,6 +39,10 @@ public class ClientMessageUnloadAttachment() : IMessage, IMessageHandler<ClientM
             }
             val gunStack = player.inventory.getStackInSlot(message.gunSlotIndex)
             val iGun = IGun.getIGunOrNull(gunStack) ?: return@addScheduledTask
+            // 先校验配件锁再发放物品：否则锁定的枪会先把配件给玩家、随后拆卸被拒绝，造成复制
+            if (iGun.hasAttachmentLock(gunStack)) {
+                return@addScheduledTask
+            }
             val currentAttachment = iGun.getAttachment(gunStack, message.attachmentType)
             if (currentAttachment.isEmpty) {
                 return@addScheduledTask
