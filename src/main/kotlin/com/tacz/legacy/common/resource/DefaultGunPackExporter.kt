@@ -84,13 +84,20 @@ internal object DefaultGunPackExporter {
             "file" -> copyDirectory(Paths.get(resourceUrl.toURI()), targetDirectory)
             "jar" -> {
                 val jarRootUri = URI.create(resourceUrl.toURI().toString().substringBefore("!"))
+                // 여기서 새로 연 jar 파일시스템은 복사 후 닫는다(다른 곳에서 이미 열어 둔 것은 그대로 둔다)
+                var openedHere = false
                 val fileSystem = try {
-                    FileSystems.newFileSystem(jarRootUri, emptyMap<String, Any>())
+                    FileSystems.newFileSystem(jarRootUri, emptyMap<String, Any>()).also { openedHere = true }
                 } catch (_: FileSystemAlreadyExistsException) {
                     FileSystems.getFileSystem(jarRootUri)
                 }
-                val sourceRoot = fileSystem.getPath("/$resourceRoot")
-                copyDirectory(sourceRoot, targetDirectory)
+                try {
+                    copyDirectory(fileSystem.getPath("/$resourceRoot"), targetDirectory)
+                } finally {
+                    if (openedHere) {
+                        fileSystem.close()
+                    }
+                }
             }
             else -> throw IllegalStateException("Unsupported resource protocol: ${resourceUrl.protocol}")
         }

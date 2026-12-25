@@ -4,7 +4,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.config.ServerToggleKey
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.common.item.GunTooltipPart
-import com.tacz.legacy.common.resource.DefaultGunPackExporter
+import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.command.CommandBase
 import net.minecraft.command.CommandException
 import net.minecraft.command.ICommandSender
@@ -81,15 +81,16 @@ internal object TaczServerCommand : CommandBase() {
         return mutableListOf()
     }
 
+    /**
+     * 설정과 총기 팩을 다시 읽는다(원작 ReloadCommand와 같음). 기본 팩 덮어쓰기는 게임 시작 때만 한다 —
+     * 예전에는 여기서도 기본 팩 폴더를 지우고 다시 복사해, 게임 중에 고친 기본 팩 내용이 사라졌다.
+     */
     private fun handleReload(sender: ICommandSender): Unit {
         val startedAt = System.nanoTime()
         LegacyConfigManager.reloadAll()
-        val exportResult = LegacyConfigManager.getGameDirectory()?.let(DefaultGunPackExporter::exportIfNeeded)
+        LegacyConfigManager.getGameDirectory()?.let(TACZGunPackRuntimeRegistry::reload)
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))
-        if (exportResult?.skipped == true) {
-            sender.sendMessage(TextComponentTranslation("commands.tacz.reload.overwrite_off"))
-        }
     }
 
     private fun handleOverwrite(sender: ICommandSender, args: Array<String>): Unit {
