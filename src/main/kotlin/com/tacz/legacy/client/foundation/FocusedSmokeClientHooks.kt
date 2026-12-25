@@ -1009,6 +1009,68 @@ internal object FocusedSmokeClientHooks {
         return configTestPhase < 3
     }
 
+    // ---- 物品提示预览：依次打开三组提示（枪/弹药盒、配件、Shift 支持枪械）供截图 ----
+
+    private const val TOOLTIP_PHASES: Int = 5
+    private var tooltipPhase: Int = 0
+    private var tooltipPhaseStartMs: Long = 0L
+    private var tooltipSavedGuiScale: Int = 0
+
+    private class TooltipPreviewScreen(private val entries: List<Pair<net.minecraft.item.ItemStack, Pair<Int, Int>>>) : net.minecraft.client.gui.GuiScreen() {
+        override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) {
+            drawDefaultBackground()
+            entries.forEach { (stack, pos) -> renderToolTip(stack, pos.first, pos.second) }
+        }
+
+        override fun doesGuiPauseGame(): Boolean = false
+    }
+
+    private fun runTooltipPreview(): Boolean {
+        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.tooltipPreview") || tooltipPhase >= TOOLTIP_PHASES + 1) {
+            return false
+        }
+        val mc = Minecraft.getMinecraft()
+        val now = System.currentTimeMillis()
+        if (tooltipPhase != 0 && now - tooltipPhaseStartMs < 3_000L) {
+            return true
+        }
+        tooltipPhase++
+        tooltipPhaseStartMs = now
+        if (tooltipPhase == 1) {
+            tooltipSavedGuiScale = mc.gameSettings.guiScale
+            mc.gameSettings.guiScale = 2
+        }
+        if (tooltipPhase >= TOOLTIP_PHASES + 1) {
+            com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport.shiftDown = { net.minecraft.client.gui.GuiScreen.isShiftKeyDown() }
+            mc.gameSettings.guiScale = tooltipSavedGuiScale
+            mc.displayGuiScreen(null)
+            mc.inGameHasFocus = false
+            return false
+        }
+        fun attachment(path: String) = net.minecraft.item.ItemStack(com.tacz.legacy.common.item.LegacyItems.ATTACHMENT).also {
+            com.tacz.legacy.common.item.LegacyItems.ATTACHMENT.setAttachmentId(it, net.minecraft.util.ResourceLocation("tacz", path))
+        }
+        val gunId = net.minecraft.util.ResourceLocation("tacz", "ak47")
+        val entries = when (tooltipPhase) {
+            1 -> listOf(FocusedSmokeRuntime.createSweepGunStack(gunId, true) to (0 to 30))
+            2 -> {
+                val box = net.minecraft.item.ItemStack(com.tacz.legacy.common.item.LegacyItems.AMMO_BOX)
+                val boxItem = com.tacz.legacy.common.item.LegacyItems.AMMO_BOX
+                GunDataAccessor.getGunData(gunId)?.ammoId?.let { boxItem.setAmmoId(box, it) }
+                boxItem.setAmmoCount(box, 150)
+                boxItem.setAmmoLevel(box, 1)
+                listOf(box to (0 to 30))
+            }
+            3 -> listOf(attachment("muzzle_silencer_mirage") to (0 to 30), attachment("extended_mag_2") to (215 to 30))
+            4 -> listOf(attachment("laser_lopro") to (0 to 30), attachment("scope_98k") to (215 to 30))
+            else -> listOf(attachment("scope_acog_ta31") to (0 to 30))
+        }
+        com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport.shiftDown = if (tooltipPhase == TOOLTIP_PHASES) ({ true }) else ({ false })
+        mc.displayGuiScreen(TooltipPreviewScreen(entries))
+        TACZLegacy.logger.info("[FocusedSmoke] TOOLTIP_PREVIEW_{} items={}", tooltipPhase, entries.joinToString { it.first.displayName })
+        return true
+    }
+
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
         runHurtTiltTest(player)
@@ -1022,6 +1084,9 @@ internal object FocusedSmokeClientHooks {
             return
         }
         if (runConfigScreenTest()) {
+            return
+        }
+        if (runTooltipPreview()) {
             return
         }
         val plan = FocusedSmokeRuntime.currentPlan() ?: run {

@@ -354,6 +354,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.crawlTest=${FOCUSED_SMOKE_CRAWL_TEST:-false}"
   "-Dtacz.focusedSmoke.otherMuzzleTest=${FOCUSED_SMOKE_OTHER_MUZZLE_TEST:-false}"
   "-Dtacz.focusedSmoke.configScreenTest=${FOCUSED_SMOKE_CONFIG_SCREEN_TEST:-false}"
+  "-Dtacz.focusedSmoke.tooltipPreview=${FOCUSED_SMOKE_TOOLTIP_PREVIEW:-false}"
   "-Dtacz.focusedSmoke.displayCaseTest=${FOCUSED_SMOKE_DISPLAY_CASE_TEST:-false}"
   "-Dtacz.focusedSmoke.ammoStorageGui=${FOCUSED_SMOKE_AMMO_STORAGE_GUI:-false}"
   "-Dtacz.focusedSmoke.craftPreviewRecipe=${FOCUSED_SMOKE_CRAFT_PREVIEW_RECIPE:-}"
