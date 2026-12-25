@@ -736,6 +736,9 @@ internal object FocusedSmokeClientHooks {
         }
     }
 
+    private const val SWEEP_INSPECT_TICK: Int = 30
+    private const val SWEEP_TICKS_PER_GUN: Int = 55
+
     private var hurtTiltSent: Boolean = false
 
     /** 持枪时让服务端对玩家造成一次伤害，EntityRendererMixin 会记录被缩放后的受伤倾斜角度 */
@@ -751,6 +754,81 @@ internal object FocusedSmokeClientHooks {
             // 进入世界后的短暂无敌期内伤害会被忽略，这里用越过无敌的伤害源
             val hurt = serverPlayer.attackEntityFrom(net.minecraft.util.DamageSource.OUT_OF_WORLD, 1.0f)
             TACZLegacy.logger.info("[FocusedSmoke] HURT_TILT_DAMAGE applied={}", hurt)
+        }
+    }
+
+    // ---- 枪械巡检：依次手持枪包里的每把枪，等抽枪动画后触发检视，记录显示实例/状态机状态。
+    //      渲染或脚本异常由 Forge 事件总线记录在日志里，按 GUN_SWEEP_BEGIN 分段归属到具体枪械 ----
+    private var sweepIndex: Int = -1
+    private var sweepTicks: Int = 0
+    private var sweepIds: List<net.minecraft.util.ResourceLocation> = emptyList()
+    private var sweepInspect: Boolean = false
+    private var sweepDone: Boolean = false
+
+    private fun runGunSweep(player: EntityPlayerSP): Boolean {
+        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.gunSweep")) {
+            return false
+        }
+        if (sweepDone) {
+            // 等服务端把常规测试用的枪放回手上，再交还给后续测试
+            val regular = FocusedSmokeRuntime.currentPlan()?.regularGunId ?: return false
+            val held = player.heldItemMainhand
+            return (held.item as? IGun)?.getGunId(held) != regular && ++sweepTicks < 100
+        }
+        val server = Minecraft.getMinecraft().integratedServer ?: return false
+        if (sweepIndex < 0) {
+            sweepIds = com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry.getSnapshot().guns.keys.toList()
+            sweepIndex = 0
+            sweepTicks = 0
+            TACZLegacy.logger.info("[FocusedSmoke] GUN_SWEEP_START count={}", sweepIds.size)
+            giveSweepGun(server, player, sweepIds[0])
+            return true
+        }
+        sweepTicks++
+        val gunId = sweepIds[sweepIndex]
+        val stack = player.heldItemMainhand
+        if (sweepTicks == SWEEP_INSPECT_TICK) {
+            sweepInspect = LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
+        }
+        if (sweepTicks < SWEEP_TICKS_PER_GUN) {
+            return true
+        }
+        val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
+        val heldId = (stack.item as? IGun)?.getGunId(stack)
+        TACZLegacy.logger.info(
+            "[FocusedSmoke] GUN_SWEEP_RESULT gun={} held={} display={} stateMachine={} inspect={}",
+            gunId,
+            heldId == gunId,
+            display != null,
+            display?.animationStateMachine?.isInitialized ?: false,
+            sweepInspect,
+        )
+        sweepIndex++
+        sweepTicks = 0
+        sweepInspect = false
+        if (sweepIndex >= sweepIds.size) {
+            sweepDone = true
+            TACZLegacy.logger.info("[FocusedSmoke] GUN_SWEEP_DONE count={}", sweepIds.size)
+            // 恢复常规测试用的枪（少装一发，后续换弹测试才能触发）
+            FocusedSmokeRuntime.currentPlan()?.regularGunId?.let { giveSweepGun(server, player, it, fullyLoaded = false) }
+            return true
+        }
+        giveSweepGun(server, player, sweepIds[sweepIndex])
+        return true
+    }
+
+    private fun giveSweepGun(
+        server: net.minecraft.server.MinecraftServer,
+        player: EntityPlayerSP,
+        gunId: net.minecraft.util.ResourceLocation,
+        fullyLoaded: Boolean = true,
+    ) {
+        TACZLegacy.logger.info("[FocusedSmoke] GUN_SWEEP_BEGIN gun={}", gunId)
+        val playerId = player.uniqueID
+        server.addScheduledTask {
+            val serverPlayer = server.playerList.getPlayerByUUID(playerId) ?: return@addScheduledTask
+            val slot = serverPlayer.inventory.currentItem
+            serverPlayer.inventory.setInventorySlotContents(slot, FocusedSmokeRuntime.createSweepGunStack(gunId, fullyLoaded))
         }
     }
 
@@ -912,6 +990,9 @@ internal object FocusedSmokeClientHooks {
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
         runHurtTiltTest(player)
+        if (runGunSweep(player)) {
+            return
+        }
         if (runPackReloadTest(player)) {
             return
         }

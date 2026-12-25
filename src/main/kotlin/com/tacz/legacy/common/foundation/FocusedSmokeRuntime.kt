@@ -969,6 +969,9 @@ internal object FocusedSmokeRuntime {
             }
     }
 
+    /** 枪械巡检用的枪。 */
+    internal fun createSweepGunStack(gunId: ResourceLocation, fullyLoaded: Boolean): ItemStack = createGunStack(gunId, fullyLoaded)
+
     private fun createGunStack(gunId: ResourceLocation, fullyLoaded: Boolean = false): ItemStack {
         val stack = ItemStack(LegacyItems.MODERN_KINETIC_GUN)
         val iGun = stack.item as IGun
