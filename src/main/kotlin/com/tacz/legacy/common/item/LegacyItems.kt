@@ -850,6 +850,30 @@ internal class ModernKineticGunItem : Item(), IGun {
         ensureTag(stack).setFloat(IGun.HEAT_AMOUNT_TAG, amount.coerceAtLeast(0f))
     }
 
+    /** 上游 ModernKineticGunItem.inventoryTick：不在主手的过热枪按 inventory_cooling_per_tick 散热。 */
+    override fun onUpdate(stack: ItemStack, worldIn: World, entityIn: net.minecraft.entity.Entity, itemSlot: Int, isSelected: Boolean) {
+        super.onUpdate(stack, worldIn, entityIn, itemSlot, isSelected)
+        if (worldIn.isRemote || entityIn !is EntityPlayer || stack === entityIn.heldItemMainhand) {
+            return
+        }
+        val gunData = GunDataAccessor.getGunData(getGunId(stack))?.takeIf { it.hasHeatData } ?: return
+        applyInventoryCooling(stack, gunData.heatInventoryCoolingPerTick)
+    }
+
+    internal fun applyInventoryCooling(stack: ItemStack, cooling: Float) {
+        if (!cooling.isFinite() || cooling <= 0f) {
+            return
+        }
+        var heat = getHeatAmount(stack)
+        if (heat > 0f) {
+            heat = (heat - cooling).coerceAtLeast(0f)
+            setHeatAmount(stack, heat)
+        }
+        if (heat <= 0f && isOverheatLocked(stack)) {
+            setOverheatLocked(stack, false)
+        }
+    }
+
     override fun getItemStackDisplayName(stack: ItemStack): String {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val gunId = getGunId(stack)

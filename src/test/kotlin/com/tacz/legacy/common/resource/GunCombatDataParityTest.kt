@@ -119,6 +119,13 @@ class GunCombatDataParityTest {
     }
 
     @Test
+    fun `inventory cooling per tick is read from heat data`() {
+        assertEquals(3.25f, parse("""{"heat": {"max": 500, "inventory_cooling_per_tick": 3.25}}""").heatInventoryCoolingPerTick, 0f)
+        // 上游默认 0（关闭）
+        assertEquals(0f, parse("""{"heat": {"max": 500}}""").heatInventoryCoolingPerTick, 0f)
+    }
+
+    @Test
     fun `recoil magnitude uses the earliest keyframe after sorting`() {
         val raw = TACZJson.parseObject(
             """{"recoil": {"pitch": [{"time": 0.3, "value": [9, 9]}, {"time": 0, "value": [1, 2]}], "yaw": [{"time": 0, "value": [-0.5, 0.25]}]}}""",

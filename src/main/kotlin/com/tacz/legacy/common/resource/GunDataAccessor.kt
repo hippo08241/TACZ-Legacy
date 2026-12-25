@@ -83,6 +83,8 @@ public class GunCombatData private constructor(
     public val heatMaxInaccuracy: Float,
     public val heatMinRpmModifier: Float,
     public val heatMaxRpmModifier: Float,
+    /** 不在主手时每 tick 固定散热（上游 GunHeatData.inventoryCoolingPerTick，<= 0 关闭）。 */
+    public val heatInventoryCoolingPerTick: Float,
     public val crawlRecoilMultiplier: Float,
     public val isReloadInfinite: Boolean,
     public val reloadType: String,
@@ -201,6 +203,7 @@ public class GunCombatData private constructor(
             val heatMaxInaccuracy = heatObj?.getAsJsonPrimitive("max_inaccuracy")?.asFloat ?: 1.0f
             val heatMinRpmModifier = heatObj?.getAsJsonPrimitive("min_rpm_mod")?.asFloat ?: 1.0f
             val heatMaxRpmModifier = heatObj?.getAsJsonPrimitive("max_rpm_mod")?.asFloat ?: 1.0f
+            val heatInventoryCoolingPerTick = heatObj?.getAsJsonPrimitive("inventory_cooling_per_tick")?.asFloat ?: 0.0f
 
             val scriptId = raw.getAsJsonPrimitive("script")?.asString?.takeIf { it.isNotBlank() }?.let(::ResourceLocation)
 
@@ -322,6 +325,7 @@ public class GunCombatData private constructor(
                 heatMaxInaccuracy = heatMaxInaccuracy,
                 heatMinRpmModifier = heatMinRpmModifier,
                 heatMaxRpmModifier = heatMaxRpmModifier,
+                heatInventoryCoolingPerTick = heatInventoryCoolingPerTick,
                 crawlRecoilMultiplier = crawlRecoilMultiplier,
                 isReloadInfinite = isInfinite,
                 reloadType = reloadType,

@@ -156,4 +156,27 @@ class ModernKineticGunItemNBTTest {
         assertEquals("AttachmentLock", IGun.ATTACHMENT_LOCK_TAG)
         assertEquals("OverHeated", IGun.OVERHEAT_LOCK_TAG)
     }
+
+    @Test
+    fun `inventory cooling lowers heat and unlocks at zero like upstream`() {
+        val stack = newGunStack()
+        gunItem.setHeatAmount(stack, 5f)
+        gunItem.setOverheatLocked(stack, true)
+
+        gunItem.applyInventoryCooling(stack, 3.25f)
+        assertEquals(1.75f, gunItem.getHeatAmount(stack), 1e-6f)
+        assertTrue(gunItem.isOverheatLocked(stack))
+
+        gunItem.applyInventoryCooling(stack, 3.25f)
+        assertEquals(0f, gunItem.getHeatAmount(stack), 0f)
+        assertFalse(gunItem.isOverheatLocked(stack))
+
+        // <= 0 或非有限值时不处理
+        gunItem.setHeatAmount(stack, 4f)
+        gunItem.setOverheatLocked(stack, true)
+        gunItem.applyInventoryCooling(stack, 0f)
+        gunItem.applyInventoryCooling(stack, Float.NaN)
+        assertEquals(4f, gunItem.getHeatAmount(stack), 0f)
+        assertTrue(gunItem.isOverheatLocked(stack))
+    }
 }
