@@ -75,18 +75,22 @@ public object TACZNetworkHandler {
     }
 
     /**
-     * 发送消息到追踪指定实体的所有玩家（不含实体自身如果是玩家）。
+     * 그 엔티티를 실제로 보고(추적하고) 있는 플레이어에게 보낸다. 엔티티 자신은 제외(원작 sendToTrackingEntity와 같음).
+     * 예전에는 반경 128칸 안의 모두에게 보내 쏜 사람 자신도 받았고(로컬 플레이어의 사격·재장전 이벤트가 두 번 발생),
+     * 128칸 밖에서 보고 있는 플레이어는 받지 못했다.
      */
     @JvmStatic
     public fun sendToTrackingEntity(msg: IMessage, entity: Entity) {
-        val point = NetworkRegistry.TargetPoint(
-            entity.world.provider.dimension,
-            entity.posX,
-            entity.posY,
-            entity.posZ,
-            128.0,
-        )
-        CHANNEL.sendToAllAround(msg, point)
+        CHANNEL.sendToAllTracking(msg, entity)
+    }
+
+    /** 추적 중인 플레이어와, 엔티티가 플레이어라면 그 자신에게도 보낸다(원작 sendToTrackingEntityAndSelf) */
+    @JvmStatic
+    public fun sendToTrackingEntityAndSelf(msg: IMessage, entity: Entity) {
+        CHANNEL.sendToAllTracking(msg, entity)
+        if (entity is EntityPlayerMP) {
+            CHANNEL.sendTo(msg, entity)
+        }
     }
 
     /**
