@@ -754,6 +754,42 @@ internal object FocusedSmokeClientHooks {
         }
     }
 
+    // ---- 枪包重载测试：单人游戏执行 /tacz reload，确认客户端显示资源也被重载（得到新的 GunDisplayInstance） ----
+    private var packReloadPhase: Int = 0
+    private var packReloadStartMs: Long = 0L
+    private var packReloadBefore: Any? = null
+
+    private fun runPackReloadTest(player: EntityPlayerSP): Boolean {
+        if (packReloadPhase >= 2 || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.packReloadTest")) {
+            return false
+        }
+        val stack = player.heldItemMainhand
+        if (stack.item !is IGun) {
+            return false
+        }
+        if (packReloadPhase == 0) {
+            val server = Minecraft.getMinecraft().integratedServer ?: return false
+            packReloadBefore = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
+            packReloadStartMs = System.currentTimeMillis()
+            packReloadPhase = 1
+            server.addScheduledTask { server.commandManager.executeCommand(server, "tacz reload") }
+            return true
+        }
+        val current = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
+        val elapsed = System.currentTimeMillis() - packReloadStartMs
+        if (current != null && current !== packReloadBefore) {
+            TACZLegacy.logger.info("[FocusedSmoke] PACK_RELOAD_CLIENT_ASSETS reloaded=true elapsedMs={}", elapsed)
+            packReloadPhase = 2
+            return false
+        }
+        if (elapsed > 15_000L) {
+            TACZLegacy.logger.warn("[FocusedSmoke] PACK_RELOAD_CLIENT_ASSETS reloaded=false (display instance unchanged after {} ms)", elapsed)
+            packReloadPhase = 2
+            return false
+        }
+        return true
+    }
+
     // ---- 趴下测试：按住趴下键（真实输入路径），确认进入爬行姿势（高度不足 1 格）且松开后站起 ----
     private var crawlTestPhase: Int = 0
     private var crawlTestStartMs: Long = 0L
@@ -876,6 +912,9 @@ internal object FocusedSmokeClientHooks {
     private fun handleAttemptReload(player: EntityPlayerSP) {
         runFovTest(player)
         runHurtTiltTest(player)
+        if (runPackReloadTest(player)) {
+            return
+        }
         if (runCrawlTest(player)) {
             return
         }

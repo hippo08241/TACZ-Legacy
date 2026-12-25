@@ -47,5 +47,8 @@ internal open class CommonProxy {
 
     internal open fun postInit(): Unit = Unit
 
+    /** /tacz reload 重载完枪包之后调用（服务器线程）。专用服务器无事可做。 */
+    internal open fun onGunPacksReloaded(): Unit = Unit
+
     internal open fun createClientGuiElement(id: Int, player: EntityPlayer, world: World, pos: BlockPos): Any? = null
 }

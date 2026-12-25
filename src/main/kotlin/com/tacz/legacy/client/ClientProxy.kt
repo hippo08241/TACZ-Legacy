@@ -123,6 +123,20 @@ internal class ClientProxy : CommonProxy() {
         TACZLegacy.logger.info("[FoundationSmoke] CLIENT runtime hooks ready.")
     }
 
+    /**
+     * 单人游戏 / 局域网主机执行 /tacz reload 时，客户端与内置服务器共用快照，
+     * 在客户端线程重载模型、贴图、动画等显示资源（上游 ReloadCommand.reloadClient）。
+     */
+    override fun onGunPacksReloaded(): Unit {
+        val mc = Minecraft.getMinecraft()
+        if (!mc.isIntegratedServerRunning) {
+            return
+        }
+        mc.addScheduledTask {
+            TACZClientAssetManager.reload(TACZGunPackRuntimeRegistry.getSnapshot())
+        }
+    }
+
     override fun createClientGuiElement(id: Int, player: EntityPlayer, world: World, pos: BlockPos): Any? {
         return when (id) {
             LegacyGuiIds.GUN_SMITH_TABLE -> GunSmithTableScreen(GunSmithTableContainer(player.inventory, world, pos), player.inventory)

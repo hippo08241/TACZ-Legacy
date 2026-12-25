@@ -347,6 +347,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.unloadTest=${FOCUSED_SMOKE_UNLOAD_TEST:-false}"
   "-Dtacz.focusedSmoke.fovTest=${FOCUSED_SMOKE_FOV_TEST:-false}"
   "-Dtacz.focusedSmoke.hurtTiltTest=${FOCUSED_SMOKE_HURT_TILT_TEST:-false}"
+  "-Dtacz.focusedSmoke.packReloadTest=${FOCUSED_SMOKE_PACK_RELOAD_TEST:-false}"
   "-Dtacz.focusedSmoke.gunShowTest=${FOCUSED_SMOKE_GUN_SHOW_TEST:-false}"
   "-Dtacz.focusedSmoke.crawlTest=${FOCUSED_SMOKE_CRAWL_TEST:-false}"
   "-Dtacz.focusedSmoke.otherMuzzleTest=${FOCUSED_SMOKE_OTHER_MUZZLE_TEST:-false}"
