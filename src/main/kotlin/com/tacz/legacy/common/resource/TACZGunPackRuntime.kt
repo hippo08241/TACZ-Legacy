@@ -165,14 +165,23 @@ internal data class TACZGunDataDefinition(
     val weight: Float,
     val aimTime: Float,
     val allowAttachmentTypes: List<String>,
-)
+) {
+    /**
+     * 拉平后的战斗参数。快照不可变，所以每个定义只解析一次；
+     * 重载枪包会生成新的定义对象，缓存随旧快照一起丢弃。
+     */
+    internal val combatData: GunCombatData by lazy { GunCombatData.fromRawJson(raw, this) }
+}
 
 internal data class TACZAttachmentDataDefinition(
     val raw: JsonObject,
     val weight: Float,
     val extendedMagLevel: Int,
     val modifiers: Map<String, JsonProperty<*>>,
-)
+) {
+    /** 配件近战参数（刺刀等），同样只解析一次。 */
+    internal val meleeData: AttachmentMeleeCombatData? by lazy { AttachmentMeleeCombatData.fromRawJson(raw) }
+}
 
 internal data class TACZBlockDataDefinition(
     val raw: JsonObject,

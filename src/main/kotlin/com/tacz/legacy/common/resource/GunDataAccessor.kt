@@ -23,7 +23,7 @@ public object GunDataAccessor {
     @JvmStatic
     public fun getGunData(gunId: ResourceLocation): GunCombatData? {
         val gun = TACZGunPackRuntimeRegistry.getSnapshot().guns[gunId] ?: return null
-        return GunCombatData.fromRawJson(gun.data.raw, gun.data)
+        return gun.data.combatData
     }
 
     @JvmStatic
@@ -32,7 +32,7 @@ public object GunDataAccessor {
             return null
         }
         val attachment = TACZGunPackRuntimeRegistry.getSnapshot().attachments[attachmentId] ?: return null
-        return AttachmentMeleeCombatData.fromRawJson(attachment.data.raw)
+        return attachment.data.meleeData
     }
 
     @JvmStatic
