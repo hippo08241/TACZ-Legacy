@@ -3,6 +3,7 @@ package com.tacz.legacy.common.network.message.client
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
+import com.tacz.legacy.common.item.VirtualOemAttachment
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageRefreshRefitScreen
 import io.netty.buffer.ByteBuf
@@ -47,7 +48,9 @@ public class ClientMessageUnloadAttachment() : IMessage, IMessageHandler<ClientM
             if (currentAttachment.isEmpty) {
                 return@addScheduledTask
             }
-            if (!player.capabilities.isCreativeMode && !player.inventory.addItemStackToInventory(currentAttachment.copy())) {
+            // 原厂（OEM）配件拆下后直接消失，不返还物品
+            val returnsItem = !player.capabilities.isCreativeMode && !VirtualOemAttachment.isMarked(currentAttachment)
+            if (returnsItem && !player.inventory.addItemStackToInventory(currentAttachment.copy())) {
                 return@addScheduledTask
             }
             val unloadResult = LegacyGunRefitRuntime.unloadAttachment(gunStack, message.attachmentType) ?: return@addScheduledTask

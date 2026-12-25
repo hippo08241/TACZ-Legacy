@@ -65,6 +65,7 @@ public object TACZNetworkHandler {
         registerC2S<ClientMessageAmmoStorageInteract>()
         registerS2C(ServerMessageSyncConfig.Handler::class.java, ServerMessageSyncConfig::class.java)
         registerS2C(ServerMessageSyncGunPack.Handler::class.java, ServerMessageSyncGunPack::class.java)
+        registerC2S<ClientMessageInstallVirtualAttachment>()
     }
 
     /**

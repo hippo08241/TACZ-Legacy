@@ -4,10 +4,12 @@ import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.item.LegacyItems
+import com.tacz.legacy.common.item.VirtualOemAttachment
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.item.ItemStack
+import net.minecraft.util.ResourceLocation
 
 internal data class LegacyRefitInventorySlot(
     val slotIndex: Int,
@@ -73,6 +75,36 @@ internal object LegacyGunRefitRuntime {
                 ItemStack(LegacyItems.ATTACHMENT).apply {
                     LegacyItems.ATTACHMENT.setAttachmentId(this, attachment.id)
                 }
+            }
+            .filter { attachmentStack -> iGun.allowAttachment(gunStack, attachmentStack) }
+            .toList()
+    }
+
+    /**
+     * 改装界面里可直接装上的原厂（OEM）配件（上游 GunRefitScreen.getVirtualOemAttachments）。
+     * 已在背包候选里出现的、当前已装上的、以及不被允许的配件不列出；按配件 sort 排序。
+     * 返回的物品仅用于显示，真正装上时由服务端生成带标记的配件。
+     */
+    fun virtualOemAttachments(
+        gunStack: ItemStack,
+        type: AttachmentType,
+        excludedAttachmentIds: Set<ResourceLocation> = emptySet(),
+    ): List<ItemStack> {
+        if (type == AttachmentType.NONE) {
+            return emptyList()
+        }
+        val iGun = IGun.getIGunOrNull(gunStack) ?: return emptyList()
+        val gunId = iGun.getGunId(gunStack)
+        val currentId = iGun.getAttachmentId(gunStack, type)
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        // 原厂配件常被标为 hidden（不进创造栏），这里仍要列出（上游用 getAllCommonAttachmentIndex）
+        return TACZGunPackPresentation.sortedAttachments(snapshot, includeHidden = true)
+            .asSequence()
+            .filter { attachment -> AttachmentType.fromSerializedName(attachment.index.type) == type }
+            .filter { attachment -> VirtualOemAttachment.shouldShowIcon(gunId, attachment.id, type) }
+            .filter { attachment -> attachment.id !in excludedAttachmentIds && attachment.id != currentId }
+            .map { attachment ->
+                ItemStack(LegacyItems.ATTACHMENT).apply { LegacyItems.ATTACHMENT.setAttachmentId(this, attachment.id) }
             }
             .filter { attachmentStack -> iGun.allowAttachment(gunStack, attachmentStack) }
             .toList()

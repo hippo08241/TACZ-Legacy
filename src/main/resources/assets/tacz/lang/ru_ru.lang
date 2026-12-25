@@ -306,3 +306,5 @@ tooltip.tacz.ammo_storage.description.extra=для быстрого пополн
 tooltip.tacz.gun_pegboard.dye=Используйте красители, чтобы изменить цвет или котел, чтобы убрать его.
 tooltip.tacz.gun_pegboard.link_color=Неокрашенные пегборды автоматически перекрашиваются в цвет рядом поставленных покрашенных пегбордов.
 gui.tacz.interact_key.text.ammo_storage_pickup=Взять x1 стак патронов для текущего оружия
+tooltip.tacz.attachment.builtin=§9Встроенный обвес
+gui.tacz.refit.builtin_suffix= (Встроенный)

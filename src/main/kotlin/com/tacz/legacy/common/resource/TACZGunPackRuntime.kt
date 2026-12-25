@@ -85,6 +85,9 @@ internal data class TACZAttachmentIndexDefinition(
     val sort: Int = 0,
     @SerializedName("hidden")
     val hidden: Boolean = false,
+    /** 只作为原厂配件存在（上游 1.2.0 AttachmentIndexPOJO.builtin_attachment）。 */
+    @SerializedName("builtin_attachment")
+    val builtinAttachment: Boolean = false,
 )
 
 internal data class TACZAmmoIndexDefinition(

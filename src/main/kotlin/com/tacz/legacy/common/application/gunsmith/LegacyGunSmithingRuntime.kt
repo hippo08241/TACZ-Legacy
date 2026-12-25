@@ -12,6 +12,7 @@ import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.item.LegacyBlockItem
 import com.tacz.legacy.common.item.LegacyItems
+import com.tacz.legacy.common.item.VirtualOemAttachment
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
@@ -362,6 +363,8 @@ internal object LegacyGunSmithingRuntime {
                 ensureTag(stack).setTag("${IGun.ATTACHMENT_BASE_TAG}${type.name}", attachmentStack.writeToNBT(NBTTagCompound()))
             }
         }
+        // 上游 RawGunTableResult：配方未指定的槽位装上默认原厂配件
+        VirtualOemAttachment.installDefaults(stack)
         return stack
     }
 

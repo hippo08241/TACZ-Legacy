@@ -345,3 +345,5 @@ tooltip.tacz.ammo_storage.description.extra=能快捷补充或收纳弹药盒中
 tooltip.tacz.gun_pegboard.dye=可使用染料改变颜色，或用炼药锅清除颜色。
 tooltip.tacz.gun_pegboard.link_color=默认挂板与染色挂板相邻时将会自动连接颜色
 gui.tacz.interact_key.text.ammo_storage_pickup=拾取当前武器弹药x1组
+tooltip.tacz.attachment.builtin=§9内置原厂配件
+gui.tacz.refit.builtin_suffix=（内置）

@@ -316,6 +316,10 @@ internal class AttachmentItem : Item(), IAttachment {
     override fun addInformation(stack: ItemStack, worldIn: World?, tooltip: MutableList<String>, flagIn: ITooltipFlag) {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val attachmentId = getAttachmentId(stack)
+        // 上游 1.2.0 ClientAttachmentItemTooltip：只作为原厂配件存在的配件先标注出来
+        if (VirtualOemAttachment.isBuiltinAttachment(attachmentId)) {
+            tooltip += net.minecraft.client.resources.I18n.format("tooltip.tacz.attachment.builtin")
+        }
         TACZGunPackPresentation.localizedAttachmentTooltip(snapshot, attachmentId)?.let { tooltip += "${TextFormatting.GRAY}$it" }
         TACZGunPackPresentation.localizedAttachmentTypeName(snapshot, attachmentId)?.let { tooltip += "${TextFormatting.DARK_AQUA}$it" }
         val compatibleGuns = TACZGunPackPresentation.compatibleGunCount(snapshot, attachmentId)
@@ -522,6 +526,8 @@ internal class ModernKineticGunItem : Item(), IGun {
             if (boltType != BoltType.OPEN_BOLT) {
                 setBulletInBarrel(stack, true)
             }
+            // 上游 AbstractGunItem：创造栏里的枪带着默认原厂配件
+            VirtualOemAttachment.installDefaults(stack)
             items += stack
         }
     }

@@ -310,3 +310,5 @@ tooltip.tacz.ammo_storage.description.extra=能夠快速補充或收起彈藥盒
 tooltip.tacz.gun_pegboard.dye=可染色，可用鍋釜洗掉染上的顏色。
 tooltip.tacz.gun_pegboard.link_color=無染色的穿孔板會自動延用相鄰穿孔板的顏色。
 gui.tacz.interact_key.text.ammo_storage_pickup=撿起一組當前武器之彈藥
+tooltip.tacz.attachment.builtin=§9自帶配件
+gui.tacz.refit.builtin_suffix= （自帶）

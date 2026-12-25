@@ -12,7 +12,9 @@ import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.application.refit.LegacyRefitInventorySlot
+import com.tacz.legacy.common.item.VirtualOemAttachment
 import com.tacz.legacy.common.network.TACZNetworkHandler
+import com.tacz.legacy.common.network.message.client.ClientMessageInstallVirtualAttachment
 import com.tacz.legacy.common.network.message.client.ClientMessageLaserColor
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSelect
 import com.tacz.legacy.common.network.message.client.ClientMessageRefitGun
@@ -222,25 +224,7 @@ internal class GunRefitScreen : GuiScreen() {
 				}
 				inventoryButtons.firstOrNull { it.id == button.id }?.let { inventoryButton ->
 					val player = currentPlayer() ?: return
-					val slotIndex = inventoryButton.candidate.inventorySlotIndex
-					if (slotIndex != null) {
-						TACZNetworkHandler.sendToServer(
-							ClientMessageRefitGun(
-								slotIndex,
-								player.inventory.currentItem,
-								selectedType,
-							),
-						)
-						return
-					}
-					val attachmentId = (inventoryButton.candidate.stack.item as? IAttachment)?.getAttachmentId(inventoryButton.candidate.stack) ?: return
-					TACZNetworkHandler.sendToServer(
-						ClientMessageRefitGunCreative(
-							attachmentId,
-							player.inventory.currentItem,
-							selectedType,
-						),
-					)
+					sendInstallCandidate(player, inventoryButton.candidate)
 				}
 			}
 		}
@@ -348,28 +332,10 @@ internal class GunRefitScreen : GuiScreen() {
 		return attachmentId
 	}
 
-	private fun installFocusedSmokeCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? {
-		val attachmentId = (candidate.stack.item as? IAttachment)?.getAttachmentId(candidate.stack) ?: return null
-		val slotIndex = candidate.inventorySlotIndex
-		if (slotIndex != null) {
-			TACZNetworkHandler.sendToServer(
-				ClientMessageRefitGun(
-					slotIndex,
-					player.inventory.currentItem,
-					selectedType,
-				),
-			)
-		} else {
-			TACZNetworkHandler.sendToServer(
-				ClientMessageRefitGunCreative(
-					attachmentId,
-					player.inventory.currentItem,
-					selectedType,
-				),
-			)
-		}
-		return attachmentId
-	}
+	private fun installFocusedSmokeCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? =
+		sendInstallCandidate(player, candidate)
+
+	fun focusedSmokeSelectedType(): AttachmentType = selectedType
 
 	fun focusedSmokeSelectedAttachmentId(): ResourceLocation? {
 		if (selectedType == AttachmentType.NONE) {
@@ -813,6 +779,9 @@ internal class GunRefitScreen : GuiScreen() {
 	private fun buildCandidateTooltip(candidate: RefitCandidate): List<String> {
 		val player = currentPlayer()
 		val lines = candidate.stack.getTooltip(player, ITooltipFlag.TooltipFlags.NORMAL).toMutableList()
+		if (lines.isNotEmpty() && isBuiltinOemCandidate(candidate)) {
+			lines[0] = lines[0] + I18n.format("gui.tacz.refit.builtin_suffix")
+		}
 		val currentStats = computeStats(currentGunStack()) ?: return lines
 		val previewStats = computeStats(buildPreviewGunStack(candidate.stack)) ?: return lines
 		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.ammo_capacity"), currentStats.ammoCapacity, previewStats.ammoCapacity, "")
@@ -859,17 +828,43 @@ internal class GunRefitScreen : GuiScreen() {
 		if (type == AttachmentType.NONE) {
 			return emptyList()
 		}
-		if (player.capabilities.isCreativeMode) {
-			return LegacyGunRefitRuntime.compatibleCreativeAttachments(currentGunStack(), type)
+		val gunStack = currentGunStack()
+		val candidates = if (player.capabilities.isCreativeMode) {
+			LegacyGunRefitRuntime.compatibleCreativeAttachments(gunStack, type)
 				.map { stack -> RefitCandidate(stack = stack) }
+		} else {
+			val slots = (0 until player.inventory.sizeInventory)
+				.asSequence()
+				.filter { slotIndex -> slotIndex != player.inventory.currentItem }
+				.map { slotIndex -> LegacyRefitInventorySlot(slotIndex, player.inventory.getStackInSlot(slotIndex)) }
+				.toList()
+			val inventoryCandidates = LegacyGunRefitRuntime.compatibleInventorySlots(gunStack, type, slots)
+				.map { slot -> RefitCandidate(stack = slot.stack, inventorySlotIndex = slot.slotIndex) }
+			// 原厂（OEM）配件不需要物品，直接列在背包候选之后（上游 1.2.0）
+			val shownIds = inventoryCandidates.mapNotNull { candidateAttachmentId(it) }.toSet()
+			inventoryCandidates + LegacyGunRefitRuntime.virtualOemAttachments(gunStack, type, shownIds)
+				.map { stack -> RefitCandidate(stack = stack, virtualOem = true) }
 		}
-		val slots = (0 until player.inventory.sizeInventory)
-			.asSequence()
-			.filter { slotIndex -> slotIndex != player.inventory.currentItem }
-			.map { slotIndex -> LegacyRefitInventorySlot(slotIndex, player.inventory.getStackInSlot(slotIndex)) }
-			.toList()
-		return LegacyGunRefitRuntime.compatibleInventorySlots(currentGunStack(), type, slots)
-			.map { slot -> RefitCandidate(stack = slot.stack, inventorySlotIndex = slot.slotIndex) }
+		// 标注为内置原厂配件的排在最前，其余保持原有顺序
+		return candidates.sortedBy { candidate -> if (isBuiltinOemCandidate(candidate)) 0 else 1 }
+	}
+
+	private fun candidateAttachmentId(candidate: RefitCandidate): ResourceLocation? =
+		(candidate.stack.item as? IAttachment)?.getAttachmentId(candidate.stack)
+
+	private fun isBuiltinOemCandidate(candidate: RefitCandidate): Boolean =
+		candidateAttachmentId(candidate)?.let(VirtualOemAttachment::isBuiltinAttachment) ?: false
+
+	private fun sendInstallCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? {
+		val attachmentId = candidateAttachmentId(candidate) ?: return null
+		val slotIndex = candidate.inventorySlotIndex
+		val message = when {
+			candidate.virtualOem -> ClientMessageInstallVirtualAttachment(player.inventory.currentItem, selectedType, attachmentId)
+			slotIndex != null -> ClientMessageRefitGun(slotIndex, player.inventory.currentItem, selectedType)
+			else -> ClientMessageRefitGunCreative(attachmentId, player.inventory.currentItem, selectedType)
+		}
+		TACZNetworkHandler.sendToServer(message)
+		return attachmentId
 	}
 
 	private fun inventoryMaxPage(): Int {
@@ -886,7 +881,8 @@ internal class GunRefitScreen : GuiScreen() {
 		if (attachment.isEmpty) {
 			return
 		}
-		if (player.inventory.getFirstEmptyStack() == -1) {
+		// 原厂（OEM）配件拆下后直接消失，不需要背包空位
+		if (!VirtualOemAttachment.isMarked(attachment) && player.inventory.getFirstEmptyStack() == -1) {
 			player.sendMessage(TextComponentTranslation("gui.tacz.gun_refit.unload.no_space"))
 			return
 		}
@@ -1229,6 +1225,8 @@ internal class GunRefitScreen : GuiScreen() {
 	private data class RefitCandidate(
 		val stack: ItemStack,
 		val inventorySlotIndex: Int? = null,
+		/** 原厂（OEM）配件：不消耗物品，由服务端生成 */
+		val virtualOem: Boolean = false,
 	)
 
 	private interface RefitTooltipButton {
