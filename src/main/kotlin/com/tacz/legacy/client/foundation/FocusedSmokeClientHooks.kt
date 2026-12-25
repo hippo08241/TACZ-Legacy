@@ -1016,9 +1016,21 @@ internal object FocusedSmokeClientHooks {
     private var tooltipPhaseStartMs: Long = 0L
     private var tooltipSavedGuiScale: Int = 0
 
-    private class TooltipPreviewScreen(private val entries: List<Pair<net.minecraft.item.ItemStack, Pair<Int, Int>>>) : net.minecraft.client.gui.GuiScreen() {
+    private class TooltipPreviewScreen(
+        private val entries: List<Pair<net.minecraft.item.ItemStack, Pair<Int, Int>>>,
+        private val icons: List<net.minecraft.item.ItemStack> = emptyList(),
+    ) : net.minecraft.client.gui.GuiScreen() {
         override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) {
             drawDefaultBackground()
+            // 物品格图标（容量条、附魔光效）
+            net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting()
+            icons.forEachIndexed { index, stack ->
+                val x = 10 + index * 22
+                val y = height - 40
+                itemRender.renderItemAndEffectIntoGUI(stack, x, y)
+                itemRender.renderItemOverlays(fontRenderer, stack, x, y)
+            }
+            net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting()
             entries.forEach { (stack, pos) -> renderToolTip(stack, pos.first, pos.second) }
         }
 
@@ -1066,7 +1078,25 @@ internal object FocusedSmokeClientHooks {
             else -> listOf(attachment("scope_acog_ta31") to (0 to 30))
         }
         com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport.shiftDown = if (tooltipPhase == TOOLTIP_PHASES) ({ true }) else ({ false })
-        mc.displayGuiScreen(TooltipPreviewScreen(entries))
+        val icons = if (tooltipPhase == 2) {
+            // 弹药盒：铁 1/4、铁 满、金 1/2、钻石 空、创造、全类型创造
+            val boxItem = com.tacz.legacy.common.item.LegacyItems.AMMO_BOX
+            val ammoId = GunDataAccessor.getGunData(gunId)?.ammoId
+            fun box(level: Int, count: Int) = net.minecraft.item.ItemStack(boxItem).also {
+                boxItem.setAmmoLevel(it, level)
+                if (ammoId != null && count > 0) { boxItem.setAmmoId(it, ammoId); boxItem.setAmmoCount(it, count) }
+            }
+            val stackSize = ammoId?.let { TACZGunPackRuntimeRegistry.getSnapshot().ammos[it]?.stackSize } ?: 64
+            val perLevel = stackSize * LegacyConfigManager.server.ammoBoxStackSize
+            val creativeBox = box(0, 0).also { if (ammoId != null) boxItem.setAmmoId(it, ammoId); boxItem.setCreative(it, true) }
+            val allType = net.minecraft.item.ItemStack(boxItem)
+            val tabStacks = net.minecraft.util.NonNullList.create<net.minecraft.item.ItemStack>()
+            boxItem.getSubItems(com.tacz.legacy.common.registry.LegacyCreativeTabs.OTHER, tabStacks)
+            listOf(box(0, perLevel / 4), box(0, perLevel), box(1, perLevel), box(2, 0), creativeBox, tabStacks.lastOrNull() ?: allType)
+        } else {
+            emptyList()
+        }
+        mc.displayGuiScreen(TooltipPreviewScreen(entries, icons))
         TACZLegacy.logger.info("[FocusedSmoke] TOOLTIP_PREVIEW_{} items={}", tooltipPhase, entries.joinToString { it.first.displayName })
         return true
     }
