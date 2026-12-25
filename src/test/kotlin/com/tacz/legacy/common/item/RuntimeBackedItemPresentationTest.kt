@@ -77,7 +77,7 @@ class RuntimeBackedItemPresentationTest {
             val attachmentStacks = NonNullList.create<ItemStack>()
             LegacyItems.ATTACHMENT.getSubItems(LegacyCreativeTabs.PARTS, attachmentStacks)
             val attachmentStack = attachmentStacks.first { LegacyItems.ATTACHMENT.getAttachmentId(it) == ResourceLocation("tacz", "scope_acog_ta31") }
-            assertEquals("§9TA31 2x ACOG", LegacyItems.ATTACHMENT.getItemStackDisplayName(attachmentStack))
+            assertEquals("§aTA31 2x ACOG", LegacyItems.ATTACHMENT.getItemStackDisplayName(attachmentStack))
 
             val blockStacks = NonNullList.create<ItemStack>()
             LegacyItems.GUN_SMITH_TABLE.getSubItems(LegacyCreativeTabs.DECORATION, blockStacks)

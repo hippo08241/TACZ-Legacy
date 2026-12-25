@@ -119,12 +119,11 @@ class GunCombatDataParityTest {
         try {
             TACZGunPackRuntimeRegistry.clearForTests()
             DefaultGunPackExporter.exportIfNeeded(gameDir)
-            // m870 / spas_12 的拉栓由数据脚本按 script_param.bolt_time 处理，顶层值被注释掉
+            // 枪包 1.1.8 的数值；m870 的拉栓由数据脚本按 script_param.bolt_time 处理，顶层值被注释掉
             val expected = mapOf(
                 "ai_awp" to 0.9f,
-                "m700" to 0.85f,
+                "m700" to 0.75f,
                 "m95" to 1.43f,
-                "m107" to 0f,
                 "m870" to 0f,
             )
             expected.forEach { (path, seconds) ->

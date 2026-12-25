@@ -57,12 +57,13 @@ class GunAnimationStateContextLuaExposureTest {
 
     @Test
     fun `fn evolys shoot transition invokes popShellFrom`() {
-        val defaultScript = loadScriptTable(DEFAULT_STATE_MACHINE_PATH)
+        // 枪包 1.1.8 起 fn_evolys 基于 default_state_machine_v2
+        val defaultScript = loadScriptTable(DEFAULT_STATE_MACHINE_V2_PATH)
         val context = RecordingGunAnimationStateContext()
         val stateMachine = createStateMachine(
             loadScriptTable(
                 FN_EVOLYS_STATE_MACHINE_PATH,
-                preloadModules = mapOf("tacz_default_state_machine" to defaultScript),
+                preloadModules = mapOf("tacz_default_state_machine_v2" to defaultScript),
             ),
         )
 
@@ -176,6 +177,8 @@ class GunAnimationStateContextLuaExposureTest {
     companion object {
         private const val DEFAULT_STATE_MACHINE_PATH =
             "assets/tacz/custom/tacz_default_gun/assets/tacz/scripts/default_state_machine.lua"
+        private const val DEFAULT_STATE_MACHINE_V2_PATH =
+            "assets/tacz/custom/tacz_default_gun/assets/tacz/scripts/default_state_machine_v2.lua"
         private const val FN_EVOLYS_STATE_MACHINE_PATH =
             "assets/tacz/custom/tacz_default_gun/assets/tacz/scripts/fn_evolys_state_machine.lua"
     }
