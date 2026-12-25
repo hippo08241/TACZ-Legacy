@@ -14,6 +14,7 @@ import com.tacz.legacy.common.registry.BlockRegisterer
 import com.tacz.legacy.common.registry.EntityRegisterer
 import com.tacz.legacy.common.registry.ItemRegisterer
 import com.tacz.legacy.common.registry.SoundRegisterer
+import com.tacz.legacy.common.resource.TACZPackSyncServer
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.util.math.BlockPos
 import net.minecraft.world.World
@@ -32,6 +33,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(AmmoStorageRecipeRegisterer)
         MinecraftForge.EVENT_BUS.register(ShooterTickHandler)
         MinecraftForge.EVENT_BUS.register(ServerConfigSync)
+        MinecraftForge.EVENT_BUS.register(TACZPackSyncServer)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }
 

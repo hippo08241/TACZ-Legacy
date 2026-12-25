@@ -27,6 +27,7 @@ import com.tacz.legacy.client.renderer.item.TACZAttachmentItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZBlockItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZGunItemRenderer
 import com.tacz.legacy.client.resource.TACZClientAssetManager
+import com.tacz.legacy.client.resource.TACZClientPackSync
 import com.tacz.legacy.client.util.RenderHelper
 import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
@@ -54,6 +55,7 @@ internal class ClientProxy : CommonProxy() {
     init {
         MinecraftForge.EVENT_BUS.register(ModelRegisterer)
         MinecraftForge.EVENT_BUS.register(ClientConfigEventHandler)
+        MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
         MinecraftForge.EVENT_BUS.register(TACZClientAudioHooks)
         MinecraftForge.EVENT_BUS.register(LegacyClientHitMarkHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)

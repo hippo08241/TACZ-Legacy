@@ -6,6 +6,7 @@ import com.tacz.legacy.common.config.ServerToggleKey
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.common.item.GunTooltipPart
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.common.resource.TACZPackSyncServer
 import java.util.Locale
 import net.minecraft.command.CommandBase
 import net.minecraft.command.CommandException
@@ -90,6 +91,7 @@ internal object TaczServerCommand : CommandBase() {
         val startedAt = System.nanoTime()
         LegacyConfigManager.reloadAll()
         LegacyConfigManager.getGameDirectory()?.let(TACZGunPackRuntimeRegistry::reload)
+        TACZPackSyncServer.broadcast()
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))
     }

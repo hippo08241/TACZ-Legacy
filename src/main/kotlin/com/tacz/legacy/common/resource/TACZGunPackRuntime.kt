@@ -255,6 +255,8 @@ internal data class TACZRuntimeSnapshot(
     val translations: Map<String, Map<String, String>>,
     val dataScripts: Map<ResourceLocation, String>,
     val issues: List<String>,
+    /** 同步给远程客户端的条目原文；多人客户端应用服务器数据后为服务器的条目。 */
+    val syncEntries: List<TACZPackSyncEntry> = emptyList(),
 ) {
     private val gunIdsByItemType: Map<String, List<ResourceLocation>> by lazy {
         guns.values
@@ -299,28 +301,101 @@ internal data class TACZRuntimeSnapshot(
     }
 }
 
+/**
+ * 当前生效的枪包快照。
+ *
+ * - [localSnapshot]：本机磁盘上枪包的扫描结果（服务端、单人游戏、客户端启动时都来自这里）。
+ * - [remoteData]：连接远程服务器时由服务器同步来的逻辑数据（枪/配件/弹药/方块索引与数据、配方、标签）。
+ * - 对外的 [snapshot] = 本地快照，若有远程数据则用远程数据替换逻辑部分；显示资源、翻译、数据脚本始终来自本地。
+ *
+ * 快照本身不可变，读取无锁；写入（重载/应用/清除远程数据）串行化。
+ */
 internal object TACZGunPackRuntimeRegistry {
+    private val writeLock = Any()
+
     @Volatile
     private var snapshot: TACZRuntimeSnapshot = TACZRuntimeSnapshot.EMPTY
 
+    @Volatile
+    private var localSnapshot: TACZRuntimeSnapshot = TACZRuntimeSnapshot.EMPTY
+
+    @Volatile
+    private var remoteData: TACZRuntimeSnapshot? = null
+
     internal fun reload(gameDirectory: File): TACZRuntimeSnapshot {
         val packsRoot = File(gameDirectory, TACZLegacy.MOD_ID).apply { mkdirs() }
-        TACZDataScriptManager.reload()
-        val previousSnapshot = snapshot
-        val loaded = try {
-            TACZGunPackScanner.scan(packsRoot)
-        } catch (throwable: Throwable) {
-            val issue = "Gun pack reload failed; keeping previous runtime snapshot (${throwable.message ?: throwable.javaClass.simpleName})."
-            TACZLegacy.logger.error("[GunPackRuntime] {}", issue, throwable)
-            val fallbackSnapshot = previousSnapshot.copy(issues = previousSnapshot.issues + issue)
-            snapshot = fallbackSnapshot
-            logSnapshotSummary(fallbackSnapshot)
-            return fallbackSnapshot
+        synchronized(writeLock) {
+            val loaded = try {
+                TACZGunPackScanner.scan(packsRoot)
+            } catch (throwable: Throwable) {
+                val issue = "Gun pack reload failed; keeping previous runtime snapshot (${throwable.message ?: throwable.javaClass.simpleName})."
+                TACZLegacy.logger.error("[GunPackRuntime] {}", issue, throwable)
+                localSnapshot.copy(issues = localSnapshot.issues + issue)
+            }
+            localSnapshot = loaded
+            publish()
+            // 新快照发布后再清空脚本缓存，避免缓存住旧快照里的脚本
+            TACZDataScriptManager.reload()
+            logSnapshotSummary(loaded)
+            return snapshot
         }
-        snapshot = loaded
-        logSnapshotSummary(loaded)
-        return loaded
     }
+
+    /** 由同步条目重放出远程服务器的逻辑数据（纯计算，可在网络线程调用）。 */
+    internal fun buildRemoteData(entries: List<TACZPackSyncEntry>): TACZRuntimeSnapshot {
+        val accumulator = TACZPackAccumulator()
+        entries.forEach { entry ->
+            try {
+                accumulator.accept(entry.type, entry.id, entry.text)
+            } catch (throwable: Throwable) {
+                accumulator.issues += "Failed to parse synced ${entry.type} ${entry.id} (${throwable.message})"
+            }
+        }
+        return accumulator.build()
+    }
+
+    /** 连接远程服务器后应用服务器的枪包数据。 */
+    internal fun applyRemoteData(remote: TACZRuntimeSnapshot): TACZRuntimeSnapshot {
+        synchronized(writeLock) {
+            remoteData = remote
+            publish()
+            return snapshot
+        }
+    }
+
+    /** 断开远程服务器后恢复本地数据；之前没有远程数据时返回 false。 */
+    internal fun clearRemoteData(): Boolean {
+        synchronized(writeLock) {
+            if (remoteData == null) {
+                return false
+            }
+            remoteData = null
+            publish()
+            return true
+        }
+    }
+
+    internal fun hasRemoteData(): Boolean = remoteData != null
+
+    internal fun getLocalSnapshot(): TACZRuntimeSnapshot = localSnapshot
+
+    private fun publish(): Unit {
+        val remote = remoteData
+        snapshot = if (remote == null) localSnapshot else mergeRemote(localSnapshot, remote)
+    }
+
+    private fun mergeRemote(local: TACZRuntimeSnapshot, remote: TACZRuntimeSnapshot): TACZRuntimeSnapshot = local.copy(
+        guns = remote.guns,
+        attachments = remote.attachments,
+        ammos = remote.ammos,
+        blocks = remote.blocks,
+        recipes = remote.recipes,
+        recipeFilters = remote.recipeFilters,
+        attachmentTags = remote.attachmentTags,
+        allowAttachmentTags = remote.allowAttachmentTags,
+        syncEntries = remote.syncEntries,
+        issues = local.issues + remote.issues,
+    )
 
     private fun logSnapshotSummary(loaded: TACZRuntimeSnapshot): Unit {
         TACZLegacy.logger.info(
@@ -342,7 +417,11 @@ internal object TACZGunPackRuntimeRegistry {
     fun currentSnapshotForJava(): TACZRuntimeSnapshot = snapshot
 
     internal fun clearForTests(): Unit {
-        snapshot = TACZRuntimeSnapshot.EMPTY
+        synchronized(writeLock) {
+            localSnapshot = TACZRuntimeSnapshot.EMPTY
+            remoteData = null
+            snapshot = TACZRuntimeSnapshot.EMPTY
+        }
     }
 }
 
@@ -350,22 +429,27 @@ internal object TACZGunPackRuntimeRegistry {
  * 枪包中以资源 ID 为键的条目类型。
  * gunpack_info（键为命名空间）与 lang（键为语言）不属于这里，由扫描器单独处理。
  */
-internal enum class TACZPackEntryType(regex: String) {
-    GUN_INDEX("^data/([a-z0-9_.-]+)/index/guns/([\\w/.-]+)\\.json$"),
-    GUN_DATA("^data/([a-z0-9_.-]+)/data/guns/([\\w/.-]+)\\.json$"),
-    ATTACHMENT_INDEX("^data/([a-z0-9_.-]+)/index/attachments/([\\w/.-]+)\\.json$"),
-    ATTACHMENT_DATA("^data/([a-z0-9_.-]+)/data/attachments/([\\w/.-]+)\\.json$"),
-    AMMO_INDEX("^data/([a-z0-9_.-]+)/index/ammo/([\\w/.-]+)\\.json$"),
-    BLOCK_INDEX("^data/([a-z0-9_.-]+)/index/blocks/([\\w/.-]+)\\.json$"),
-    BLOCK_DATA("^data/([a-z0-9_.-]+)/data/blocks/([\\w/.-]+)\\.json$"),
-    RECIPE("^data/([a-z0-9_.-]+)/recipes/([\\w/.-]+)\\.json$"),
-    RECIPE_FILTER("^data/([a-z0-9_.-]+)/recipe_filters/([\\w/.-]+)\\.json$"),
-    ATTACHMENT_TAG("^data/([a-z0-9_.-]+)/tacz_tags/([\\w/.-]+)\\.json$"),
-    GUN_DISPLAY("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$"),
-    AMMO_DISPLAY("^assets/([a-z0-9_.-]+)/display/ammo/([\\w/.-]+)\\.json$"),
-    ATTACHMENT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachments/([\\w/.-]+)\\.json$"),
-    BLOCK_DISPLAY("^assets/([a-z0-9_.-]+)/display/blocks/([\\w/.-]+)\\.json$"),
-    DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$"),
+internal enum class TACZPackEntryType(
+    regex: String,
+    /** 多人游戏时由服务器同步给客户端的逻辑数据（对应上游 ServerMessageSyncGunPack 的 DataType）。 */
+    val synced: Boolean,
+) {
+    GUN_INDEX("^data/([a-z0-9_.-]+)/index/guns/([\\w/.-]+)\\.json$", synced = true),
+    GUN_DATA("^data/([a-z0-9_.-]+)/data/guns/([\\w/.-]+)\\.json$", synced = true),
+    ATTACHMENT_INDEX("^data/([a-z0-9_.-]+)/index/attachments/([\\w/.-]+)\\.json$", synced = true),
+    ATTACHMENT_DATA("^data/([a-z0-9_.-]+)/data/attachments/([\\w/.-]+)\\.json$", synced = true),
+    AMMO_INDEX("^data/([a-z0-9_.-]+)/index/ammo/([\\w/.-]+)\\.json$", synced = true),
+    BLOCK_INDEX("^data/([a-z0-9_.-]+)/index/blocks/([\\w/.-]+)\\.json$", synced = true),
+    BLOCK_DATA("^data/([a-z0-9_.-]+)/data/blocks/([\\w/.-]+)\\.json$", synced = true),
+    RECIPE("^data/([a-z0-9_.-]+)/recipes/([\\w/.-]+)\\.json$", synced = true),
+    RECIPE_FILTER("^data/([a-z0-9_.-]+)/recipe_filters/([\\w/.-]+)\\.json$", synced = true),
+    ATTACHMENT_TAG("^data/([a-z0-9_.-]+)/tacz_tags/([\\w/.-]+)\\.json$", synced = true),
+    // 显示资源与数据脚本留在客户端本地：客户端渲染用自己的资源，脚本只在服务端运行
+    GUN_DISPLAY("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$", synced = false),
+    AMMO_DISPLAY("^assets/([a-z0-9_.-]+)/display/ammo/([\\w/.-]+)\\.json$", synced = false),
+    ATTACHMENT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachments/([\\w/.-]+)\\.json$", synced = false),
+    BLOCK_DISPLAY("^assets/([a-z0-9_.-]+)/display/blocks/([\\w/.-]+)\\.json$", synced = false),
+    DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$", synced = false),
     ;
 
     private val pattern: Pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE)
@@ -388,6 +472,13 @@ internal enum class TACZPackEntryType(regex: String) {
         }
     }
 }
+
+/** 一条需要同步给远程客户端的枪包条目（原文），客户端按顺序重放即可得到与服务器相同的数据。 */
+internal data class TACZPackSyncEntry(
+    val type: TACZPackEntryType,
+    val id: ResourceLocation,
+    val text: String,
+)
 
 /**
  * 扫描期间按加载顺序累积枪包条目（后加载的同 ID 条目覆盖先加载的，标签条目合并），
@@ -414,9 +505,18 @@ internal class TACZPackAccumulator {
     val translations = LinkedHashMap<String, LinkedHashMap<String, String>>()
     val dataScripts = LinkedHashMap<ResourceLocation, String>()
     val issues = mutableListOf<String>()
+    /** 解析成功的同步类条目，保持加载顺序（覆盖与标签合并依赖顺序）。 */
+    val syncEntries = ArrayList<TACZPackSyncEntry>()
 
     /** 解析一个条目并放入对应集合；解析失败时抛出异常，由调用方记录。 */
     fun accept(type: TACZPackEntryType, id: ResourceLocation, text: String): Unit {
+        acceptParsed(type, id, text)
+        if (type.synced) {
+            syncEntries += TACZPackSyncEntry(type, id, text)
+        }
+    }
+
+    private fun acceptParsed(type: TACZPackEntryType, id: ResourceLocation, text: String): Unit {
         when (type) {
             TACZPackEntryType.GUN_INDEX -> gunIndices[id] = TACZJson.fromJson(text, TACZGunIndexDefinition::class.java)
             TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(id, TACZJson.parseObject(text))
@@ -515,6 +615,7 @@ internal class TACZPackAccumulator {
             dataScripts = dataScripts.toMap(),
             translations = translations.mapValues { (_, values) -> values.toMap() },
             issues = issues.toList(),
+            syncEntries = syncEntries.toList(),
         )
     }
 

@@ -294,6 +294,15 @@ internal object TACZClientAssetManager {
         buildGunDisplayInstances()
     }
 
+    /**
+     * 枪包逻辑数据变化而显示资源不变时调用（例如应用/撤销了服务器同步的数据）：
+     * 重建依赖配件索引的客户端索引，并清掉按弹药 ID 缓存的抛壳资源。
+     */
+    fun refreshRuntimeData(snapshot: TACZRuntimeSnapshot) {
+        buildAttachmentIndices(snapshot)
+        ammoShellRenderAssets.clear()
+    }
+
     private fun buildAttachmentIndices(snapshot: TACZRuntimeSnapshot) {
         attachmentIndices.clear()
         for ((attachmentId, attachment) in snapshot.attachments) {
