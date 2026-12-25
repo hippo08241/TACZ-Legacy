@@ -27,7 +27,7 @@ public object TACZGunSoundRouting {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
 
         val gunId = iGun.getGunId(stack)
-        collectAttachmentIds(stack, iGun).forEach { attachmentId ->
+        TACZGunPropertyResolver.collectAttachmentIds(stack, iGun).forEach { attachmentId ->
             val rawModifier = snapshot.attachmentDataFor(gunId, attachmentId)
                 ?.modifiers
                 ?.get("silence")
@@ -43,23 +43,6 @@ public object TACZGunSoundRouting {
         return TACZNearbyFireSoundProfile(soundDistance = distance, useSilenceSound = useSilenceSound)
     }
 
-    private fun collectAttachmentIds(stack: ItemStack, iGun: IGun): Set<ResourceLocation> {
-        val result = linkedSetOf<ResourceLocation>()
-        AttachmentType.values()
-            .asSequence()
-            .filter { type -> type != AttachmentType.NONE }
-            .forEach { type ->
-                val attachmentId = iGun.getAttachmentId(stack, type)
-                if (attachmentId != DefaultAssets.EMPTY_ATTACHMENT_ID) {
-                    result += attachmentId
-                }
-                val builtInAttachmentId = iGun.getBuiltInAttachmentId(stack, type)
-                if (builtInAttachmentId != DefaultAssets.EMPTY_ATTACHMENT_ID) {
-                    result += builtInAttachmentId
-                }
-            }
-        return result
-    }
 
     private fun parseSilenceModifier(element: JsonElement): TACZParsedSilenceModifier? {
         val jsonObject = element.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return null

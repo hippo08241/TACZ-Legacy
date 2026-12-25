@@ -38,21 +38,21 @@ internal object TACZGunPropertyResolver {
     private val SLUG_TAG: ResourceLocation = ResourceLocation("tacz", "intrinsic/slug")
     private val RECOIL_SPLINE_INTERPOLATOR = SplineInterpolator()
 
+    /**
+     * 参与数值计算的配件：只算实际装上的配件。
+     * 内置配件（builtin_attachments 的 display_attachment）只有外观效果，数据不生效（上游 AttachmentDataUtils）。
+     */
     internal fun collectAttachmentIds(stack: ItemStack, iGun: IGun): List<ResourceLocation> {
         return AttachmentType.values().mapNotNull { type ->
             if (type == AttachmentType.NONE) {
                 return@mapNotNull null
             }
-            val installed = iGun.getAttachmentId(stack, type)
-            when {
-                installed != DefaultAssets.EMPTY_ATTACHMENT_ID -> installed
-                else -> iGun.getBuiltInAttachmentId(stack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID }
-            }
+            iGun.getAttachmentId(stack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID }
         }
     }
 
     internal fun resolveBulletAmount(stack: ItemStack, iGun: IGun, gunData: GunCombatData): Int {
-        val extendedMagId = resolveCurrentAttachmentId(stack, iGun, AttachmentType.EXTENDED_MAG)
+        val extendedMagId = iGun.getAttachmentId(stack, AttachmentType.EXTENDED_MAG)
         return if (matchesAttachmentTag(extendedMagId, SLUG_TAG)) {
             1
         } else {
@@ -174,14 +174,6 @@ internal object TACZGunPropertyResolver {
     internal fun parseRecoilDefaults(raw: JsonObject): Pair<Float, Float> {
         val recoilObject = raw.jsonObject("recoil") ?: return 0f to 0f
         return curveMagnitude(recoilObject.getAsJsonArray("pitch")) to curveMagnitude(recoilObject.getAsJsonArray("yaw"))
-    }
-
-    private fun resolveCurrentAttachmentId(stack: ItemStack, iGun: IGun, type: AttachmentType): ResourceLocation {
-        val installed = iGun.getAttachmentId(stack, type)
-        if (installed != DefaultAssets.EMPTY_ATTACHMENT_ID) {
-            return installed
-        }
-        return iGun.getBuiltInAttachmentId(stack, type)
     }
 
     private fun resolveInaccuracyStateKey(shooter: EntityLivingBase): String {
