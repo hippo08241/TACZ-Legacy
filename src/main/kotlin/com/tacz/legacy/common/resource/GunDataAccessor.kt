@@ -35,13 +35,15 @@ public object GunDataAccessor {
         return attachment.data.meleeData
     }
 
+    /** 扩容弹匣等级；[gunId] 不为空时优先使用该枪的 exclusive_attachments 数据（上游 getMagExtendLevel）。 */
     @JvmStatic
-    public fun getAttachmentExtendedMagLevel(attachmentId: ResourceLocation?): Int {
+    @JvmOverloads
+    public fun getAttachmentExtendedMagLevel(attachmentId: ResourceLocation?, gunId: ResourceLocation? = null): Int {
         if (attachmentId == null || attachmentId == DefaultAssets.EMPTY_ATTACHMENT_ID) {
             return 0
         }
-        val attachment = TACZGunPackRuntimeRegistry.getSnapshot().attachments[attachmentId] ?: return 0
-        return attachment.data.extendedMagLevel.coerceIn(0, 3)
+        val attachment = TACZGunPackRuntimeRegistry.getSnapshot().attachmentDataFor(gunId, attachmentId) ?: return 0
+        return attachment.extendedMagLevel.coerceIn(0, 3)
     }
 }
 

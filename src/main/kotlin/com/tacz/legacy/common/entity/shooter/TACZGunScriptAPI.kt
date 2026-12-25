@@ -239,7 +239,7 @@ internal class TACZGunScriptAPI {
     fun getMagExtentLevel(): Int {
         val gun = iGun ?: return 0
         val attachmentId = gun.getAttachmentId(itemStack, AttachmentType.EXTENDED_MAG)
-        return GunDataAccessor.getAttachmentExtendedMagLevel(attachmentId).coerceIn(0, 3)
+        return GunDataAccessor.getAttachmentExtendedMagLevel(attachmentId, gun.getGunId(itemStack)).coerceIn(0, 3)
     }
 
     fun hasAmmoToConsume(): Boolean {

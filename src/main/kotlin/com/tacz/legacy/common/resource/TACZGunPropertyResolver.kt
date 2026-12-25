@@ -66,7 +66,7 @@ internal object TACZGunPropertyResolver {
         val raw = snapshot.guns[gunId]?.data?.raw ?: return DEFAULT_INACCURACY
         val adjust = parseFireModeAdjust(raw, iGun.getFireMode(stack))
         val defaults = parseInaccuracyDefaults(raw, adjust)
-        val modifiers = collectInaccuracyModifiers(snapshot, collectAttachmentIds(stack, iGun))
+        val modifiers = collectInaccuracyModifiers(snapshot, gunId, collectAttachmentIds(stack, iGun))
         return TACZAttachmentModifierRegistry.evalInaccuracy(modifiers, defaults)
     }
 
@@ -111,7 +111,7 @@ internal object TACZGunPropertyResolver {
         val raw = snapshot.guns[gunId]?.data?.raw ?: return null
         val recoilObject = raw.jsonObject("recoil") ?: return null
         val recoilDefaults = parseRecoilDefaults(raw)
-        val recoilModifiers = collectRecoilModifiers(snapshot, collectAttachmentIds(stack, iGun))
+        val recoilModifiers = collectRecoilModifiers(snapshot, gunId, collectAttachmentIds(stack, iGun))
         val recoilCache = TACZAttachmentModifierRegistry.evalRecoil(recoilModifiers, recoilDefaults.first, recoilDefaults.second)
         val zoom = iGun.getAimingZoom(stack).coerceAtLeast(1f)
         val aimDenominator = min(sqrt(zoom), 1.5f)
@@ -141,28 +141,34 @@ internal object TACZGunPropertyResolver {
         return matchesAttachmentEntries(snapshot, snapshot.attachmentTags[tagId] ?: return false, attachmentId, mutableSetOf())
     }
 
-    /** 汇总已装配件对某个数值属性（ads、rpm、damage 等）的修改器。 */
+    /**
+     * 汇总已装配件对某个数值属性（ads、rpm、damage 等）的修改器。
+     * 配件数据按 [TACZRuntimeSnapshot.attachmentDataFor] 取，枪的 exclusive_attachments 优先。
+     */
     internal fun collectNumericModifiers(
         snapshot: TACZRuntimeSnapshot,
+        gunId: ResourceLocation,
         attachmentIds: List<ResourceLocation>,
         key: String,
     ): List<Modifier> = attachmentIds.mapNotNull { attachmentId ->
-        snapshot.attachments[attachmentId]?.data?.modifiers?.get(key)?.getValue() as? Modifier
+        snapshot.attachmentDataFor(gunId, attachmentId)?.modifiers?.get(key)?.getValue() as? Modifier
     }
 
     internal fun collectInaccuracyModifiers(
         snapshot: TACZRuntimeSnapshot,
+        gunId: ResourceLocation,
         attachmentIds: List<ResourceLocation>,
     ): List<Map<String, Modifier>> = attachmentIds.mapNotNull { attachmentId ->
         @Suppress("UNCHECKED_CAST")
-        snapshot.attachments[attachmentId]?.data?.modifiers?.get("inaccuracy")?.getValue() as? Map<String, Modifier>
+        snapshot.attachmentDataFor(gunId, attachmentId)?.modifiers?.get("inaccuracy")?.getValue() as? Map<String, Modifier>
     }
 
     internal fun collectRecoilModifiers(
         snapshot: TACZRuntimeSnapshot,
+        gunId: ResourceLocation,
         attachmentIds: List<ResourceLocation>,
     ): List<TACZRecoilModifierValue> = attachmentIds.mapNotNull { attachmentId ->
-        snapshot.attachments[attachmentId]?.data?.modifiers?.get("recoil")?.getValue() as? TACZRecoilModifierValue
+        snapshot.attachmentDataFor(gunId, attachmentId)?.modifiers?.get("recoil")?.getValue() as? TACZRecoilModifierValue
     }
 
     internal fun parseRecoilDefaults(raw: JsonObject): Pair<Float, Float> {

@@ -26,9 +26,9 @@ public object TACZGunSoundRouting {
         val useSilenceFlags = mutableListOf<Boolean>()
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
 
+        val gunId = iGun.getGunId(stack)
         collectAttachmentIds(stack, iGun).forEach { attachmentId ->
-            val rawModifier = snapshot.attachments[attachmentId]
-                ?.data
+            val rawModifier = snapshot.attachmentDataFor(gunId, attachmentId)
                 ?.modifiers
                 ?.get("silence")
                 ?.getValue() as? JsonElement

@@ -165,6 +165,8 @@ internal data class TACZGunDataDefinition(
     val weight: Float,
     val aimTime: Float,
     val allowAttachmentTypes: List<String>,
+    /** 这把枪专属的配件数据（exclusive_attachments），整体替换配件自身的 data。 */
+    val exclusiveAttachments: Map<ResourceLocation, TACZAttachmentDataDefinition> = emptyMap(),
 ) {
     /**
      * 拉平后的战斗参数。快照不可变，所以每个定义只解析一次；
@@ -262,6 +264,15 @@ internal data class TACZRuntimeSnapshot(
     }
 
     fun resolveDefaultGunId(itemType: String): ResourceLocation? = gunIdsByItemType[itemType]?.firstOrNull()
+
+    /**
+     * 某把枪上实际生效的配件数据：优先取枪的 exclusive_attachments，否则用配件自身数据。
+     * 对应上游 AttachmentDataUtils 中 `gunData.getExclusiveAttachments().get(id)` 的回退逻辑。
+     */
+    fun attachmentDataFor(gunId: ResourceLocation?, attachmentId: ResourceLocation): TACZAttachmentDataDefinition? {
+        val exclusive = gunId?.let { guns[it]?.data?.exclusiveAttachments?.get(attachmentId) }
+        return exclusive ?: attachments[attachmentId]?.data
+    }
 
     fun gunItemTypes(): Set<String> = gunIdsByItemType.keys
 
@@ -408,17 +419,9 @@ internal class TACZPackAccumulator {
     fun accept(type: TACZPackEntryType, id: ResourceLocation, text: String): Unit {
         when (type) {
             TACZPackEntryType.GUN_INDEX -> gunIndices[id] = TACZJson.fromJson(text, TACZGunIndexDefinition::class.java)
-            TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(TACZJson.parseObject(text))
+            TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(id, TACZJson.parseObject(text))
             TACZPackEntryType.ATTACHMENT_INDEX -> attachmentIndices[id] = TACZJson.fromJson(text, TACZAttachmentIndexDefinition::class.java)
-            TACZPackEntryType.ATTACHMENT_DATA -> {
-                val jsonObject = TACZJson.parseObject(text)
-                attachmentData[id] = TACZAttachmentDataDefinition(
-                    raw = jsonObject,
-                    weight = jsonObject.floatValue("weight"),
-                    extendedMagLevel = jsonObject.intValue("extended_mag_level"),
-                    modifiers = TACZAttachmentModifierRegistry.readModifiers(text, jsonObject),
-                )
-            }
+            TACZPackEntryType.ATTACHMENT_DATA -> attachmentData[id] = parseAttachmentData(text, TACZJson.parseObject(text))
             TACZPackEntryType.AMMO_INDEX -> {
                 val index = TACZJson.fromJson(text, TACZAmmoIndexDefinition::class.java)
                 ammoIndices[id] = index.copy(stackSize = index.stackSize.coerceAtLeast(1))
@@ -515,7 +518,29 @@ internal class TACZPackAccumulator {
         )
     }
 
-    private fun parseGunData(jsonObject: JsonObject): TACZGunDataDefinition = TACZGunDataDefinition(
+    private fun parseAttachmentData(text: String, jsonObject: JsonObject): TACZAttachmentDataDefinition = TACZAttachmentDataDefinition(
+        raw = jsonObject,
+        weight = jsonObject.floatValue("weight"),
+        extendedMagLevel = jsonObject.intValue("extended_mag_level"),
+        modifiers = TACZAttachmentModifierRegistry.readModifiers(text, jsonObject),
+    )
+
+    /** exclusive_attachments 的每一项与配件 data 文件结构相同；单项解析失败只跳过该项。 */
+    private fun parseExclusiveAttachments(gunDataId: ResourceLocation, jsonObject: JsonObject): Map<ResourceLocation, TACZAttachmentDataDefinition> {
+        val exclusive = jsonObject.getAsJsonObject("exclusive_attachments") ?: return emptyMap()
+        val result = LinkedHashMap<ResourceLocation, TACZAttachmentDataDefinition>()
+        exclusive.entrySet().forEach { (key, value) ->
+            try {
+                val attachmentJson = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                result[ResourceLocation(key)] = parseAttachmentData(attachmentJson.toString(), attachmentJson)
+            } catch (throwable: Throwable) {
+                issues += "Gun data $gunDataId: exclusive attachment $key skipped (${throwable.message})"
+            }
+        }
+        return result
+    }
+
+    private fun parseGunData(id: ResourceLocation, jsonObject: JsonObject): TACZGunDataDefinition = TACZGunDataDefinition(
         raw = jsonObject,
         ammoId = jsonObject.resourceLocation("ammo"),
         // 缺省值与上游 GunData 一致（ammo_amount 30、rpm 300、aim_time 0.2）
@@ -525,6 +550,7 @@ internal class TACZPackAccumulator {
         weight = jsonObject.floatValue("weight"),
         aimTime = jsonObject.floatValue("aim_time", 0.2f),
         allowAttachmentTypes = jsonObject.stringArray("allow_attachment_types"),
+        exclusiveAttachments = parseExclusiveAttachments(id, jsonObject),
     )
 
     private fun parseBlockData(jsonObject: JsonObject): TACZBlockDataDefinition {

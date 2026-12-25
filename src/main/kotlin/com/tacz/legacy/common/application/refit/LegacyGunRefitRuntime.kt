@@ -170,8 +170,8 @@ internal object LegacyGunRefitRuntime {
         val baseAmmoAmount = gunEntry.data.ammoAmount.coerceAtLeast(0)
         val extendedMagAmmoAmount = gunEntry.data.extendedMagAmmoAmount ?: return baseAmmoAmount
         val magAttachmentId = iGun.getAttachmentId(gunStack, AttachmentType.EXTENDED_MAG)
-        val magAttachment = snapshot.attachments[magAttachmentId] ?: return baseAmmoAmount
-        val extendedMagLevel = magAttachment.data.extendedMagLevel.coerceIn(0, 3)
+        val magAttachment = snapshot.attachmentDataFor(gunEntry.id, magAttachmentId) ?: return baseAmmoAmount
+        val extendedMagLevel = magAttachment.extendedMagLevel.coerceIn(0, 3)
         if (extendedMagLevel <= 0) {
             return baseAmmoAmount
         }
