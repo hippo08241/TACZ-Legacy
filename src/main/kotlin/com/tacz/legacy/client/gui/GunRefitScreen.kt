@@ -1,16 +1,11 @@
 package com.tacz.legacy.client.gui
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonElement
-import com.google.gson.JsonObject
 import com.tacz.legacy.TACZLegacy
-import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
-import com.tacz.legacy.api.modifier.Modifier
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.input.LegacyKeyBindings
@@ -27,7 +22,7 @@ import com.tacz.legacy.common.resource.TACZAttachmentLaserConfigDefinition
 import com.tacz.legacy.common.resource.TACZAttachmentModifierRegistry
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import com.tacz.legacy.common.resource.TACZRecoilModifierValue
+import com.tacz.legacy.common.resource.TACZGunPropertyResolver
 import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.entity.EntityPlayerSP
@@ -945,26 +940,21 @@ internal class GunRefitScreen : GuiScreen() {
 		val gunEntry = snapshot.guns[gunId] ?: return null
 		val gunData = GunDataAccessor.getGunData(gunId) ?: return null
 		val fireMode = iGun.getFireMode(gunStack)
-		val adjust = parseFireModeAdjust(gunEntry.data.raw, fireMode)
-		val attachmentIds = SLOT_DISPLAY_ORDER.mapNotNull { type ->
-			val installed = iGun.getAttachmentId(gunStack, type)
-			when {
-				installed != DefaultAssets.EMPTY_ATTACHMENT_ID -> installed
-				else -> iGun.getBuiltInAttachmentId(gunStack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID }
-			}
-		}
+		// 与实际射击使用同一套解析/汇总逻辑，避免面板数值与战斗数值分叉
+		val adjust = TACZGunPropertyResolver.parseFireModeAdjust(gunEntry.data.raw, fireMode)
+		val attachmentIds = TACZGunPropertyResolver.collectAttachmentIds(gunStack, iGun)
 
-		val adsModifiers = collectNumericModifiers(snapshot, attachmentIds, "ads")
-		val rpmModifiers = collectNumericModifiers(snapshot, attachmentIds, "rpm")
-		val damageModifiers = collectNumericModifiers(snapshot, attachmentIds, "damage")
-		val ammoSpeedModifiers = collectNumericModifiers(snapshot, attachmentIds, "ammo_speed")
-		val armorIgnoreModifiers = collectNumericModifiers(snapshot, attachmentIds, "armor_ignore")
-		val headShotModifiers = collectNumericModifiers(snapshot, attachmentIds, "head_shot")
-		val weightModifiers = collectNumericModifiers(snapshot, attachmentIds, "weight_modifier")
-		val inaccuracyModifiers = collectInaccuracyModifiers(snapshot, attachmentIds)
-		val recoilModifiers = collectRecoilModifiers(snapshot, attachmentIds)
-		val inaccuracyDefaults = parseInaccuracyDefaults(gunEntry.data.raw, adjust)
-		val recoilDefaults = parseRecoilDefaults(gunEntry.data.raw)
+		val adsModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "ads")
+		val rpmModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "rpm")
+		val damageModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "damage")
+		val ammoSpeedModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "ammo_speed")
+		val armorIgnoreModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "armor_ignore")
+		val headShotModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "head_shot")
+		val weightModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, attachmentIds, "weight_modifier")
+		val inaccuracyModifiers = TACZGunPropertyResolver.collectInaccuracyModifiers(snapshot, attachmentIds)
+		val recoilModifiers = TACZGunPropertyResolver.collectRecoilModifiers(snapshot, attachmentIds)
+		val inaccuracyDefaults = TACZGunPropertyResolver.parseInaccuracyDefaults(gunEntry.data.raw, adjust)
+		val recoilDefaults = TACZGunPropertyResolver.parseRecoilDefaults(gunEntry.data.raw)
 		val recoilCache = TACZAttachmentModifierRegistry.evalRecoil(recoilModifiers, recoilDefaults.first, recoilDefaults.second)
 		val finalInaccuracy = TACZAttachmentModifierRegistry.evalInaccuracy(inaccuracyModifiers, inaccuracyDefaults)
 
@@ -990,78 +980,6 @@ internal class GunRefitScreen : GuiScreen() {
 			recoilYaw = recoilCache.right().eval(recoilDefaults.second.toDouble()).toFloat().coerceAtLeast(0f),
 			weight = TACZAttachmentModifierRegistry.evalNumeric(weightModifiers, gunEntry.data.weight.toDouble()).toFloat().coerceAtLeast(0f),
 		)
-	}
-
-	private fun collectNumericModifiers(
-		snapshot: com.tacz.legacy.common.resource.TACZRuntimeSnapshot,
-		attachmentIds: List<ResourceLocation>,
-		key: String,
-	): List<Modifier> {
-		return attachmentIds.mapNotNull { attachmentId ->
-			snapshot.attachments[attachmentId]?.data?.modifiers?.get(key)?.getValue() as? Modifier
-		}
-	}
-
-	private fun collectInaccuracyModifiers(
-		snapshot: com.tacz.legacy.common.resource.TACZRuntimeSnapshot,
-		attachmentIds: List<ResourceLocation>,
-	): List<Map<String, Modifier>> {
-		return attachmentIds.mapNotNull { attachmentId ->
-			@Suppress("UNCHECKED_CAST")
-			snapshot.attachments[attachmentId]?.data?.modifiers?.get("inaccuracy")?.getValue() as? Map<String, Modifier>
-		}
-	}
-
-	private fun collectRecoilModifiers(
-		snapshot: com.tacz.legacy.common.resource.TACZRuntimeSnapshot,
-		attachmentIds: List<ResourceLocation>,
-	): List<TACZRecoilModifierValue> {
-		return attachmentIds.mapNotNull { attachmentId ->
-			snapshot.attachments[attachmentId]?.data?.modifiers?.get("recoil")?.getValue() as? TACZRecoilModifierValue
-		}
-	}
-
-	private fun parseFireModeAdjust(raw: JsonObject, fireMode: FireMode): FireModeAdjust {
-		val modeKey = when (fireMode) {
-			FireMode.AUTO -> "auto"
-			FireMode.SEMI -> "semi"
-			FireMode.BURST -> "burst"
-			FireMode.UNKNOWN -> return FireModeAdjust()
-		}
-		val adjustObject = raw.jsonObject("fire_mode_adjust")?.jsonObject(modeKey) ?: return FireModeAdjust()
-		return FireModeAdjust(
-			damage = adjustObject.floatValue("damage"),
-			rpm = adjustObject.intValue("rpm"),
-			ammoSpeed = adjustObject.floatValue("speed"),
-			armorIgnore = adjustObject.floatValue("armor_ignore"),
-			headShot = adjustObject.floatValue("head_shot_multiplier"),
-			aimInaccuracy = adjustObject.floatValue("aim_inaccuracy"),
-			otherInaccuracy = adjustObject.floatValue("other_inaccuracy"),
-		)
-	}
-
-	private fun parseInaccuracyDefaults(raw: JsonObject, adjust: FireModeAdjust): Map<String, Float> {
-		val inaccuracy = raw.jsonObject("inaccuracy")
-		val standBase = inaccuracy?.floatValue("stand") ?: 0f
-		val stand = standBase + adjust.otherInaccuracy
-		return linkedMapOf(
-			"stand" to stand.coerceAtLeast(0f),
-			"move" to ((inaccuracy?.floatValue("move") ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-			"sneak" to ((inaccuracy?.floatValue("sneak") ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-			"lie" to ((inaccuracy?.floatValue("lie") ?: standBase) + adjust.otherInaccuracy).coerceAtLeast(0f),
-			"aim" to ((inaccuracy?.floatValue("aim") ?: 0f) + adjust.aimInaccuracy).coerceAtLeast(0f),
-		)
-	}
-
-	private fun parseRecoilDefaults(raw: JsonObject): Pair<Float, Float> {
-		val recoilObject = raw.jsonObject("recoil") ?: return 0f to 0f
-		return curveMagnitude(recoilObject.getAsJsonArray("pitch")) to curveMagnitude(recoilObject.getAsJsonArray("yaw"))
-	}
-
-	private fun curveMagnitude(curve: JsonArray?): Float {
-		val first = curve?.firstOrNull()?.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return 0f
-		val values = first.getAsJsonArray("value")?.mapNotNull { value -> runCatching { abs(value.asFloat) }.getOrNull() }.orEmpty()
-		return values.maxOrNull() ?: 0f
 	}
 
 	private fun attachmentTypeLabel(type: AttachmentType): String {
@@ -1281,16 +1199,6 @@ internal class GunRefitScreen : GuiScreen() {
 		val stats = computeStats(currentGunStack()) ?: return 11
 		return 11 + propertyDiagramHeight(buildStatRows(stats, stats).size) - 1
 	}
-
-	private data class FireModeAdjust(
-		val damage: Float = 0f,
-		val rpm: Int = 0,
-		val ammoSpeed: Float = 0f,
-		val armorIgnore: Float = 0f,
-		val headShot: Float = 0f,
-		val aimInaccuracy: Float = 0f,
-		val otherInaccuracy: Float = 0f,
-	)
 
 	private data class ComputedStats(
 		val fireMode: FireMode,
@@ -1605,11 +1513,5 @@ internal class GunRefitScreen : GuiScreen() {
 				AttachmentType.NONE -> SLOT_ICON_UV_SIZE * 6
 			}
 		}
-
-		private fun JsonObject.jsonObject(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
-
-		private fun JsonObject.floatValue(key: String): Float = get(key)?.takeIf { !it.isJsonNull }?.asFloat ?: 0f
-
-		private fun JsonObject.intValue(key: String): Int = get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
 	}
 }
