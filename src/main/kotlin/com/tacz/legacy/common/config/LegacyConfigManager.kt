@@ -1,6 +1,8 @@
 package com.tacz.legacy.common.config
 
 import com.tacz.legacy.TACZLegacy
+import io.netty.buffer.Unpooled
+import net.minecraftforge.fml.common.network.ByteBufUtils
 import net.minecraftforge.common.config.Configuration
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent
 import net.minecraftforge.fml.relauncher.Side
@@ -26,7 +28,17 @@ internal object LegacyConfigManager {
     internal val preload: PreloadConfigValues = PreloadConfigValues()
     internal val common: CommonConfigValues = CommonConfigValues()
     internal val client: ClientConfigValues = ClientConfigValues()
-    internal val server: ServerConfigValues = ServerConfigValues()
+
+    /** 이 쪽(서버 또는 싱글플레이)의 tacz-server.cfg에서 읽은 값 */
+    private val localServer: ServerConfigValues = ServerConfigValues()
+
+    /** 원격 서버에 접속해 있을 때 서버가 보내 준 값(원작의 SyncConfig와 같은 역할). 접속을 끊으면 지운다 */
+    @Volatile
+    private var remoteServer: ServerConfigValues? = null
+
+    /** 실제로 적용되는 서버 설정: 원격 서버에 접속해 있으면 서버가 보낸 값, 아니면 로컬 파일의 값 */
+    internal val server: ServerConfigValues
+        get() = remoteServer ?: localServer
 
     private var baseConfigDirectory: File? = null
     private var modConfigDirectory: File? = null
@@ -74,6 +86,7 @@ internal object LegacyConfigManager {
         loadClientConfig(Configuration(File(requireNotNull(modConfigDirectory), CLIENT_FILE_NAME)), lastLoadedSide)
         loadServerConfig(Configuration(File(requireNotNull(modConfigDirectory), SERVER_FILE_NAME)))
         syncDerivedViews()
+        ServerConfigSync.broadcast()
     }
 
     /** 游戏内配置界面使用的配置文件（键用于界面分组与翻译）。 */
@@ -99,6 +112,8 @@ internal object LegacyConfigManager {
             loadServerConfig(cfg, fromDisk = false)
         }
         syncDerivedViews()
+        // 싱글플레이·LAN 호스트가 설정 화면에서 서버 설정을 바꾼 경우 LAN 접속자에게도 반영
+        ServerConfigSync.broadcast()
     }
 
     internal fun shouldOverwriteDefaultPack(): Boolean = !preload.defaultPackDebug
@@ -113,11 +128,56 @@ internal object LegacyConfigManager {
     internal fun applyServerToggle(key: ServerToggleKey, enabled: Boolean): Unit {
         val cfg = serverConfig
         if (cfg == null) {
-            key.option.property.set(server, enabled)
+            key.option.property.set(localServer, enabled)
             return
         }
-        key.option.store(cfg, server, DEFAULT_SERVER, enabled)
+        key.option.store(cfg, localServer, DEFAULT_SERVER, enabled)
         cfg.save()
+        ServerConfigSync.broadcast()
+    }
+
+    /** 서버 설정을 동기화 메시지로 보낼 바이트로 만든다(항목마다 키·길이·값, 모르는 키는 받는 쪽에서 건너뛸 수 있음) */
+    internal fun encodeServerConfig(): ByteArray {
+        val out = Unpooled.buffer()
+        val values = localServer
+        ByteBufUtils.writeVarInt(out, ConfigDefinitions.SERVER.size, 5)
+        ConfigDefinitions.SERVER.forEach { option ->
+            val value = Unpooled.buffer()
+            option.write(value, values)
+            ByteBufUtils.writeUTF8String(out, option.key)
+            ByteBufUtils.writeVarInt(out, value.readableBytes(), 5)
+            out.writeBytes(value)
+        }
+        return ByteArray(out.readableBytes()).also { out.readBytes(it) }
+    }
+
+    /** 받은 동기화 바이트를 값 객체로 푼다. 받지 못한 항목은 기본값 */
+    internal fun decodeServerConfig(bytes: ByteArray): ServerConfigValues {
+        val values = ServerConfigValues()
+        val buf = Unpooled.wrappedBuffer(bytes)
+        val byKey = ConfigDefinitions.SERVER.associateBy { it.key }
+        repeat(ByteBufUtils.readVarInt(buf, 5)) {
+            val key = ByteBufUtils.readUTF8String(buf)
+            val length = ByteBufUtils.readVarInt(buf, 5)
+            val slice = buf.readSlice(length)
+            byKey[key]?.read(slice, values)
+        }
+        return values
+    }
+
+    /** 원격 서버가 보낸 서버 설정을 적용한다(클라이언트 메인 스레드에서 호출) */
+    internal fun applyRemoteServerConfig(values: ServerConfigValues): Unit {
+        remoteServer = values
+        syncDerivedViews()
+        TACZLegacy.logger.info("Applied server config from the remote server: {}", values)
+    }
+
+    /** 원격 서버와의 연결이 끊기면 로컬 값으로 되돌린다 */
+    internal fun clearRemoteServerConfig(): Unit {
+        if (remoteServer != null) {
+            remoteServer = null
+            syncDerivedViews()
+        }
     }
 
     internal fun getModConfigDirectory(): File? = modConfigDirectory
@@ -142,7 +202,7 @@ internal object LegacyConfigManager {
 
     private fun loadServerConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
         serverConfig = cfg
-        loadFile(cfg, "server", fromDisk) { ConfigDefinitions.SERVER.forEach { it.load(cfg, server, DEFAULT_SERVER) } }
+        loadFile(cfg, "server", fromDisk) { ConfigDefinitions.SERVER.forEach { it.load(cfg, localServer, DEFAULT_SERVER) } }
     }
 
     /** 파일을 읽고(필요하면) 항목을 반영한 뒤, 새로 추가된 항목이 있으면 저장한다. 읽다가 실패하면 기본값을 유지한다. */

@@ -28,6 +28,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.GunDisplayCaseEvents)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.crafting.AmmoStorageRecipeRegisterer)
         MinecraftForge.EVENT_BUS.register(ShooterTickHandler)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.config.ServerConfigSync)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }
 
