@@ -367,14 +367,38 @@ internal class AmmoBoxItem : Item(), IAmmoBox {
             getAmmoLevel(stack) == DIAMOND_LEVEL -> "item.tacz.ammo_box.diamond"
             else -> "item.tacz.ammo_box.iron"
         }
+        // 上游：铁弹药盒不带颜色（白色）
         val color = when {
-            isAllTypeCreative(stack) || isCreative(stack) -> net.minecraft.util.text.TextFormatting.DARK_PURPLE
-            getAmmoLevel(stack) == GOLD_LEVEL -> net.minecraft.util.text.TextFormatting.YELLOW
-            getAmmoLevel(stack) == DIAMOND_LEVEL -> net.minecraft.util.text.TextFormatting.AQUA
-            else -> net.minecraft.util.text.TextFormatting.GRAY
+            isAllTypeCreative(stack) || isCreative(stack) -> TextFormatting.DARK_PURPLE.toString()
+            getAmmoLevel(stack) == GOLD_LEVEL -> TextFormatting.YELLOW.toString()
+            getAmmoLevel(stack) == DIAMOND_LEVEL -> TextFormatting.AQUA.toString()
+            else -> ""
         }
-        return color.toString() + net.minecraft.util.text.translation.I18n.translateToLocal(key)
+        return color + net.minecraft.util.text.translation.I18n.translateToLocal(key)
     }
+
+    /** 上游 isFoil：创造弹药盒带附魔光效。 */
+    @SideOnly(Side.CLIENT)
+    override fun hasEffect(stack: ItemStack): Boolean = isAllTypeCreative(stack) || isCreative(stack) || super.hasEffect(stack)
+
+    /** 上游 isBarVisible：装有弹药的普通弹药盒显示绿色容量条。 */
+    override fun showDurabilityBar(stack: ItemStack): Boolean {
+        if (isAllTypeCreative(stack) || isCreative(stack)) {
+            return false
+        }
+        return getAmmoId(stack) != DefaultAssets.EMPTY_AMMO_ID && getAmmoCount(stack) > 0
+    }
+
+    override fun getDurabilityForDisplay(stack: ItemStack): Double {
+        // 上游条宽 = min(1 + 12 × 装填比例, 13)；1.12 按 round(13 - 13 × 返回值) 画条，这里换算成同样的宽度
+        val ammoDef = TACZGunPackRuntimeRegistry.getSnapshot().ammos[getAmmoId(stack)]
+        val total = (ammoDef?.stackSize ?: 0).toDouble() * LegacyConfigManager.server.ammoBoxStackSize * (getAmmoLevel(stack) + 1)
+        val percent = if (total > 0.0) getAmmoCount(stack) / total else 0.0
+        val width = minOf(1.0 + 12.0 * percent, 13.0).toInt()
+        return (13 - width) / 13.0
+    }
+
+    override fun getRGBDurabilityForDisplay(stack: ItemStack): Int = net.minecraft.util.math.MathHelper.hsvToRGB(1.0f / 3.0f, 1.0f, 1.0f)
 
     override fun getAmmoId(ammoBox: ItemStack): ResourceLocation {
         val tag = ammoBox.tagCompound ?: return DefaultAssets.EMPTY_AMMO_ID

@@ -138,6 +138,30 @@ class LegacyRuntimeTooltipSupportTest {
     }
 
     @Test
+    fun `ammo box durability bar matches upstream width and visibility`() {
+        loadDemoPack()
+        val ammoBoxItem = AmmoBoxItem()
+        val stack = ItemStack(ammoBoxItem)
+        assertFalse(ammoBoxItem.showDurabilityBar(stack))
+        ammoBoxItem.setAmmoId(stack, ResourceLocation("demo", "test_round"))
+        ammoBoxItem.setAmmoCount(stack, 96)
+        assertTrue(ammoBoxItem.showDurabilityBar(stack))
+        // 64 × AmmoBoxStackSize 3 × (铁 0 + 1) = 192；96 发 → 上游条宽 (int)(1 + 12 × 0.5) = 7
+        fun vanillaWidth(): Int = Math.round(13.0f - ammoBoxItem.getDurabilityForDisplay(stack).toFloat() * 13.0f)
+        assertEquals(7, vanillaWidth())
+        ammoBoxItem.setAmmoLevel(stack, AmmoBoxItem.GOLD_LEVEL)
+        assertEquals(4, vanillaWidth())
+        ammoBoxItem.setAmmoCount(stack, 10_000)
+        assertEquals(13, vanillaWidth())
+        assertEquals(0x00FF00, ammoBoxItem.getRGBDurabilityForDisplay(stack) and 0xFFFFFF)
+
+        ammoBoxItem.setCreative(stack, true)
+        assertFalse(ammoBoxItem.showDurabilityBar(stack))
+        // 铁弹药盒名称不带颜色
+        assertFalse(ammoBoxItem.getItemStackDisplayName(ItemStack(ammoBoxItem)).startsWith("\u00a7"))
+    }
+
+    @Test
     fun `creative ammo box shows infinity and yellow usage while empty box has no ammo line`() {
         loadDemoPack()
         val ammoBoxItem = AmmoBoxItem()
