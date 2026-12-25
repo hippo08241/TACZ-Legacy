@@ -55,6 +55,17 @@ internal object AmmoBoxInventoryInteractions {
         return false
     }
 
+    /**
+     * 能放进空槽位的数量，与上游 Slot.safeInsert 一致：槽位不接受该物品（盔甲栏、熔炉/合成产物栏等）时为 0，
+     * 否则不超过槽位的数量上限。
+     */
+    internal fun insertableCount(slot: Slot, stack: ItemStack): Int {
+        if (stack.isEmpty || !slot.isItemValid(stack)) {
+            return 0
+        }
+        return min(stack.count, slot.getItemStackLimit(stack))
+    }
+
     private fun withdrawAmmo(
         ammoBox: ItemStack,
         boxItem: IAmmoBox,
@@ -73,11 +84,15 @@ internal object AmmoBoxInventoryInteractions {
             return false
         }
         val ammoDef = TACZGunPackRuntimeRegistry.getSnapshot().ammos[boxAmmoId] ?: return false
-        val takeCount = min(ammoDef.stackSize, boxAmmoCount)
-        val takeAmmo = ItemStack(LegacyItems.AMMO, takeCount)
+        val takeAmmo = ItemStack(LegacyItems.AMMO, min(ammoDef.stackSize, boxAmmoCount))
         (LegacyItems.AMMO as IAmmo).setAmmoId(takeAmmo, boxAmmoId)
+        val insertCount = insertableCount(slot, takeAmmo)
+        if (insertCount <= 0) {
+            return false
+        }
+        takeAmmo.count = insertCount
         slot.putStack(takeAmmo)
-        val remainCount = boxAmmoCount - takeCount
+        val remainCount = boxAmmoCount - insertCount
         boxItem.setAmmoCount(ammoBox, remainCount)
         if (remainCount <= 0) {
             boxItem.setAmmoId(ammoBox, DefaultAssets.EMPTY_AMMO_ID)
