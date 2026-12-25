@@ -272,6 +272,13 @@ internal object TACZGunPackPresentation {
     fun compatibleGunCount(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): Int =
         snapshot.guns.keys.count { gunId -> allowsAttachment(snapshot, gunId, attachmentId) }
 
+    /** 能装这个配件的枪，按创造栏顺序排列（上游配件提示 Shift 列表）。 */
+    fun compatibleGunIds(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): List<ResourceLocation> =
+        sortedGuns(snapshot).asSequence()
+            .map(TACZLoadedGun::id)
+            .filter { gunId -> allowsAttachment(snapshot, gunId, attachmentId) }
+            .toList()
+
     fun prettyResourceName(id: ResourceLocation): String {
         val path = id.path.substringAfterLast('/')
         return path

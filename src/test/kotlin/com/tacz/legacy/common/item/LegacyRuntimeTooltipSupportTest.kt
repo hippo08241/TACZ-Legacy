@@ -56,9 +56,11 @@ class LegacyRuntimeTooltipSupportTest {
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = true)
 
         // 与上游 ClientGunTooltip 相同的结构：描述 → 弹药名/数量 → 等级/类型/伤害 → 穿甲/爆头/移速 → 改装提示 → 枪包名
-        val plain = tooltip.map { line -> line.replace(Regex("§."), "") }
+        // 弹药名与数量前面留了给弹药图标的空白
+        val plain = tooltip.map { line -> line.replace(Regex("§."), "").trim() }
         val description = plain.indexOfFirst { it.contains("Reliable demo rifle.") }
         val ammoName = plain.indexOfFirst { it == "Demo Round" }
+        assertEquals(TooltipMarkers.AMMO_ICON, TooltipMarkers.kindOf(tooltip[ammoName]))
         assertTrue(description in 0 until ammoName)
         assertEquals("13/31", plain[ammoName + 1])
         val damage = plain.indexOfFirst { it.startsWith("Damage") }
@@ -87,7 +89,7 @@ class LegacyRuntimeTooltipSupportTest {
 
         val tooltip = mutableListOf<String>()
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = false)
-        assertTrue(tooltip.map { it.replace(Regex("§."), "") }.contains("13/31 (90)"))
+        assertTrue(tooltip.map { it.replace(Regex("§."), "").trim() }.contains("13/31 (90)"))
     }
 
     @Test
@@ -124,9 +126,34 @@ class LegacyRuntimeTooltipSupportTest {
         val tooltip = mutableListOf<String>()
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = true)
 
-        assertTrue(tooltip.any { it.contains("42") })
-        assertTrue(tooltip.any { it.contains("Deposit Ammo") || it.contains("存入弹药") })
+        // 上游 ClientAmmoBoxTooltip：弹药图标 + 弹药名（金色）+ 数量，然后是用法；不显示弹药自己的描述
+        val ammoLine = tooltip.indexOfFirst { TooltipMarkers.kindOf(it) == TooltipMarkers.AMMO_ICON }
+        assertTrue(ammoLine >= 0)
+        assertTrue(tooltip[ammoLine].contains(net.minecraft.util.text.TextFormatting.GOLD.toString()))
+        assertTrue(tooltip[ammoLine].contains("Demo Round"))
+        assertTrue(tooltip[ammoLine + 1].contains("42"))
+        assertFalse(tooltip.any { it.contains("Standard range ammo.") })
+        assertTrue(tooltip.any { it.contains("Deposit Ammo") || it.contains("存入弹药") || it.contains("usage.deposit") })
         assertTrue(tooltip.any { it.contains("demo:test_round") })
+    }
+
+    @Test
+    fun `creative ammo box shows infinity and yellow usage while empty box has no ammo line`() {
+        loadDemoPack()
+        val ammoBoxItem = AmmoBoxItem()
+        val creative = ItemStack(ammoBoxItem)
+        ammoBoxItem.setAmmoId(creative, ResourceLocation("demo", "test_round"))
+        ammoBoxItem.setCreative(creative, true)
+        val creativeTooltip = mutableListOf<String>()
+        LegacyRuntimeTooltipSupport.appendTooltip(creative, creativeTooltip, advanced = false)
+        assertTrue(creativeTooltip.any { it.trim().endsWith("\u221e") })
+        assertTrue(creativeTooltip.last().startsWith(net.minecraft.util.text.TextFormatting.YELLOW.toString()))
+
+        val empty = ItemStack(ammoBoxItem)
+        val emptyTooltip = mutableListOf<String>()
+        LegacyRuntimeTooltipSupport.appendTooltip(empty, emptyTooltip, advanced = false)
+        assertFalse(emptyTooltip.any { TooltipMarkers.kindOf(it) == TooltipMarkers.AMMO_ICON })
+        assertEquals(2, emptyTooltip.size)
     }
 
       @Test

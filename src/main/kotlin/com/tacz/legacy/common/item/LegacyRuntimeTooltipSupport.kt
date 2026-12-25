@@ -4,7 +4,9 @@ import com.google.gson.JsonObject
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.api.item.IAmmoBox
+import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.BoltType
@@ -17,6 +19,7 @@ import com.tacz.legacy.common.resource.TACZGunIndexDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZGunPropertyResolver
+import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
@@ -25,6 +28,7 @@ import net.minecraft.util.text.TextFormatting
 import net.minecraft.util.text.translation.I18n
 import java.text.DecimalFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 internal object LegacyRuntimeTooltipSupport {
     internal const val ATTACHMENT_ID_TAG: String = "AttachmentId"
@@ -38,6 +42,7 @@ internal object LegacyRuntimeTooltipSupport {
     private val AMMO_PERCENT_FORMAT: DecimalFormat = DecimalFormat("0%")
     private const val GUN_DESCRIPTION_MAX_LINES: Int = 3
     private const val GUN_DESCRIPTION_WRAP_WIDTH: Int = 300
+    private const val AMMO_ICON_INDENT: Int = 20
 
     /** 客户端注入：按像素宽度折行（服务端与单元测试只按换行符拆分）。 */
     @Volatile
@@ -46,6 +51,19 @@ internal object LegacyRuntimeTooltipSupport {
     /** 客户端注入：改装键当前绑定的按键名。 */
     @Volatile
     internal var refitKeyName: () -> String = { "Z" }
+
+    /** 客户端注入：按当前字体计算文字宽度（像素），用来给要补画图标的行留出空白。 */
+    @Volatile
+    internal var textWidth: (String) -> Int = { text -> (TextFormatting.getTextWithoutFormattingCodes(text) ?: text).length * 6 }
+
+    /** 客户端注入：Shift 是否按下（上游 Screen.hasShiftDown）。 */
+    @Volatile
+    internal var shiftDown: () -> Boolean = { false }
+
+    private const val BUILTIN_ATTACHMENT_TOOLTIP_KEY: String = "tooltip.tacz.attachment.builtin"
+
+    @Volatile
+    private var supportGunCache: Pair<TACZRuntimeSnapshot, MutableMap<ResourceLocation, List<ResourceLocation>>>? = null
 
     internal data class HeatInfo(
         val current: Float,
@@ -81,7 +99,6 @@ internal object LegacyRuntimeTooltipSupport {
         when (val item = stack.item) {
             is IGun -> appendGunTooltip(stack, item, tooltip, advanced)
             is IAmmoBox -> {
-                appendIndexedTooltip(resolveIndexedEntry(stack), tooltip)
                 appendAmmoBoxTooltip(stack, item, tooltip)
                 appendIdLine(advanced, tooltip, resolveAmmoId(stack))
             }
@@ -210,6 +227,93 @@ internal object LegacyRuntimeTooltipSupport {
         appendIdLine(advanced, tooltip, gunId)
     }
 
+    /**
+     * 配件提示，结构与上游 ClientAttachmentItemTooltip 一致：
+     * 内置标记 → 描述 → 激光颜色 → 倍率 → 扩容等级 → 属性修改 → Shift 提示 / 支持的枪械 → 枪包名。
+     * 上游 1.2.0 新增的后坐推力、消焰/消烟、测距、火控、热成像、弹量显示在移植版里还没有对应功能，不显示。
+     */
+    internal fun appendAttachmentTooltip(stack: ItemStack, iAttachment: IAttachment, tooltip: MutableList<String>): Unit {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val attachmentId = iAttachment.getAttachmentId(stack)
+        if (VirtualOemAttachment.isBuiltinAttachment(attachmentId)) {
+            // 文案自带 §9；上游没有样式的提示行默认是金色
+            tooltip += "${TextFormatting.GOLD}${localizedLabel(BUILTIN_ATTACHMENT_TOOLTIP_KEY, "\u00a79Built-in attachment")}"
+        }
+        snapshot.attachments[attachmentId]?.let { attachment ->
+            attachment.index.tooltip?.takeIf(String::isNotBlank)?.let(::localizeOrRaw)?.split("\n")?.forEach { line ->
+                tooltip += "${TextFormatting.GRAY}$line"
+            }
+            attachmentLaserColor(stack)?.let { rgb ->
+                val text = localizedFormattedLabel("tooltip.tacz.attachment.laser.color", "Laser Color: %s", rgbToHex(rgb))
+                tooltip += TooltipMarkers.mark(TooltipMarkers.COLORED_TEXT) + TooltipMarkers.nearestFormatting(rgb) + text
+            }
+            val type = AttachmentType.fromSerializedName(attachment.index.type)
+            if (type == AttachmentType.SCOPE) {
+                TACZGunPackPresentation.resolveAttachmentZoomLevels(snapshot, attachmentId)?.let { zoom ->
+                    val zoomText = zoom.joinToString(", ") { value -> "x$value" }
+                    tooltip += "${TextFormatting.GOLD}${localizedFormattedLabel("tooltip.tacz.attachment.zoom", "Zoom: %s", zoomText)}"
+                }
+            }
+            if (type == AttachmentType.EXTENDED_MAG) {
+                val color = when (attachment.data.extendedMagLevel) {
+                    1 -> TextFormatting.GRAY
+                    2 -> TextFormatting.BLUE
+                    3 -> TextFormatting.LIGHT_PURPLE
+                    else -> null
+                }
+                color?.let {
+                    val key = "tooltip.tacz.attachment.extended_mag_level_${attachment.data.extendedMagLevel}"
+                    tooltip += "$it${localizedLabel(key, key)}"
+                }
+            }
+            val defaultDistance = LegacyConfigManager.common.defaultGunFireSoundDistance.coerceAtLeast(0)
+            AttachmentModifierTooltip.lines(attachment.data.modifiers, defaultDistance).forEach { line ->
+                tooltip += "${line.color}${localizedLabel(line.key, line.key)}"
+            }
+        }
+        if (shiftDown()) {
+            val guns = supportGunIds(attachmentId)
+            val header = localizedLabel("tooltip.tacz.attachment.yaw.support", "Support Guns:")
+            tooltip += TooltipMarkers.mark(TooltipMarkers.SUPPORT_HEADER) + TextFormatting.WHITE + header
+            // 图标网格：首行留出网格宽度，其余行留空，图标在 RenderTooltipEvent 里补画
+            tooltip += TooltipMarkers.mark(TooltipMarkers.GUN_GRID) + padding(TooltipMarkers.gridWidth(guns.size))
+            repeat(TooltipMarkers.gridRows(guns.size) * TooltipMarkers.GRID_TEXT_LINES_PER_ROW - 1) { tooltip += "" }
+        } else {
+            tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.attachment.yaw.shift", "Press [Shift] to see the support guns")}"
+        }
+        appendPackInfo(attachmentId, tooltip)
+    }
+
+    /** 配件提示里显示的激光颜色：玩家自定义的颜色优先，其次是配件 display 里的默认颜色。 */
+    internal fun attachmentLaserColor(stack: ItemStack): Int? {
+        val iAttachment = stack.item as? IAttachment ?: return null
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val attachmentId = iAttachment.getAttachmentId(stack)
+        if (!snapshot.attachments.containsKey(attachmentId)) {
+            return null
+        }
+        if (iAttachment.hasCustomLaserColor(stack)) {
+            return iAttachment.getLaserColor(stack) and 0xFFFFFF
+        }
+        return TACZGunPackPresentation.resolveAttachmentLaserConfig(snapshot, attachmentId)?.defaultColor?.and(0xFFFFFF)
+    }
+
+    /** 能装这个配件的枪；同一份运行时数据内缓存（上游缓存 5 秒）。 */
+    internal fun supportGunIds(attachmentId: ResourceLocation): List<ResourceLocation> {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val cache = supportGunCache?.takeIf { it.first === snapshot }?.second
+            ?: ConcurrentHashMap<ResourceLocation, List<ResourceLocation>>().also { supportGunCache = snapshot to it }
+        return cache.getOrPut(attachmentId) { TACZGunPackPresentation.compatibleGunIds(snapshot, attachmentId) }
+    }
+
+    internal fun rgbToHex(rgb: Int): String = String.format(Locale.ROOT, "#%02X%02X%02X", rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF)
+
+    /** 用空格占出指定像素宽度。 */
+    internal fun padding(pixels: Int): String {
+        val spaceWidth = textWidth(" ").coerceAtLeast(1)
+        return " ".repeat(((pixels + spaceWidth - 1) / spaceWidth).coerceAtLeast(0))
+    }
+
     private fun appendWrappedDescription(tooltip: MutableList<String>, tooltipKeyOrText: String?): Unit {
         val description = tooltipKeyOrText?.takeIf { it.isNotBlank() }?.let(::localizeOrRaw)?.trim().orEmpty()
         if (description.isBlank()) {
@@ -235,10 +339,12 @@ internal object LegacyRuntimeTooltipSupport {
             ?.let(::localizeOrRaw)
             ?.takeIf { it.isNotBlank() }
             ?: localizedLabel("config.tacz.common.ammo", "Ammo")
-        tooltip += "${TextFormatting.GOLD}$ammoName"
+        // 上游：弹药名与数量右移 20 像素，左侧画弹药图标
+        val indent = padding(AMMO_ICON_INDENT)
+        tooltip += TooltipMarkers.mark(TooltipMarkers.AMMO_ICON) + TextFormatting.GOLD + indent + ammoName
 
         if (iGun.useInventoryAmmo(stack)) {
-            tooltip += "${TextFormatting.YELLOW}${localizedLabel("tooltip.tacz.gun.inventory_mode", "Use Inv. Ammo")}"
+            tooltip += "${TextFormatting.YELLOW}$indent${localizedLabel("tooltip.tacz.gun.inventory_mode", "Use Inv. Ammo")}"
             return
         }
         val currentAmmo = getCurrentAmmoWithBarrel(stack, iGun, gunData)
@@ -250,7 +356,7 @@ internal object LegacyRuntimeTooltipSupport {
             "$currentAmmo/$maxAmmo"
         }
         val text = if (iGun.useDummyAmmo(stack)) "$countText (${iGun.getDummyAmmoAmount(stack)})" else countText
-        tooltip += "${TextFormatting.DARK_GRAY}$text"
+        tooltip += "${TextFormatting.DARK_GRAY}$indent$text"
     }
 
     private fun appendGunBaseInfo(
@@ -300,19 +406,36 @@ internal object LegacyRuntimeTooltipSupport {
         appendDescription(tooltip, entry?.tooltip)
     }
 
+    /**
+     * 弹药盒提示，与上游 AmmoBoxItem.appendHoverText + ClientAmmoBoxTooltip 一致：
+     * 装有弹药时先显示弹药图标、弹药名（金色）与数量（创造弹药盒显示 ∞），再显示用法。
+     */
     private fun appendAmmoBoxTooltip(stack: ItemStack, ammoBox: IAmmoBox, tooltip: MutableList<String>): Unit {
+        val ammoId = ammoBox.getAmmoId(stack)
+        if (ammoId != DefaultAssets.EMPTY_AMMO_ID && ammoBox.getAmmoCount(stack) > 0) {
+            val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+            val indent = padding(AMMO_ICON_INDENT)
+            val ammoName = snapshot.ammos[ammoId]?.name?.let(::localizeOrRaw)?.takeIf(String::isNotBlank)
+                ?: TACZGunPackPresentation.localizedAmmoName(snapshot, ammoId)
+            val count = if (ammoBox.isCreative(stack)) {
+                "\u221e"
+            } else {
+                localizedFormattedLabel("tooltip.tacz.ammo_box.count", "Count: %d", ammoBox.getAmmoCount(stack))
+            }
+            tooltip += TooltipMarkers.mark(TooltipMarkers.AMMO_ICON) + TextFormatting.GOLD + indent + ammoName
+            tooltip += "${TextFormatting.DARK_GRAY}$indent$count"
+        }
         when {
             ammoBox.isAllTypeCreative(stack) -> {
-                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.all_type_creative", "Supplies unlimited ammo for every type")}" 
+                tooltip += "${TextFormatting.GOLD}${localizedLabel("tooltip.tacz.ammo_box.usage.all_type_creative", "It is directly possible to supply unlimited ammo for all types")}"
             }
             ammoBox.isCreative(stack) -> {
-                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.creative.1", "Pick up the box in inventory and right-click the ammo")}" 
-                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.creative.2", "Then it will provide unlimited ammo of that type")}" 
+                tooltip += "${TextFormatting.YELLOW}${localizedLabel("tooltip.tacz.ammo_box.usage.creative.1", "Pick up the box in the inventory and right-click on the ammo")}"
+                tooltip += "${TextFormatting.YELLOW}${localizedLabel("tooltip.tacz.ammo_box.usage.creative.2", "Then an unlimited amount of ammo of that type can then be supplied")}"
             }
             else -> {
-                tooltip += "${TextFormatting.DARK_GRAY}${localizedFormattedLabel("tooltip.tacz.ammo_box.count", "Count: %d", ammoBox.getAmmoCount(stack))}"
-                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.deposit", "- Deposit Ammo: Pick up the box in inventory and right-click the ammo")}" 
-                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.remove", "- Remove Ammo: Pick up the box in inventory and right-click an empty slot")}" 
+                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.deposit", "- Deposit Ammo: Pick up the box in the inventory and right-click on the ammo")}"
+                tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.ammo_box.usage.remove", "- Remove Ammo: Pick up the box in the inventory and right-click on the empty slot")}"
             }
         }
     }

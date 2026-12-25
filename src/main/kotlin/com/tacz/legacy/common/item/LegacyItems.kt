@@ -222,7 +222,8 @@ internal class AmmoItem : Item(), IAmmo {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val ammoId = getAmmoId(stack)
         TACZGunPackPresentation.localizedAmmoTooltip(snapshot, ammoId)?.let { tooltip += "${TextFormatting.GRAY}$it" }
-        TACZGunPackPresentation.localizedPackName(snapshot, ammoId)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
+        // 上游：没有枪包信息时不显示（不退回命名空间）
+        TACZGunPackPresentation.localizedPackName(snapshot, ammoId, fallback = null)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
         appendAdvancedTooltip(
             tooltip = tooltip,
             flag = flagIn,
@@ -316,17 +317,7 @@ internal class AttachmentItem : Item(), IAttachment {
     override fun addInformation(stack: ItemStack, worldIn: World?, tooltip: MutableList<String>, flagIn: ITooltipFlag) {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val attachmentId = getAttachmentId(stack)
-        // 上游 1.2.0 ClientAttachmentItemTooltip：只作为原厂配件存在的配件先标注出来
-        if (VirtualOemAttachment.isBuiltinAttachment(attachmentId)) {
-            tooltip += net.minecraft.client.resources.I18n.format("tooltip.tacz.attachment.builtin")
-        }
-        TACZGunPackPresentation.localizedAttachmentTooltip(snapshot, attachmentId)?.let { tooltip += "${TextFormatting.GRAY}$it" }
-        TACZGunPackPresentation.localizedAttachmentTypeName(snapshot, attachmentId)?.let { tooltip += "${TextFormatting.DARK_AQUA}$it" }
-        val compatibleGuns = TACZGunPackPresentation.compatibleGunCount(snapshot, attachmentId)
-        if (compatibleGuns > 0) {
-            tooltip += "${TextFormatting.GRAY}Compatible guns: $compatibleGuns"
-        }
-        TACZGunPackPresentation.localizedPackName(snapshot, attachmentId)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
+        LegacyRuntimeTooltipSupport.appendAttachmentTooltip(stack, this, tooltip)
         appendAdvancedTooltip(
             tooltip = tooltip,
             flag = flagIn,

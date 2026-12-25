@@ -112,7 +112,9 @@ class RuntimeBackedItemPresentationTest {
             LegacyItems.ATTACHMENT.setAttachmentId(attachmentStack, attachmentId)
             val tooltip = mutableListOf<String>()
             LegacyItems.ATTACHMENT.addInformation(attachmentStack, null, tooltip, ITooltipFlag.TooltipFlags.NORMAL)
-            assertTrue(tooltip.any { it.contains("Compatible guns: 1") })
+            // 上游没有“Compatible guns: N”行，按住 Shift 才列出可用枪械
+            assertFalse(tooltip.any { it.contains("Compatible guns") })
+            assertEquals(listOf(gunId), LegacyRuntimeTooltipSupport.supportGunIds(attachmentId))
         }
     }
 
