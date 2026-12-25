@@ -146,9 +146,8 @@ internal object TACZGunPackPresentation {
         gunId: ResourceLocation,
         type: AttachmentType,
     ): ResourceLocation? {
-        val builtin = snapshot.guns[gunId]?.data?.raw?.jsonObject("builtin_attachments") ?: return null
-        val rawId = builtin.stringValue(type.serializedName) ?: return null
-        return runCatching { ResourceLocation(rawId) }.getOrNull()
+        // 上游 getBuiltInAttachmentId：只返回 display_attachment（字符串写法即为该值），仅用于外观
+        return snapshot.guns[gunId]?.data?.builtinAttachments?.get(type.serializedName)?.displayAttachment
     }
 
     fun resolveGunIronZoom(snapshot: TACZRuntimeSnapshot, gunId: ResourceLocation): Float {

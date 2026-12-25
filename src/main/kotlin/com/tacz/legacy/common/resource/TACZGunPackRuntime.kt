@@ -156,6 +156,49 @@ internal data class TACZWorkbenchTabDefinition(
     val icon: TACZWorkbenchTabIconDefinition? = null,
 )
 
+/**
+ * gun data 中 builtin_attachments 的一项（上游 BuiltInAttachmentSerializer）。
+ * - 字符串（1.1.7 写法）：仅作外观显示的内置配件；
+ * - 数组 / 对象（1.1.8 起）：可选的 OEM 配件列表，default_attached 为新枪默认装上的配件，
+ *   display_attachment 为未装配件时的外观，show_icon 控制改装界面是否列出。
+ */
+internal data class TACZBuiltinAttachmentDefinition(
+    val attachments: List<ResourceLocation>,
+    val defaultAttachment: ResourceLocation?,
+    val displayAttachment: ResourceLocation?,
+    val showIcon: Boolean,
+) {
+    companion object {
+        fun parse(element: JsonElement): TACZBuiltinAttachmentDefinition {
+            if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                val id = ResourceLocation(element.asString)
+                return TACZBuiltinAttachmentDefinition(listOf(id), defaultAttachment = null, displayAttachment = id, showIcon = false)
+            }
+            if (element.isJsonArray) {
+                return TACZBuiltinAttachmentDefinition(parseIds(element), defaultAttachment = null, displayAttachment = null, showIcon = true)
+            }
+            require(element.isJsonObject) { "builtin attachment must be a string, array, or object" }
+            val obj = element.asJsonObject
+            val attachments = obj.get("attachments")?.let(::parseIds).orEmpty().toMutableList()
+            val defaultAttachment = (obj.get("default_attached") ?: obj.get("default"))
+                ?.takeIf { !it.isJsonNull }
+                ?.let { ResourceLocation(it.asString) }
+            if (defaultAttachment != null && defaultAttachment !in attachments) {
+                attachments += defaultAttachment
+            }
+            val displayAttachment = obj.get("display_attachment")?.takeIf { !it.isJsonNull }?.let { ResourceLocation(it.asString) }
+            val showIcon = obj.get("show_icon")?.takeIf { !it.isJsonNull }?.asBoolean ?: true
+            return TACZBuiltinAttachmentDefinition(attachments, defaultAttachment, displayAttachment, showIcon)
+        }
+
+        private fun parseIds(element: JsonElement): List<ResourceLocation> = when {
+            element.isJsonArray -> element.asJsonArray.map { ResourceLocation(it.asString) }
+            element.isJsonPrimitive && element.asJsonPrimitive.isString -> listOf(ResourceLocation(element.asString))
+            else -> throw IllegalArgumentException("builtin attachments must be a string or string array")
+        }
+    }
+}
+
 internal data class TACZGunDataDefinition(
     val raw: JsonObject,
     val ammoId: ResourceLocation?,
@@ -167,6 +210,8 @@ internal data class TACZGunDataDefinition(
     val allowAttachmentTypes: List<String>,
     /** 这把枪专属的配件数据（exclusive_attachments），整体替换配件自身的 data。 */
     val exclusiveAttachments: Map<ResourceLocation, TACZAttachmentDataDefinition> = emptyMap(),
+    /** builtin_attachments，键为配件槽类型的序列化名（scope、stock …）。 */
+    val builtinAttachments: Map<String, TACZBuiltinAttachmentDefinition> = emptyMap(),
 ) {
     /**
      * 拉平后的战斗参数。快照不可变，所以每个定义只解析一次；
@@ -652,7 +697,22 @@ internal class TACZPackAccumulator {
         aimTime = jsonObject.floatValue("aim_time", 0.2f),
         allowAttachmentTypes = jsonObject.stringArray("allow_attachment_types"),
         exclusiveAttachments = parseExclusiveAttachments(id, jsonObject),
+        builtinAttachments = parseBuiltinAttachments(id, jsonObject),
     )
+
+    /** 单个槽位格式错误时只跳过该槽位并记录问题，不影响整把枪。 */
+    private fun parseBuiltinAttachments(gunDataId: ResourceLocation, jsonObject: JsonObject): Map<String, TACZBuiltinAttachmentDefinition> {
+        val builtin = jsonObject.getAsJsonObject("builtin_attachments") ?: return emptyMap()
+        val result = LinkedHashMap<String, TACZBuiltinAttachmentDefinition>()
+        builtin.entrySet().forEach { (slot, value) ->
+            try {
+                result[slot.lowercase(Locale.ROOT)] = TACZBuiltinAttachmentDefinition.parse(value)
+            } catch (throwable: Throwable) {
+                issues += "Gun data $gunDataId: builtin attachment for slot $slot skipped (${throwable.message})"
+            }
+        }
+        return result
+    }
 
     private fun parseBlockData(jsonObject: JsonObject): TACZBlockDataDefinition {
         val tabs = jsonObject.getAsJsonArray("tabs")
