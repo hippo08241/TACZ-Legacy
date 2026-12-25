@@ -150,6 +150,14 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return processGunOperator(op -> op.getSynIsAiming()).orElse(false);
     }
 
+    /**
+     * 是否正在蓄力（上游 1.2.0 的 charging 开火机制，枪包 1.1.8 的默认状态机会调用）。
+     * 移植尚未实现蓄力，因此恒为 false，与上游未蓄力时的行为一致。
+     */
+    public boolean isCharging() {
+        return false;
+    }
+
     public long getShootCoolDown() {
         return processGunOperator(op -> op.getSynShootCoolDown()).orElse(0L);
     }
