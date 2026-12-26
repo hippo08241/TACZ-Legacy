@@ -4,6 +4,7 @@ import com.tacz.legacy.common.config.HeadShotAabbConfigRead
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityList
+import net.minecraft.entity.monster.EntityEnderman
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.util.math.AxisAlignedBB
@@ -130,6 +131,20 @@ internal object BulletHitRules {
         }
         val team = owner.team ?: return false
         return team.isSameTeam(target.team) && !team.allowFriendlyFire
+    }
+
+    /**
+     * 会无视投射物（间接伤害）攻击的实体：子弹改用射手作为直接来源，让它们照常受到子弹伤害
+     * （上游用 tacz:use_magic_damage_on 标签改成魔法伤害；1.12 的末影人连间接魔法伤害也会无视）。
+     * 原版末影人及其子类自动适用，其他模组实体写在 TeleportDodgeEntityIds 里。多部件实体按本体判断。
+     */
+    internal fun ignoresIndirectDamage(entity: Entity): Boolean {
+        val root = MultiPartTargets.rootOf(entity)
+        if (root is EntityEnderman) {
+            return true
+        }
+        val id = EntityList.getKey(root) ?: return false
+        return LegacyConfigManager.common.teleportDodgeEntityIds.any { it.equals(id.toString(), ignoreCase = true) }
     }
 
     /** 射手自己的坐骑以及同乘一辆载具的其他乘客 */

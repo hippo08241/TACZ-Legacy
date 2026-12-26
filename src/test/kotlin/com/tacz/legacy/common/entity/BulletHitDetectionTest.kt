@@ -86,6 +86,25 @@ class BulletHitDetectionTest {
     }
 
     @Test
+    fun `endermen and their subclasses get direct bullet damage without being listed`() {
+        val world = TestWorld()
+        val config = LegacyConfigManager.common
+        val previous = config.teleportDodgeEntityIds
+        try {
+            config.teleportDodgeEntityIds = emptyList()
+            assertTrue(BulletHitRules.ignoresIndirectDamage(net.minecraft.entity.monster.EntityEnderman(world)))
+            // 模组的末影人子类
+            assertTrue(BulletHitRules.ignoresIndirectDamage(object : net.minecraft.entity.monster.EntityEnderman(world) {}))
+            assertFalse(BulletHitRules.ignoresIndirectDamage(EntityPig(world)))
+            // 不继承末影人的实体写在列表里
+            config.teleportDodgeEntityIds = listOf("minecraft:pig")
+            assertTrue(BulletHitRules.ignoresIndirectDamage(EntityPig(world)))
+        } finally {
+            config.teleportDodgeEntityIds = previous
+        }
+    }
+
+    @Test
     fun `damage ignore list protects listed entities only when enabled`() {
         val frame = EntityItemFrame(TestWorld())
         val config = LegacyConfigManager.common

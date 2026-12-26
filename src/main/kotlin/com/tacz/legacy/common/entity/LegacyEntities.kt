@@ -20,7 +20,6 @@ import com.tacz.legacy.common.network.message.event.ServerMessageGunKill
 import io.netty.buffer.ByteBuf
 import net.minecraft.block.state.IBlockState
 import net.minecraft.entity.Entity
-import net.minecraft.entity.EntityList
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.item.EntityMinecartEmpty
 import net.minecraft.entity.player.EntityPlayer
@@ -882,13 +881,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource =
-        BulletDamageSources.create(ammoId, this, thrower, ignoreArmor, directFromOwner = isTeleportDodgeProne(target))
-
-    private fun isTeleportDodgeProne(target: Entity): Boolean {
-        val registryId = EntityList.getKey(MultiPartTargets.rootOf(target)) ?: return false
-        val configuredIds = LegacyConfigManager.common.teleportDodgeEntityIds
-        return configuredIds.any { it.equals(registryId.toString(), ignoreCase = true) }
-    }
+        BulletDamageSources.create(ammoId, this, thrower, ignoreArmor, directFromOwner = BulletHitRules.ignoresIndirectDamage(target))
 
     private fun resolveEffectiveDamageAt(hitPosition: Vec3d): Float {
         val origin = Vec3d(startPosX, startPosY, startPosZ)
