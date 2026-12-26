@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.sound
 
+import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.GunCombatData
@@ -113,6 +114,22 @@ internal object TACZClientGunSoundCoordinator {
             display?.getSound(SoundManager.PUT_AWAY_SOUND),
             1.0f,
             1.0f,
+            LegacyConfigManager.common.defaultGunOtherSoundDistance,
+        )
+    }
+
+    /** 近战音效（上游 playMeleeBayonet/Push/StockSound），按触发的动画输入选择 */
+    internal fun playMeleeSound(entity: Entity, display: GunDisplayInstance?, meleeInput: String) {
+        val key = when (meleeInput) {
+            GunAnimationConstant.INPUT_BAYONET_MUZZLE -> SoundManager.MELEE_BAYONET
+            GunAnimationConstant.INPUT_BAYONET_STOCK -> SoundManager.MELEE_STOCK
+            else -> SoundManager.MELEE_PUSH
+        }
+        GunSoundPlayManager.playClientSound(
+            entity,
+            display?.getSound(key),
+            1.0f,
+            randomizedPitch(entity),
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
         )
     }

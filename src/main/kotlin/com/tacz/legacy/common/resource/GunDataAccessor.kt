@@ -220,6 +220,7 @@ public class GunCombatData private constructor(
             val meleeData = if (meleeObj != null) {
                 // 上游 GunMeleeData / GunDefaultMeleeData 的字段默认值
                 val cooldown = meleeObj.getAsJsonPrimitive("cooldown")?.asFloat ?: 1.0f
+                val gunDistance = meleeObj.getAsJsonPrimitive("distance")?.asFloat ?: 1.0f
                 val defaultObj = meleeObj.safeGetObject("default")
                 val defaultData = if (defaultObj != null) {
                     GunDefaultMeleeCombatData(
@@ -234,7 +235,7 @@ public class GunCombatData private constructor(
                         knockback = defaultObj.getAsJsonPrimitive("knockback")?.asFloat ?: 0.2f,
                     )
                 } else null
-                GunMeleeCombatData(cooldown = cooldown, defaultMeleeData = defaultData)
+                GunMeleeCombatData(cooldown = cooldown, defaultMeleeData = defaultData, distance = gunDistance)
             } else null
 
             val bulletObj = raw.safeGetObject("bullet")
@@ -349,7 +350,15 @@ public enum class BoltType {
 public class GunMeleeCombatData(
     public val cooldown: Float,
     public val defaultMeleeData: GunDefaultMeleeCombatData?,
-)
+    /** 枪械本身的近战距离，与刺刀/枪托/默认近战距离相加（上游 GunMeleeData.distance） */
+    public val distance: Float = 1.0f,
+) {
+    public companion object {
+        /** 枪械数据没有 melee 字段时的上游默认值 */
+        @JvmField
+        public val DEFAULT: GunMeleeCombatData = GunMeleeCombatData(cooldown = 1.0f, defaultMeleeData = null)
+    }
+}
 
 public class GunDefaultMeleeCombatData(
     public val animationType: String,
@@ -368,6 +377,7 @@ public class AttachmentMeleeCombatData(
     public val distance: Float,
     public val rangeAngle: Float,
     public val knockback: Float,
+    public val effects: List<MeleeEffectData> = emptyList(),
 ) {
     public companion object {
         internal fun fromRawJson(raw: JsonObject): AttachmentMeleeCombatData? {
@@ -380,7 +390,33 @@ public class AttachmentMeleeCombatData(
                 distance = melee.getAsJsonPrimitive("distance")?.asFloat ?: 1.0f,
                 rangeAngle = melee.getAsJsonPrimitive("range_angle")?.asFloat ?: 30.0f,
                 knockback = melee.getAsJsonPrimitive("knockback")?.asFloat ?: 0.0f,
+                effects = MeleeEffectData.listFromJson(melee.get("effects")),
             )
+        }
+    }
+}
+
+/** 近战命中后附加的药水效果（上游 attachment EffectData）。 */
+public class MeleeEffectData(
+    public val effectId: ResourceLocation,
+    /** 秒 */
+    public val time: Int,
+    public val amplifier: Int,
+    public val hideParticles: Boolean,
+) {
+    internal companion object {
+        fun listFromJson(element: JsonElement?): List<MeleeEffectData> {
+            if (element == null || !element.isJsonArray) return emptyList()
+            return element.asJsonArray.mapNotNull { entry ->
+                val obj = entry as? JsonObject ?: return@mapNotNull null
+                val id = obj.getAsJsonPrimitive("id")?.asString ?: return@mapNotNull null
+                MeleeEffectData(
+                    effectId = ResourceLocation(id),
+                    time = obj.getAsJsonPrimitive("time")?.asInt ?: 0,
+                    amplifier = obj.getAsJsonPrimitive("amplifier")?.asInt ?: 0,
+                    hideParticles = obj.getAsJsonPrimitive("hide_particles")?.asBoolean ?: false,
+                )
+            }
         }
     }
 }

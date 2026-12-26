@@ -2,80 +2,92 @@ package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.api.event.GunMeleeEvent
 import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageMelee
+import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.resource.GunMeleeCombatData
+import com.tacz.legacy.common.resource.MeleeEffectData
+import net.minecraft.enchantment.EnchantmentHelper
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.SharedMonsterAttributes
+import net.minecraft.entity.ai.attributes.AttributeModifier
 import net.minecraft.entity.player.EntityPlayer
+import net.minecraft.item.ItemStack
+import net.minecraft.potion.PotionEffect
 import net.minecraft.util.DamageSource
-import net.minecraft.util.math.AxisAlignedBB
+import net.minecraft.util.EnumParticleTypes
 import net.minecraft.util.math.Vec3d
+import net.minecraft.world.WorldServer
 import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.fml.common.registry.ForgeRegistries
 import net.minecraftforge.fml.relauncher.Side
+import java.util.UUID
 
 /**
- * 服务端近战逻辑。与上游 TACZ LivingEntityMelee 行为一致。
+ * 近战逻辑。与上游 TACZ LivingEntityMelee / ModernKineticGunItem.melee 行为一致：
+ * 枪口（刺刀）> 枪托 > 枪械默认近战数据，距离与冷却都要加上枪械本身的值。
+ * 客户端只记录冷却时间（预测），伤害只在服务端结算。
  */
 public class LivingEntityMelee(
     private val shooter: EntityLivingBase,
     private val data: ShooterDataHolder,
     private val draw: LivingEntityDrawGun,
 ) {
+    /** 实际生效的近战参数（刺刀 / 枪托 / 默认三选一） */
+    internal class MeleeSource(
+        val prepTime: Float,
+        val cooldown: Float,
+        val damage: Float,
+        val distance: Float,
+        val rangeAngle: Float,
+        val knockback: Float,
+        val effects: List<MeleeEffectData>,
+    )
+
     /**
      * 发起近战攻击。
      */
     public fun melee() {
-        if (shooter.world.isRemote) return
         val held = data.heldGun() ?: return
         val currentGunItem = held.stack
-        val meleeData = held.gunData.meleeData ?: return
+        // 服务端与射击相同，给出 SYNC_GRACE_MS 的宽限：客户端按本地计时判定冷却结束后发出请求
+        val grace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
+        // 切枪中
+        if (draw.getDrawCoolDown() > grace) return
+        // 拉栓中
+        if (data.isBolting) return
+        // 近战冷却中
+        if (getMeleeCoolDown() > grace) return
 
-        // 冷却检查
-        val meleeCoolDown = getMeleeCoolDown()
-        if (meleeCoolDown > 0) return
-        // 切枪中不可近战
-        if (draw.getDrawCoolDown() != 0L) return
-        // 换弹中不可近战
-        if (data.reloadStateType.isReloading()) return
-
-        // 发布服务端 Forge 事件
-        val meleeEvent = GunMeleeEvent(shooter, currentGunItem, Side.SERVER)
-        if (MinecraftForge.EVENT_BUS.post(meleeEvent)) return
+        val side = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
+        if (MinecraftForge.EVENT_BUS.post(GunMeleeEvent(shooter, currentGunItem, side))) return
 
         data.meleeTimestamp = System.currentTimeMillis()
-        data.meleePrepTickCount = 0
+        if (shooter.world.isRemote) return
 
-        // 广播近战开始
         TACZNetworkHandler.sendToTrackingEntity(ServerMessageMelee(shooter.entityId, currentGunItem), shooter)
-
-        // 如果有 prep time，延迟伤害；否则立即执行
-        val defaultMeleeData = meleeData.defaultMeleeData
-        if (defaultMeleeData != null && defaultMeleeData.prepTime <= 0f) {
-            executeDefaultMeleeDamage(defaultMeleeData)
-        }
+        val source = resolveSource(held.iGun, currentGunItem, held.gunData)
+        // 前摇按 tick 计数：prep × 20，计数归零后的下一 tick 结算伤害
+        data.meleePrepTickCount = if (source != null) maxOf(0, (source.prepTime * 20).toInt()) else -1
     }
 
     /**
-     * 每 tick 检查近战 prep 阶段是否需要执行伤害。
+     * 每 tick 推进近战前摇（上游 scheduleTickMelee）。
      */
     public fun tickMelee() {
-        if (data.meleePrepTickCount < 0) return
-        // 切枪后不再持有带近战数据的枪：取消待执行的近战，避免计数器永远停留
-        val defaultMeleeData = data.heldGun()?.gunData?.meleeData?.defaultMeleeData
-        if (defaultMeleeData == null) {
-            data.meleePrepTickCount = -1
+        if (data.meleePrepTickCount > 0) {
+            data.meleePrepTickCount--
             return
         }
-
-        if (defaultMeleeData.prepTime > 0f) {
-            data.meleePrepTickCount++
-            val elapsed = data.meleePrepTickCount * 50L // 50ms/tick
-            if (elapsed >= (defaultMeleeData.prepTime * 1000).toLong()) {
-                executeDefaultMeleeDamage(defaultMeleeData)
-                data.meleePrepTickCount = -1
-            }
-        } else {
+        if (data.meleePrepTickCount == 0) {
             data.meleePrepTickCount = -1
+            if (shooter.world.isRemote) return
+            val held = data.heldGun() ?: return
+            val source = resolveSource(held.iGun, held.stack, held.gunData) ?: return
+            val gunMelee = held.gunData.meleeData ?: GunMeleeCombatData.DEFAULT
+            doMelee(gunMelee.distance, source)
         }
     }
 
@@ -83,47 +95,108 @@ public class LivingEntityMelee(
         val currentGunItem = data.currentGunItem?.get() ?: return 0
         val iGun = currentGunItem.item as? IGun ?: return 0
         val gunData = GunDataAccessor.getGunData(iGun.getGunId(currentGunItem)) ?: return -1
-
-        val meleeData = gunData.meleeData ?: return 0
-        if (data.meleeTimestamp < 0) return 0
-
-        val elapsed = System.currentTimeMillis() - data.meleeTimestamp
-        val coolDown = (meleeData.cooldown * 1000).toLong() - elapsed
+        val gunMelee = gunData.meleeData ?: GunMeleeCombatData.DEFAULT
+        val extra = resolveSource(iGun, currentGunItem, gunData)?.cooldown ?: 0f
+        val total = gunMelee.cooldown + extra
+        // 给 5 ms 的窗口时间，以平衡延迟
+        val coolDown = (total * 1000).toLong() - (System.currentTimeMillis() - data.meleeTimestamp) - 5
         return if (coolDown < 0) 0 else coolDown
     }
 
-    private fun executeDefaultMeleeDamage(mData: com.tacz.legacy.common.resource.GunDefaultMeleeCombatData) {
-        val look = shooter.lookVec
+    private fun doMelee(gunDistance: Float, source: MeleeSource) {
+        // 枪长 + 刺刀长 = 总长
+        val distance = (gunDistance + source.distance).toDouble()
+        val look = Vec3d.fromPitchYaw(shooter.rotationPitch, shooter.rotationYaw)
         val eyePos = Vec3d(shooter.posX, shooter.posY + shooter.eyeHeight, shooter.posZ)
-        val end = eyePos.add(look.scale(mData.distance.toDouble()))
+        val candidates = shooter.world.getEntitiesWithinAABB(
+            EntityLivingBase::class.java, shooter.entityBoundingBox.grow(distance),
+        )
+        val realDamage by lazy(LazyThreadSafetyMode.NONE) { resolveDamage(source.damage) }
+        for (living in candidates) {
+            val targetEye = Vec3d(living.posX, living.posY + living.eyeHeight, living.posZ)
+            if (isInMeleeCone(eyePos, look, distance, targetEye, source.rangeAngle) && shooter.canEntityBeSeen(living)) {
+                hurt(living, source, realDamage)
+            }
+        }
+        (shooter as? EntityPlayer)?.addExhaustion(0.1f)
+    }
 
-        // 扇形范围内搜索目标
-        val expand = mData.distance.toDouble() * 0.5
-        val searchBox = AxisAlignedBB(eyePos.x, eyePos.y, eyePos.z, end.x, end.y, end.z)
-            .grow(expand, expand, expand)
-
-        val candidates = shooter.world.getEntitiesWithinAABBExcludingEntity(shooter, searchBox)
-        val halfAngleRad = Math.toRadians(mData.rangeAngle.toDouble())
-        // 非玩家射手（NPC/怪物）也应造成近战伤害，原实现对非玩家直接跳过
+    private fun hurt(target: EntityLivingBase, source: MeleeSource, damage: Float) {
+        if (target === shooter) return
+        val yawRad = Math.toRadians(shooter.rotationYaw.toDouble())
+        target.knockBack(shooter, source.knockback, Math.sin(yawRad), -Math.cos(yawRad))
         val damageSource = if (shooter is EntityPlayer) {
             DamageSource.causePlayerDamage(shooter)
         } else {
             DamageSource.causeMobDamage(shooter)
         }
-
-        for (entity in candidates) {
-            if (entity !is EntityLivingBase) continue
-            val toEntity = Vec3d(
-                entity.posX - shooter.posX,
-                entity.posY + entity.eyeHeight * 0.5 - (shooter.posY + shooter.eyeHeight),
-                entity.posZ - shooter.posZ,
+        target.attackEntityFrom(damageSource, damage)
+        // 荆棘、节肢杀手等附魔效果（上游 doEnchantDamageEffects）
+        EnchantmentHelper.applyThornEnchantments(target, shooter)
+        EnchantmentHelper.applyArthropodEnchantments(shooter, target)
+        if (!target.isEntityAlive) return
+        for (effect in source.effects) {
+            val potion = ForgeRegistries.POTIONS.getValue(effect.effectId) ?: continue
+            target.addPotionEffect(
+                PotionEffect(potion, maxOf(0, effect.time * 20), maxOf(0, effect.amplifier), false, !effect.hideParticles),
             )
-            val dist = toEntity.length()
-            if (dist > mData.distance) continue
-            val angle = Math.acos(look.dotProduct(toEntity.normalize()).coerceIn(-1.0, 1.0))
-            if (angle <= halfAngleRad) {
-                entity.attackEntityFrom(damageSource, mData.damage)
+        }
+        val world = shooter.world
+        if (world is WorldServer) {
+            world.spawnParticle(
+                EnumParticleTypes.DAMAGE_INDICATOR,
+                target.posX, target.posY + target.height * 0.5, target.posZ,
+                (damage * 0.5).toInt(), 0.1, 0.0, 0.1, 0.2,
+            )
+        }
+    }
+
+    /** 伤害经由攻击力属性计算（基础值置 0 + 近战伤害），力量/虚弱等效果因此生效（上游 realDamage） */
+    internal fun resolveDamage(damage: Float): Float {
+        val instance = shooter.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE) ?: return damage
+        val oldBase = instance.baseValue
+        val modifier = AttributeModifier(UUID.randomUUID(), "TACZ Melee Damage", damage.toDouble(), 0).setSaved(false)
+        return try {
+            instance.baseValue = 0.0
+            instance.applyModifier(modifier)
+            instance.attributeValue.toFloat()
+        } finally {
+            instance.baseValue = oldBase
+            instance.removeModifier(modifier)
+        }
+    }
+
+    internal companion object {
+        /**
+         * 上游的锥形判定：球心在视线反方向一倍距离处，目标眼睛到球心的距离不小于总距离（排除身后），
+         * 且与视线夹角小于 range_angle 的一半。最远距离由调用方的实体搜索范围（碰撞箱外扩总距离）决定。
+         */
+        @JvmStatic
+        fun isInMeleeCone(eyePos: Vec3d, look: Vec3d, distance: Double, targetEye: Vec3d, rangeAngle: Float): Boolean {
+            val eyeVec = look.normalize().scale(distance)
+            val centrePos = eyePos.subtract(eyeVec)
+            val targetVec = targetEye.subtract(centrePos)
+            val targetLength = targetVec.length()
+            if (targetLength < distance) return false
+            val cos = (targetVec.dotProduct(eyeVec) / (targetLength * distance)).coerceIn(-1.0, 1.0)
+            return Math.toDegrees(Math.acos(cos)) < rangeAngle / 2
+        }
+
+        /** 枪口（刺刀）> 枪托 > 枪械默认近战数据 */
+        @JvmStatic
+        fun resolveSource(iGun: IGun, stack: ItemStack, gunData: GunCombatData): MeleeSource? {
+            for (type in arrayOf(AttachmentType.MUZZLE, AttachmentType.STOCK)) {
+                val attachment = GunDataAccessor.getAttachmentMeleeData(iGun.getAttachmentId(stack, type)) ?: continue
+                return MeleeSource(
+                    attachment.prepTime, attachment.cooldown, attachment.damage, attachment.distance,
+                    attachment.rangeAngle, attachment.knockback, attachment.effects,
+                )
             }
+            val default = gunData.meleeData?.defaultMeleeData ?: return null
+            return MeleeSource(
+                default.prepTime, default.cooldown, default.damage, default.distance,
+                default.rangeAngle, default.knockback, emptyList(),
+            )
         }
     }
 }

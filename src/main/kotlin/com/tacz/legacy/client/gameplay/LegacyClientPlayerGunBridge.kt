@@ -385,12 +385,17 @@ internal object LegacyClientPlayerGunBridge {
             if (operator.getSynIsBolting()) {
                 continue
             }
-            if (operator.getSynMeleeCoolDown() > 0L) {
+            val meleeInput = LegacyClientGunAnimationDriver.determineMeleeInput(stack) ?: continue
+            // 本地判定（切枪/拉栓/冷却/事件）并记录冷却时间；服务端不会把冷却同步回来
+            val before = operator.getDataHolder().meleeTimestamp
+            operator.melee()
+            if (operator.getDataHolder().meleeTimestamp == before) {
                 continue
             }
-            val meleeInput = LegacyClientGunAnimationDriver.determineMeleeInput(stack) ?: continue
-            LegacyClientGunAnimationDriver.triggerIfInitialized(stack, meleeInput)
+            val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
+            TACZClientGunSoundCoordinator.playMeleeSound(player, display, meleeInput)
             TACZNetworkHandler.sendToServer(ClientMessagePlayerMelee())
+            LegacyClientGunAnimationDriver.triggerIfInitialized(stack, meleeInput)
         }
     }
 
