@@ -102,47 +102,53 @@ internal object AmmoBoxInventoryInteractions {
         slotStack: ItemStack,
         player: EntityPlayer,
     ): Boolean {
-        if (boxItem.isAllTypeCreative(ammoBox)) {
+        if (depositIntoBox(ammoBox, boxItem, slot, slotStack) == DepositResult.NOT_HANDLED) {
             return false
         }
-        val slotAmmo = slotStack.item as? IAmmo ?: return false
+        slot.onSlotChanged()
+        player.inventory.itemStack = ammoBox
+        playInsertSound(player)
+        return true
+    }
+
+    internal enum class DepositResult { NOT_HANDLED, INSERTED, BOX_FULL }
+
+    /**
+     * 拿着弹药盒右键一格弹药，与上游 AmmoBoxItem.overrideStackedOnOther 一致：
+     * 类型不符或全类型弹药盒时交给原版处理；弹药盒已满时什么也不放，但照样吞掉这次点击（不交换物品）。
+     */
+    internal fun depositIntoBox(ammoBox: ItemStack, boxItem: IAmmoBox, slot: Slot, slotStack: ItemStack): DepositResult {
+        if (boxItem.isAllTypeCreative(ammoBox)) {
+            return DepositResult.NOT_HANDLED
+        }
+        val slotAmmo = slotStack.item as? IAmmo ?: return DepositResult.NOT_HANDLED
         val slotAmmoId = slotAmmo.getAmmoId(slotStack)
         if (slotAmmoId == DefaultAssets.EMPTY_AMMO_ID) {
-            return false
+            return DepositResult.NOT_HANDLED
         }
         val boxAmmoId = boxItem.getAmmoId(ammoBox)
         if (boxAmmoId != DefaultAssets.EMPTY_AMMO_ID && slotAmmoId != boxAmmoId) {
-            return false
+            return DepositResult.NOT_HANDLED
         }
         // 先确认弹药定义存在再写入弹药盒类型，避免失败时空弹药盒被错误绑定类型
-        val ammoDef = TACZGunPackRuntimeRegistry.getSnapshot().ammos[slotAmmoId] ?: return false
+        val ammoDef = TACZGunPackRuntimeRegistry.getSnapshot().ammos[slotAmmoId] ?: return DepositResult.NOT_HANDLED
         if (boxAmmoId == DefaultAssets.EMPTY_AMMO_ID) {
             boxItem.setAmmoId(ammoBox, slotAmmoId)
         }
         if (boxItem.isCreative(ammoBox)) {
             boxItem.setAmmoCount(ammoBox, Int.MAX_VALUE)
-            slot.onSlotChanged()
-            player.inventory.itemStack = ammoBox
-            playInsertSound(player)
-            return true
+            return DepositResult.INSERTED
         }
         val boxAmmoCount = boxItem.getAmmoCount(ammoBox)
         val levelMultiplier = boxItem.getAmmoLevel(ammoBox) + 1
         val maxSize = ammoDef.stackSize * LegacyConfigManager.server.ammoBoxStackSize * levelMultiplier
-        val needCount = maxSize - boxAmmoCount
-        if (needCount <= 0) {
-            return false
-        }
-        val takeCount = min(slotStack.count, needCount)
+        val takeCount = min(slotStack.count, maxSize - boxAmmoCount)
         if (takeCount <= 0) {
-            return false
+            return DepositResult.BOX_FULL
         }
         slot.decrStackSize(takeCount)
         boxItem.setAmmoCount(ammoBox, boxAmmoCount + takeCount)
-        slot.onSlotChanged()
-        player.inventory.itemStack = ammoBox
-        playInsertSound(player)
-        return true
+        return DepositResult.INSERTED
     }
 
     private fun playInsertSound(player: EntityPlayer) {

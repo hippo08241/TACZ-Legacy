@@ -56,4 +56,38 @@ class AmmoBoxInventoryInteractionsTest {
         assertEquals(1, AmmoBoxInventoryInteractions.insertableCount(singleItem, stack))
         assertEquals(0, AmmoBoxInventoryInteractions.insertableCount(normal, ItemStack.EMPTY))
     }
+
+    @Test
+    fun `full ammo box keeps the slot untouched but still consumes the click`() {
+        val inventory = InventoryBasic("test", false, 1)
+        val slot = Slot(inventory, 0, 0, 0)
+        val box = ItemStack(LegacyItems.AMMO_BOX)
+        val stackSize = TACZGunPackRuntimeRegistry.getSnapshot().ammos.getValue(ResourceLocation("tacz", "556x45")).stackSize
+        val capacity = stackSize * com.tacz.legacy.common.config.LegacyConfigManager.server.ammoBoxStackSize
+        LegacyItems.AMMO_BOX.setAmmoId(box, ResourceLocation("tacz", "556x45"))
+        LegacyItems.AMMO_BOX.setAmmoCount(box, capacity - 5)
+
+        inventory.setInventorySlotContents(0, ammo(20))
+        assertEquals(
+            AmmoBoxInventoryInteractions.DepositResult.INSERTED,
+            AmmoBoxInventoryInteractions.depositIntoBox(box, LegacyItems.AMMO_BOX, slot, slot.stack),
+        )
+        assertEquals(15, slot.stack.count)
+        assertEquals(capacity, LegacyItems.AMMO_BOX.getAmmoCount(box))
+
+        // 已满：上游不取弹药，也不让原版把弹药盒和弹药互换
+        assertEquals(
+            AmmoBoxInventoryInteractions.DepositResult.BOX_FULL,
+            AmmoBoxInventoryInteractions.depositIntoBox(box, LegacyItems.AMMO_BOX, slot, slot.stack),
+        )
+        assertEquals(15, slot.stack.count)
+        assertEquals(capacity, LegacyItems.AMMO_BOX.getAmmoCount(box))
+
+        // 类型不同：交给原版处理
+        inventory.setInventorySlotContents(0, ItemStack(LegacyItems.AMMO, 10).apply { LegacyItems.AMMO.setAmmoId(this, ResourceLocation("tacz", "9mm")) })
+        assertEquals(
+            AmmoBoxInventoryInteractions.DepositResult.NOT_HANDLED,
+            AmmoBoxInventoryInteractions.depositIntoBox(box, LegacyItems.AMMO_BOX, slot, slot.stack),
+        )
+    }
 }
