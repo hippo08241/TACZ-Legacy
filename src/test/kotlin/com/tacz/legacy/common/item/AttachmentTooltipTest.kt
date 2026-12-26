@@ -75,6 +75,24 @@ class AttachmentTooltipTest {
     }
 
     @Test
+    fun `function based modifiers are evaluated in the sandbox`() {
+        // ammo_mod_he：head_shot / pierce 用 "y = 1"，其余是倍率
+        val modifiers = TACZGunPackRuntimeRegistry.getSnapshot().attachments.getValue(ResourceLocation("tacz", "ammo_mod_he")).data.modifiers
+        assertEquals(
+            listOf(
+                AttachmentModifierTooltip.Line(TextFormatting.GOLD, "tooltip.tacz.attachment.explosion"),
+                AttachmentModifierTooltip.Line(TextFormatting.RED, "tooltip.tacz.attachment.weight.increase"),
+                AttachmentModifierTooltip.Line(TextFormatting.RED, "tooltip.tacz.attachment.armor_ignore.decrease"),
+                AttachmentModifierTooltip.Line(TextFormatting.GREEN, "tooltip.tacz.attachment.aim_inaccuracy.increase"),
+                AttachmentModifierTooltip.Line(TextFormatting.RED, "tooltip.tacz.attachment.head_shot.decrease"),
+                AttachmentModifierTooltip.Line(TextFormatting.RED, "tooltip.tacz.attachment.pierce.decrease"),
+                AttachmentModifierTooltip.Line(TextFormatting.RED, "tooltip.tacz.attachment.rpm.decrease"),
+            ),
+            AttachmentModifierTooltip.lines(modifiers, defaultFireSoundDistance = 64),
+        )
+    }
+
+    @Test
     fun `legacy ads_addend and weight fields still produce lines`() {
         val modifiers = TACZGunPackRuntimeRegistry.getSnapshot().attachments.getValue(ResourceLocation("tacz", "scope_98k")).data.modifiers
         assertEquals(
