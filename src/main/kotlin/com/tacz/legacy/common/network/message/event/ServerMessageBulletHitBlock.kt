@@ -1,7 +1,7 @@
 package com.tacz.legacy.common.network.message.event
 
-import com.tacz.legacy.client.particle.LegacyBulletClientEffects
 import io.netty.buffer.ByteBuf
+import net.minecraftforge.fml.common.network.ByteBufUtils
 import net.minecraft.client.Minecraft
 import net.minecraft.util.EnumFacing
 import net.minecraft.util.math.BlockPos
@@ -19,13 +19,32 @@ public class ServerMessageBulletHitBlock() : IMessage {
     private var hitX: Double = 0.0
     private var hitY: Double = 0.0
     private var hitZ: Double = 0.0
+    /** 上游 1.2.0：客户端按弹药/枪显示决定碎屑数量、额外粒子、弹孔开关与颜色 */
+    private var ammoId: String = ""
+    private var gunId: String = ""
+    private var gunDisplayId: String = ""
+    private var incendiary: Boolean = false
 
-    public constructor(blockPos: BlockPos, side: EnumFacing, hitX: Double, hitY: Double, hitZ: Double) : this() {
+    public constructor(
+        blockPos: BlockPos,
+        side: EnumFacing,
+        hitX: Double,
+        hitY: Double,
+        hitZ: Double,
+        ammoId: String = "",
+        gunId: String = "",
+        gunDisplayId: String = "",
+        incendiary: Boolean = false,
+    ) : this() {
         this.blockPos = blockPos
         this.sideIndex = side.index
         this.hitX = hitX
         this.hitY = hitY
         this.hitZ = hitZ
+        this.ammoId = ammoId
+        this.gunId = gunId
+        this.gunDisplayId = gunDisplayId
+        this.incendiary = incendiary
     }
 
     override fun fromBytes(buf: ByteBuf) {
@@ -34,6 +53,10 @@ public class ServerMessageBulletHitBlock() : IMessage {
         hitX = buf.readDouble()
         hitY = buf.readDouble()
         hitZ = buf.readDouble()
+        ammoId = ByteBufUtils.readUTF8String(buf)
+        gunId = ByteBufUtils.readUTF8String(buf)
+        gunDisplayId = ByteBufUtils.readUTF8String(buf)
+        incendiary = buf.readBoolean()
     }
 
     override fun toBytes(buf: ByteBuf) {
@@ -42,17 +65,25 @@ public class ServerMessageBulletHitBlock() : IMessage {
         buf.writeDouble(hitX)
         buf.writeDouble(hitY)
         buf.writeDouble(hitZ)
+        ByteBufUtils.writeUTF8String(buf, ammoId)
+        ByteBufUtils.writeUTF8String(buf, gunId)
+        ByteBufUtils.writeUTF8String(buf, gunDisplayId)
+        buf.writeBoolean(incendiary)
     }
 
     public class Handler : IMessageHandler<ServerMessageBulletHitBlock, IMessage?> {
         override fun onMessage(message: ServerMessageBulletHitBlock, ctx: MessageContext): IMessage? {
             Minecraft.getMinecraft().addScheduledTask {
-                LegacyBulletClientEffects.onBulletHitBlock(
-                    message.blockPos,
+                val world = Minecraft.getMinecraft().world ?: return@addScheduledTask
+                com.tacz.legacy.client.particle.HitBlockEffectHandler.handle(
+                    world,
+                    net.minecraft.util.math.Vec3d(message.hitX, message.hitY, message.hitZ),
                     EnumFacing.byIndex(message.sideIndex),
-                    message.hitX,
-                    message.hitY,
-                    message.hitZ,
+                    message.blockPos,
+                    message.ammoId,
+                    message.gunId,
+                    message.gunDisplayId,
+                    message.incendiary,
                 )
             }
             return null

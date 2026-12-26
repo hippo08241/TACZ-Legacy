@@ -409,7 +409,13 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 }
                 // 弹孔与点燃特效；方块已被击碎时客户端也不会显示，干脆不发
                 if (!destroyed) {
-                    sendHitBlockEffect(ServerMessageBulletHitBlock(blockPos, result.sideHit, hitPos.x, hitPos.y, hitPos.z), hitPos)
+                    sendHitBlockEffect(
+                        ServerMessageBulletHitBlock(
+                            blockPos, result.sideHit, hitPos.x, hitPos.y, hitPos.z,
+                            ammoId.toString(), gunId.toString(), gunDisplayId.toString(), igniteEntity,
+                        ),
+                        hitPos,
+                    )
                 }
                 val worldServer = world as? WorldServer
                 if (igniteBlock) {
@@ -720,12 +726,17 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
 
         if (world.isRemote) {
             LegacyBulletClientEffects.tickBulletWhiz(this)
+            // 上游 AmmoParticleSpawner：飞行拖尾粒子
+            com.tacz.legacy.client.particle.AmmoParticleSpawner.tick(this)
         }
 
         // ---- 阻力与重力 (只用 TACZ 的参数，不叠加 vanilla 0.99f) ----
         var frictionFactor = friction
         var gravityValue = bulletGravity
         if (isInWater) {
+            if (world.isRemote) {
+                com.tacz.legacy.client.particle.AmmoParticleSpawner.spawnBubbles(this, posX, posY, posZ, motionX, motionY, motionZ)
+            }
             frictionFactor = 0.4f
             gravityValue *= 0.6f
         }

@@ -63,9 +63,14 @@ internal class BulletHoleParticle(
     private val face: EnumFacing,
     private val blockPos: BlockPos,
     private val blockState: IBlockState,
+    /** 上游：弹孔先以枪/弹药的曳光颜色发热发光，30 tick 内冷却成黑色 */
+    private val tintRed: Float = 0.1f,
+    private val tintGreen: Float = 0.1f,
+    private val tintBlue: Float = 0.1f,
 ) : Particle(worldIn, xCoordIn, yCoordIn, zCoordIn) {
-    private val uo: Float
-    private val vo: Float
+    private val uOffset: Int
+    private val vOffset: Int
+    private val surfaceOffset: Double
 
     init {
         canCollide = false
@@ -73,16 +78,20 @@ internal class BulletHoleParticle(
         motionY = 0.0
         motionZ = 0.0
         particleGravity = 0.0f
-        particleMaxAge = LegacyConfigManager.client.bulletHoleParticleLife.coerceAtLeast(1)
+        // 上游：寿命 = 配置值 + 随机(配置值/2)
+        val configLife = LegacyConfigManager.client.bulletHoleParticleLife
+        particleMaxAge = if (configLife <= 1) configLife.coerceAtLeast(1) else configLife + rand.nextInt(configLife / 2)
         particleAlpha = 0.9f
         particleScale = 0.05f
-        particleRed = 0.1f
-        particleGreen = 0.1f
-        particleBlue = 0.1f
+        particleRed = tintRed
+        particleGreen = tintGreen
+        particleBlue = tintBlue
         val sprite: TextureAtlasSprite = Minecraft.getMinecraft().blockRendererDispatcher.blockModelShapes.getTexture(blockState)
         setParticleTexture(sprite)
-        uo = rand.nextFloat() * 3.0f
-        vo = rand.nextFloat() * 3.0f
+        // 上游：取方块材质里随机的一个像素
+        uOffset = rand.nextInt(16)
+        vOffset = rand.nextInt(16)
+        surfaceOffset = rand.nextFloat() * 0.005 + 0.005
     }
 
     override fun getFXLayer(): Int = 1
@@ -114,15 +123,14 @@ internal class BulletHoleParticle(
         rotationXZ: Float,
     ) {
         val sprite = particleTexture ?: return
-        // 取方块材质中 4x4 像素的一小块
-        val minU = sprite.getInterpolatedU((uo * 4.0f).toDouble())
-        val maxU = sprite.getInterpolatedU(((uo + 1.0f) * 4.0f).toDouble())
-        val minV = sprite.getInterpolatedV((vo * 4.0f).toDouble())
-        val maxV = sprite.getInterpolatedV(((vo + 1.0f) * 4.0f).toDouble())
+        val minU = sprite.getInterpolatedU(uOffset.toDouble())
+        val maxU = sprite.getInterpolatedU((uOffset + 1).toDouble())
+        val minV = sprite.getInterpolatedV(vOffset.toDouble())
+        val maxV = sprite.getInterpolatedV((vOffset + 1).toDouble())
 
         val size = particleScale.toDouble()
         // 略微偏离表面防止 Z-fighting
-        val offset = 0.005
+        val offset = surfaceOffset
         val cx = posX - Particle.interpPosX + face.xOffset * offset
         val cy = posY - Particle.interpPosY + face.yOffset * offset
         val cz = posZ - Particle.interpPosZ + face.zOffset * offset
@@ -134,9 +142,14 @@ internal class BulletHoleParticle(
             EnumFacing.Axis.Z -> Axes(size, 0.0, 0.0, 0.0, size, 0.0)
         }
 
-        val light = getBrightnessForRender(partialTicks)
-        val skyLight = light shr 16 and 65535
-        val blockLight = light and 65535
+        // 上游：0~30 tick 内亮度从 15 降到 0，颜色随之从曳光颜色变黑
+        val glow = maxOf(15 - particleAge / 2, 0)
+        val skyLight = glow * 16
+        val blockLight = glow * 16
+        val colorPercent = glow / 15.0f
+        val red = particleRed * colorPercent
+        val green = particleGreen * colorPercent
+        val blue = particleBlue * colorPercent
         val corners = arrayOf(
             doubleArrayOf(-1.0, -1.0, maxU.toDouble(), maxV.toDouble()),
             doubleArrayOf(-1.0, 1.0, maxU.toDouble(), minV.toDouble()),
@@ -155,7 +168,7 @@ internal class BulletHoleParticle(
                     cz + az * corner[0] + bz * corner[1],
                 )
                     .tex(corner[2], corner[3])
-                    .color(particleRed, particleGreen, particleBlue, particleAlpha)
+                    .color(red, green, blue, particleAlpha)
                     .lightmap(skyLight, blockLight)
                     .endVertex()
             }
