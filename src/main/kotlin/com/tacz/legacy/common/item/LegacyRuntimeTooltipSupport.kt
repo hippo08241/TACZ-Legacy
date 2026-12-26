@@ -19,7 +19,7 @@ import com.tacz.legacy.common.resource.TACZGunIndexDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZGunPropertyResolver
-import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
+import com.tacz.legacy.common.resource.SnapshotScopedCache
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
@@ -28,7 +28,6 @@ import net.minecraft.util.text.TextFormatting
 import net.minecraft.util.text.translation.I18n
 import java.text.DecimalFormat
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 
 internal object LegacyRuntimeTooltipSupport {
     internal const val ATTACHMENT_ID_TAG: String = "AttachmentId"
@@ -62,8 +61,10 @@ internal object LegacyRuntimeTooltipSupport {
 
     private const val BUILTIN_ATTACHMENT_TOOLTIP_KEY: String = "tooltip.tacz.attachment.builtin"
 
-    @Volatile
-    private var supportGunCache: Pair<TACZRuntimeSnapshot, MutableMap<ResourceLocation, List<ResourceLocation>>>? = null
+    private val supportGunCache = SnapshotScopedCache<ResourceLocation, List<ResourceLocation>>()
+
+    /** 配件属性修改文本：上游在加载时由 initComponents 算一次，这里按数据版本缓存，避免每帧重新求值。 */
+    private val modifierLineCache = SnapshotScopedCache<Pair<ResourceLocation, Int>, List<AttachmentModifierTooltip.Line>>()
 
     internal data class HeatInfo(
         val current: Float,
@@ -267,7 +268,10 @@ internal object LegacyRuntimeTooltipSupport {
                 }
             }
             val defaultDistance = LegacyConfigManager.common.defaultGunFireSoundDistance.coerceAtLeast(0)
-            AttachmentModifierTooltip.lines(attachment.data.modifiers, defaultDistance).forEach { line ->
+            val modifierLines = modifierLineCache.get(snapshot, attachmentId to defaultDistance) {
+                AttachmentModifierTooltip.lines(attachment.data.modifiers, defaultDistance)
+            }
+            modifierLines.forEach { line ->
                 tooltip += "${line.color}${localizedLabel(line.key, line.key)}"
             }
         }
@@ -301,9 +305,7 @@ internal object LegacyRuntimeTooltipSupport {
     /** 能装这个配件的枪；同一份运行时数据内缓存（上游缓存 5 秒）。 */
     internal fun supportGunIds(attachmentId: ResourceLocation): List<ResourceLocation> {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        val cache = supportGunCache?.takeIf { it.first === snapshot }?.second
-            ?: ConcurrentHashMap<ResourceLocation, List<ResourceLocation>>().also { supportGunCache = snapshot to it }
-        return cache.getOrPut(attachmentId) { TACZGunPackPresentation.compatibleGunIds(snapshot, attachmentId) }
+        return supportGunCache.get(snapshot, attachmentId) { TACZGunPackPresentation.compatibleGunIds(snapshot, attachmentId) }
     }
 
     internal fun rgbToHex(rgb: Int): String = String.format(Locale.ROOT, "#%02X%02X%02X", rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF)

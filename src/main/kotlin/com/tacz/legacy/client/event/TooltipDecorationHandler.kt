@@ -9,7 +9,7 @@ import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.item.TooltipMarkers
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
+import com.tacz.legacy.common.resource.SnapshotScopedCache
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
 import net.minecraft.client.renderer.GlStateManager
@@ -31,8 +31,7 @@ internal object TooltipDecorationHandler {
     private const val SUPPORT_HEADER_BACKGROUND: Int = 0x8F00B0FF.toInt()
     private const val SUPPORT_HEADER_TEXT: Int = 0xE3F2FD
 
-    @Volatile
-    private var stackCache: Pair<TACZRuntimeSnapshot, MutableMap<String, ItemStack>>? = null
+    private val stackCache = SnapshotScopedCache<String, ItemStack>()
 
     @SubscribeEvent
     fun onPostBackground(event: RenderTooltipEvent.PostBackground) {
@@ -102,12 +101,8 @@ internal object TooltipDecorationHandler {
             ItemStack(LegacyItems.MODERN_KINETIC_GUN).also { LegacyItems.MODERN_KINETIC_GUN.setGunId(it, gunId) }
         }
 
-    private inline fun cachedStack(key: String, create: () -> ItemStack): ItemStack {
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        val cache = stackCache?.takeIf { it.first === snapshot }?.second
-            ?: HashMap<String, ItemStack>().also { stackCache = snapshot to it }
-        return cache.getOrPut(key, create)
-    }
+    private fun cachedStack(key: String, create: () -> ItemStack): ItemStack =
+        stackCache.get(TACZGunPackRuntimeRegistry.getSnapshot(), key, create)
 
     private fun renderItem(stack: ItemStack, x: Int, y: Int) {
         val renderItem = Minecraft.getMinecraft().renderItem
