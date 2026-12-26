@@ -402,7 +402,7 @@ internal object LegacyClientShootCoordinator {
             TACZClientGunSoundCoordinator.playShootSound(player, display, gunData)
         }
         MinecraftForge.EVENT_BUS.post(GunFirePostEvent(player, stack, Side.CLIENT))
-        FirstPersonRenderGunEvent.onShoot()
+        FirstPersonRenderGunEvent.onShoot(player, stack)
         TACZCameraRecoilHandler.onLocalGunFire(player, stack)
     }
 

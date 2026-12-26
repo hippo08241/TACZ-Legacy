@@ -76,6 +76,10 @@ internal object ConfigDefinitions {
             ClientConfigValues::disableMovementAttributeFov,
         ),
         BooleanOption(
+            "RenderMuzzleSmoke", "render", "Whether or not to render the renew (snowstorm particle) muzzle smoke. Disable this if translucent smoke has issues with shaders.",
+            ClientConfigValues::renderMuzzleSmoke,
+        ),
+        BooleanOption(
             "DisableThirdPersonOffhandAndHotbarGunRender", "render", "Disable rendering guns in the offhand and hotbar on the player's body in third person.",
             ClientConfigValues::disableThirdPersonOffhandAndHotbarGunRender,
         ),

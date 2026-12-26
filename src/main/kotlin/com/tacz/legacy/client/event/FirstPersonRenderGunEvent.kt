@@ -34,6 +34,7 @@ import com.tacz.legacy.util.math.SecondOrderDynamics
 import net.minecraft.client.Minecraft
 import net.minecraft.client.entity.EntityPlayerSP
 import net.minecraft.client.renderer.GlStateManager
+import net.minecraft.client.renderer.OpenGlHelper
 import net.minecraft.util.EnumHand
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.math.MathHelper
@@ -155,9 +156,12 @@ internal object FirstPersonRenderGunEvent {
      * procedural-recoil animation can phase in.
      */
     @JvmStatic
-    fun onShoot() {
+    fun onShoot(shooter: net.minecraft.entity.EntityLivingBase, stack: net.minecraft.item.ItemStack) {
         shootTimeStamp = GunTime.nowMillis()
         MuzzleFlashRender.onShoot()
+        // renew 枪口粒子：第一人称入队；第三人称视角下由第三人称持枪渲染消费
+        com.tacz.legacy.client.particle.MuzzleParticleManager.onShoot(stack)
+        com.tacz.legacy.client.particle.ThirdPersonMuzzleParticleManager.onShoot(shooter, stack)
     }
 
     @JvmStatic
@@ -493,6 +497,8 @@ internal object FirstPersonRenderGunEvent {
         val partialTicks = prepared.partialTicks
 
         GlStateManager.pushMatrix()
+        // 第一人称粒子的基准矩阵（上游 captureBasePose：渲染枪体前的入口矩阵）
+        val particleBasePose = if (!bloomOnly) captureModelView() else null
         if (handCameraRotation != null) {
             positioningMatrixBuffer.clear()
             Matrix4f().rotation(handCameraRotation).get(positioningMatrixBuffer)
@@ -574,12 +580,31 @@ internal object FirstPersonRenderGunEvent {
 
                 if (!bloomOnly) {
                     val previousBeamContext = BeamRenderer.pushRenderContext(BeamRenderer.RenderContext.FIRST_PERSON)
+                    // renew 开火瞬间提亮第一人称枪模的方块光（上游 getFirstPersonModelLight）
+                    val previousLightX = OpenGlHelper.lastBrightnessX
+                    val previousLightY = OpenGlHelper.lastBrightnessY
+                    val boostedBlock = com.tacz.legacy.client.particle.MuzzleParticleManager.firstPersonBlockLight(
+                        prepared.displayId, (previousLightX / 16f).toInt().coerceIn(0, 15),
+                    )
+                    val lightBoosted = boostedBlock * 16f > previousLightX
+                    if (lightBoosted) {
+                        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, boostedBlock * 16f, previousLightY)
+                    }
                     try {
                         model.render(prepared.stack)
                     } finally {
                         BeamRenderer.popRenderContext(previousBeamContext)
+                        if (lightBoosted) {
+                            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousLightX, previousLightY)
+                        }
                     }
                     cacheMuzzleRenderOffset(model, partialTicks)
+                    // 创建并绑定第一人称枪口粒子，并在手部 pass 中绘制（枪烟投递到世界）
+                    if (particleBasePose != null) {
+                        com.tacz.legacy.client.particle.FirstPersonMuzzleHooks.afterGunRendered(
+                            particleBasePose, captureMuzzleBoneMatrix(model),
+                        )
+                    }
                     if (inlineBloom) {
                         val renderedInlineBloom = TACZBloomBridge.renderInlineFirstPersonBloom(prepared.registeredTexture) {
                             model.renderBloom(prepared.stack)
@@ -920,6 +945,28 @@ internal object FirstPersonRenderGunEvent {
         val rotation = MathUtil.multiplyQuaternion(model.cameraAnimationObject.rotationQuaternion, cameraAnimationMultiplier(stack))
         model.cleanCameraAnimationTransform()
         return Quaternionf(rotation)
+    }
+
+    private fun captureModelView(): Matrix4f {
+        muzzleMatrixBuffer.clear()
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, muzzleMatrixBuffer)
+        muzzleMatrixBuffer.rewind()
+        return Matrix4f().set(muzzleMatrixBuffer)
+    }
+
+    /** 枪口骨骼（含当前动画变换）在手部视图空间中的矩阵；没有枪口定位骨骼时为 null */
+    private fun captureMuzzleBoneMatrix(model: BedrockGunModel): Matrix4f? {
+        val muzzlePath = model.muzzleFlashPosPath
+        if (muzzlePath == null || muzzlePath.isEmpty()) {
+            return null
+        }
+        GlStateManager.pushMatrix()
+        try {
+            muzzlePath.forEach(BedrockPart::translateAndRotateAndScale)
+            return captureModelView()
+        } finally {
+            GlStateManager.popMatrix()
+        }
     }
 
     private fun cacheMuzzleRenderOffset(model: BedrockGunModel, partialTicks: Float) {

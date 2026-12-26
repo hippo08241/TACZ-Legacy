@@ -180,6 +180,9 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             val previousBeamContext = BeamRenderer.pushRenderContext(beamRenderContext)
             try {
                 runtimeModel.render(stack)
+                if (transformType == ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND) {
+                    captureThirdPersonMuzzle(stack, runtimeModel)
+                }
             } finally {
                 BeamRenderer.popRenderContext(previousBeamContext)
                 ShellRender.isSelf = false
@@ -204,6 +207,28 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         GlStateManager.disableBlend()
         GlStateManager.disableRescaleNormal()
         GlStateManager.popMatrix()
+    }
+
+    private val muzzleCaptureBuffer = org.lwjgl.BufferUtils.createFloatBuffer(16)
+
+    /** 上游 captureThirdPersonMuzzle：把持枪者枪口的模型视图矩阵换算成世界变换，驱动第三人称枪口粒子 */
+    private fun captureThirdPersonMuzzle(stack: ItemStack, model: BedrockGunModel) {
+        val entity = MuzzleFlashRender.currentLayerEntity ?: return
+        if (stack !== entity.heldItemMainhand || !com.tacz.legacy.client.particle.ParticleEventHandler.isWorldEntityPass) return
+        val muzzlePath = model.muzzleFlashPosPath
+        if (muzzlePath == null || muzzlePath.isEmpty()) return
+        GlStateManager.pushMatrix()
+        val modelView = try {
+            muzzlePath.forEach { it.translateAndRotateAndScale() }
+            muzzleCaptureBuffer.clear()
+            org.lwjgl.opengl.GL11.glGetFloat(org.lwjgl.opengl.GL11.GL_MODELVIEW_MATRIX, muzzleCaptureBuffer)
+            muzzleCaptureBuffer.rewind()
+            org.joml.Matrix4f().set(muzzleCaptureBuffer)
+        } finally {
+            GlStateManager.popMatrix()
+        }
+        val world = com.tacz.legacy.client.particle.ParticleCamera.modelViewToWorld(modelView) ?: return
+        com.tacz.legacy.client.particle.ThirdPersonMuzzleParticleManager.onMuzzleRendered(entity, world)
     }
 
     /**

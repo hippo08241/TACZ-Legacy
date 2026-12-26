@@ -16,7 +16,8 @@
     "client.MinecraftMixin",
     "client.ItemRendererMixin",
     "client.ModelBipedGunPoseMixin",
-    "client.LayerHeldItemMixin"
+    "client.LayerHeldItemMixin",
+    "client.ActiveRenderInfoAccessor"
   ],
   "server": []
 }

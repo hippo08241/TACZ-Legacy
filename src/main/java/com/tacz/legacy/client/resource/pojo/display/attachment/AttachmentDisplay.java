@@ -40,6 +40,9 @@ public class AttachmentDisplay {
     /** 未开镜时瞄具的高度补偿（模型像素单位，开镜过程中按 ads_path.y 逐渐归零）。 */
     @SerializedName("idle_scope_height_adjust")
     private float idleScopeHeightAdjust = 0;
+    /** 枪口配件：renew 枪口粒子沿枪口方向前移的距离（Blockbench 单位） */
+    @SerializedName("muzzle_flash_offset")
+    private float muzzleFlashOffset = 0.0f;
 
     @Nullable
     @SerializedName("zoom")
@@ -103,6 +106,10 @@ public class AttachmentDisplay {
         return idleScopeHeightAdjust;
     }
 
+    public float getMuzzleFlashOffset() {
+        return muzzleFlashOffset;
+    }
+
     public boolean isShowMuzzle() {
         return showMuzzle;
     }
@@ -152,6 +159,9 @@ public class AttachmentDisplay {
      * Post-deserialization texture path conversion.
      */
     public void init() {
+        if (!Float.isFinite(muzzleFlashOffset) || muzzleFlashOffset < 0.0f) {
+            muzzleFlashOffset = 0.0f;
+        }
         if (slotTextureLocation != null) {
             slotTextureLocation = expandTexturePath(slotTextureLocation);
         }

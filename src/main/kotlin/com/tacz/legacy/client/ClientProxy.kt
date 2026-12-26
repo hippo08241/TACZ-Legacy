@@ -82,6 +82,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(FirstPersonRenderGunEvent::class.java)
         MinecraftForge.EVENT_BUS.register(TACZCameraRecoilHandler::class.java)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.renderer.other.GunHurtBobTweak::class.java)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.particle.ParticleEventHandler::class.java)
     }
 
     override fun preInit(): Unit {

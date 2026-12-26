@@ -61,6 +61,7 @@ internal data class ClientConfigValues(
     var disableInteractHudText: Boolean = false,
     var damageCounterResetTime: Int = 2000,
     var disableMovementAttributeFov: Boolean = true,
+    var renderMuzzleSmoke: Boolean = true,
     var gunHurtBobMultiplier: Double = 0.1,
     var disableThirdPersonOffhandAndHotbarGunRender: Boolean = false,
     var enableTaczIdInTooltip: Boolean = true,

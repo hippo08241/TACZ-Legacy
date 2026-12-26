@@ -20,6 +20,7 @@ import com.tacz.legacy.client.resource.pojo.animation.bedrock.SoundEffectKeyfram
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay
 import com.tacz.legacy.client.resource.pojo.display.block.BlockDisplay
+import com.tacz.legacy.client.particle.snowstorm.SnowstormDefinition
 import com.tacz.legacy.client.resource.pojo.display.gun.AdsPreset
 import com.tacz.legacy.client.resource.pojo.display.gun.DefaultAnimationType
 import com.tacz.legacy.client.resource.pojo.display.gun.GunDisplay
@@ -147,6 +148,9 @@ internal object TACZClientAssetManager {
     /** ADS presets (assets/<ns>/ads_presets/<path>.json) keyed by preset id, e.g. tacz:renew. */
     private val adsPresets = LinkedHashMap<ResourceLocation, AdsPreset>()
 
+    /** Snowstorm particle definitions (assets/<ns>/particle_definitions/<path>.particle.json) keyed by id. */
+    private val particleDefinitions = LinkedHashMap<ResourceLocation, SnowstormDefinition>()
+
     /** Cached ClientAttachmentIndex objects, keyed by attachment ResourceLocation. */
     private val attachmentIndices = LinkedHashMap<ResourceLocation, ClientAttachmentIndex>()
 
@@ -172,6 +176,7 @@ internal object TACZClientAssetManager {
     fun getGunDisplayInstance(displayId: ResourceLocation): GunDisplayInstance? = gunDisplayInstances[displayId]
     fun getAttachmentIndex(attachmentId: ResourceLocation): ClientAttachmentIndex? = attachmentIndices[attachmentId]
     fun getAdsPreset(id: ResourceLocation): AdsPreset? = adsPresets[id]
+    fun getParticleDefinition(id: ResourceLocation): SnowstormDefinition? = particleDefinitions[id]
     fun getAmmoShellRenderAsset(ammoId: ResourceLocation): ShellRenderAsset? {
         if (ammoShellRenderAssets.containsKey(ammoId)) {
             return ammoShellRenderAssets[ammoId]
@@ -221,6 +226,8 @@ internal object TACZClientAssetManager {
             display.hudTextureLocation?.let(neededTextures::add)
             display.hudEmptyTextureLocation?.let(neededTextures::add)
             display.muzzleFlash?.texture?.let(neededTextures::add)
+            display.shellEjection?.modelLocation?.let(neededModels::add)
+            display.shellEjection?.modelTexture?.let(neededTextures::add)
             val scriptLoc = display.stateMachineLocation ?: ResourceLocation("tacz", "default_state_machine")
             neededScripts.add(scriptLoc)
         }
@@ -267,12 +274,15 @@ internal object TACZClientAssetManager {
         parseAmmoDisplayDefinitions(snapshot.ammoDisplays)
         parseAttachmentDisplayDefinitions(snapshot.attachmentDisplays)
         parseBlockDisplayDefinitions(snapshot.blockDisplays)
-        val loadPlan = buildAssetLoadPlan(
+        loadParticleDefinitions()
+        val basePlan = buildAssetLoadPlan(
             gunDisplays = gunDisplays.values,
             ammoDisplays = ammoDisplays.values,
             attachmentDisplays = attachmentDisplays.values,
             blockDisplays = blockDisplays.values,
         )
+        // 粒子贴图随定义一起加载
+        val loadPlan = basePlan.copy(textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture })
 
         // Load assets from each pack
         for (pack in snapshot.packs.values) {
@@ -370,6 +380,7 @@ internal object TACZClientAssetManager {
         pendingScriptSources.clear()
         attachmentIndices.clear()
         adsPresets.clear()
+        particleDefinitions.clear()
         gunDisplayInstances.clear()
         ammoShellRenderAssets.clear()
         TACZAudioRuntime.clear()
@@ -440,6 +451,43 @@ internal object TACZClientAssetManager {
                 }
             } catch (e: Exception) {
                 TACZLegacy.logger.warn(MARKER, "Failed to parse ADS preset: {}", presetId, e)
+            }
+        }
+    }
+
+    /**
+     * 上游 SBM ParticleDefinitionLoader：读取 renew 枪口效果引用的粒子定义（火光/枪烟 × 第一/第三人称）。
+     * 文件名即定义 id（`tacz:muzzle_flash` → `assets/tacz/particle_definitions/muzzle_flash.particle.json`）。
+     */
+    private fun loadParticleDefinitions() {
+        val needed = LinkedHashSet<ResourceLocation>()
+        for (display in gunDisplays.values) {
+            val muzzleFlash = display.muzzleFlash ?: continue
+            if (!muzzleFlash.isRenew) continue
+            muzzleFlash.firstPersonFlashId?.let(needed::add)
+            muzzleFlash.firstPersonSmokeId?.let(needed::add)
+            muzzleFlash.thirdPersonFlashId?.let(needed::add)
+            muzzleFlash.thirdPersonSmokeId?.let(needed::add)
+        }
+        for (id in needed) {
+            if (particleDefinitions.containsKey(id)) continue
+            val relative = "particle_definitions/${id.path}.particle.json"
+            val stream = openPackAsset(ResourceLocation(id.namespace, relative))
+                ?: openClasspathResource("assets/${id.namespace}/$relative")
+                ?: openClasspathResource("$DEFAULT_PACK_CLASSPATH_ROOT/assets/${id.namespace}/$relative")
+            if (stream == null) {
+                TACZLegacy.logger.warn(MARKER, "Missing particle definition: {}", id)
+                continue
+            }
+            try {
+                val json = stream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+                    val jsonReader = JsonReader(reader)
+                    jsonReader.isLenient = true
+                    com.google.gson.JsonParser().parse(jsonReader).asJsonObject
+                }
+                particleDefinitions[id] = SnowstormDefinition.parse(json, id)
+            } catch (e: Exception) {
+                TACZLegacy.logger.warn(MARKER, "Failed to parse particle definition: {}", id, e)
             }
         }
     }

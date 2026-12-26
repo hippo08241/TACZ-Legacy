@@ -48,6 +48,7 @@ public class ServerMessageGunFire() : IMessage {
                     MinecraftForge.EVENT_BUS.post(GunFireEvent(entity, message.gunItemStack, Side.CLIENT))
                     // 其他玩家开火：记录时间戳，第三人称下其手中枪口显示火焰
                     com.tacz.legacy.client.model.functional.MuzzleFlashRender.onEntityShoot(entity)
+                    com.tacz.legacy.client.particle.ThirdPersonMuzzleParticleManager.onShoot(entity, message.gunItemStack)
                 }
             }
             return null

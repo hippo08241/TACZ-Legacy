@@ -37,6 +37,7 @@ public class ClientAttachmentIndex {
     private boolean showMuzzle;
     private boolean showMount = true;
     private float idleScopeHeightAdjust = 0;
+    private float muzzleFlashOffset = 0;
     private float[] zoom = new float[]{1.0f};
     private int[] views = new int[]{1};
     private boolean scope;
@@ -58,6 +59,7 @@ public class ClientAttachmentIndex {
         index.showMuzzle = display.isShowMuzzle();
         index.showMount = display.isShowMount();
         index.idleScopeHeightAdjust = display.getIdleScopeHeightAdjust();
+        index.muzzleFlashOffset = display.getMuzzleFlashOffset();
         index.zoom = normalizeZoom(display.getZoom());
         index.views = normalizeViews(display.getViews());
         index.scope = display.isScope();
@@ -191,6 +193,10 @@ public class ClientAttachmentIndex {
 
     public float getIdleScopeHeightAdjust() {
         return idleScopeHeightAdjust;
+    }
+
+    public float getMuzzleFlashOffset() {
+        return muzzleFlashOffset;
     }
 
     public boolean isShowMuzzle() {

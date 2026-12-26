@@ -68,6 +68,15 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
         TP_SHOOT_TIMESTAMPS.put(entity, GunTime.nowMillis());
     }
 
+    private boolean isSilenced() {
+        net.minecraft.item.ItemStack gunItem = bedrockGunModel.getCurrentGunItem();
+        com.tacz.legacy.api.item.IGun iGun = com.tacz.legacy.api.item.IGun.getIGunOrNull(gunItem);
+        if (iGun == null) {
+            return false;
+        }
+        return com.tacz.legacy.client.particle.MuzzleSilenceCheck.isSilenced(gunItem, iGun);
+    }
+
     public void setActiveMuzzleFlash(@Nullable MuzzleFlash muzzleFlash) {
         this.activeMuzzleFlash = muzzleFlash;
     }
@@ -95,6 +104,14 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
         }
 
         if (activeMuzzleFlash == null) {
+            return;
+        }
+        // renew 枪械的火光由 snowstorm 粒子表现，不再画旧四边形火光（上游 1.2.0）
+        if (activeMuzzleFlash.isRenew()) {
+            return;
+        }
+        // 装了消音器（use_silence_sound）时不画火光（上游 SilenceModifier 检查）
+        if (isSilenced()) {
             return;
         }
         ResourceLocation texture = activeMuzzleFlash.getTexture();
