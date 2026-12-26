@@ -98,6 +98,13 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             return Vec3d(direction.x / length, direction.y / length, direction.z / length)
         }
 
+        /** 上游：delay × 20 取整，负数表示不延迟爆炸，至少 1 tick */
+        internal fun delayTicks(delaySeconds: Float): Int {
+            if (!delaySeconds.isFinite()) return Int.MAX_VALUE
+            val ticks = (delaySeconds * 20).toInt()
+            return if (ticks < 0) Int.MAX_VALUE else ticks.coerceAtLeast(1)
+        }
+
         private val FOCUSED_SMOKE_HIT_LOG: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
 
         private fun resolveFocusedSmokeBulletSpeedMultiplier(): Double {
@@ -145,7 +152,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     private var explosionDamage: Float = 0f
     private var explosionKnockback: Boolean = false
     private var explosionDestroyBlock: Boolean = false
-    private var explosionDelay: Float = 0f
+    /** 距离延迟爆炸还剩的 tick 数（上游 explosionDelayCount）；Int.MAX_VALUE 表示不会延迟爆炸 */
+    private var explosionDelayTicks: Int = Int.MAX_VALUE
 
     /** 发射的枪械 ID，供下游渲染/音效使用 */
     internal var gunId: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "unknown")
@@ -214,7 +222,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             this.explosionDamage = exp.damage
             this.explosionKnockback = exp.knockback
             this.explosionDestroyBlock = exp.destroyBlock
-            this.explosionDelay = if (exp.delay < 0.0f) Float.POSITIVE_INFINITY else exp.delay
+            this.explosionDelayTicks = delayTicks(exp.delay)
         }
     }
 
@@ -244,7 +252,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             this.explosionDamage = (explosion.damage * LegacyConfigManager.server.damageBaseMultiplier.toFloat()).coerceAtLeast(0.0f)
             this.explosionKnockback = explosion.knockback
             this.explosionDestroyBlock = explosion.destroyBlock
-            this.explosionDelay = if (explosion.delay < 0.0f) Float.POSITIVE_INFINITY else explosion.delay
+            this.explosionDelayTicks = delayTicks(explosion.delay)
         } else {
             this.hasExplosion = false
         }
@@ -483,10 +491,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             compound.setFloat("ExplosionDamage", explosionDamage)
             compound.setBoolean("ExplosionKnockback", explosionKnockback)
             compound.setBoolean("ExplosionDestroyBlock", explosionDestroyBlock)
-            compound.setBoolean("ExplosionDelayInfinite", explosionDelay.isInfinite())
-            if (!explosionDelay.isInfinite()) {
-                compound.setFloat("ExplosionDelay", explosionDelay)
-            }
+            compound.setInteger("ExplosionDelayTicks", explosionDelayTicks)
         }
         compound.setString("GunId", gunId.toString())
         compound.setString("GunDisplayId", gunDisplayId.toString())
@@ -546,11 +551,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             explosionDamage = compound.getFloat("ExplosionDamage")
             explosionKnockback = compound.getBoolean("ExplosionKnockback")
             explosionDestroyBlock = compound.getBoolean("ExplosionDestroyBlock")
-            explosionDelay = if (compound.getBoolean("ExplosionDelayInfinite")) {
-                Float.POSITIVE_INFINITY
-            } else {
-                compound.getFloat("ExplosionDelay")
-            }
+            explosionDelayTicks = if (compound.hasKey("ExplosionDelayTicks")) compound.getInteger("ExplosionDelayTicks") else Int.MAX_VALUE
         }
         if (compound.hasKey("GunId")) gunId = ResourceLocation(compound.getString("GunId"))
         if (compound.hasKey("GunDisplayId")) gunDisplayId = ResourceLocation(compound.getString("GunDisplayId"))
@@ -595,9 +596,11 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
 
         // ---- 服务端碰撞检测 (对齐上游 onBulletTick) ----
         if (!world.isRemote) {
-            if (hasExplosion && explosionDelay.isFinite()) {
-                explosionDelay -= 0.05f
-                if (explosionDelay <= 0 && !isDead) {
+            // 延迟爆炸（上游 onBulletTick）：计数归零后的下一 tick 爆炸，爆炸后不再处理命中
+            if (hasExplosion) {
+                if (explosionDelayTicks > 0) {
+                    if (explosionDelayTicks != Int.MAX_VALUE) explosionDelayTicks--
+                } else {
                     triggerExplosion()
                     setDead()
                     return

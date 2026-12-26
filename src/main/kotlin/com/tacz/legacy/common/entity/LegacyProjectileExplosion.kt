@@ -3,10 +3,10 @@ package com.tacz.legacy.common.entity
 import com.google.common.collect.Sets
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.block.material.Material
-import net.minecraft.block.state.IBlockState
 import net.minecraft.enchantment.EnchantmentProtection
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.item.EntityTNTPrimed
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.network.play.server.SPacketExplosion
@@ -16,10 +16,12 @@ import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.Explosion
+import net.minecraft.world.World
 import net.minecraft.world.WorldServer
 import net.minecraftforge.event.ForgeEventFactory
 import kotlin.math.sqrt
 
+/** 弹药爆炸入口，与上游 ExplodeUtil.createExplosion 一致。 */
 internal object LegacyProjectileExplosionHelper {
     internal fun createExplosion(
         owner: Entity?,
@@ -32,11 +34,13 @@ internal object LegacyProjectileExplosionHelper {
         knockback: Boolean,
         destroyBlock: Boolean,
     ) {
+        // 半径无效时跳过爆炸，避免伤害和击退计算出现 NaN
+        if (!radius.isFinite() || radius <= 0.0f) {
+            return
+        }
         val worldServer = exploder.world as? WorldServer ?: return
-        val actualRadius = radius.coerceAtLeast(0.0f)
-        val actualDamage = damage.coerceAtLeast(0.0f)
-        val damagesTerrain = destroyBlock && LegacyConfigManager.common.explosiveAmmoDestroysBlock
-        val allowKnockback = knockback && LegacyConfigManager.common.explosiveAmmoKnockBack
+        val config = LegacyConfigManager.common
+        val damagesTerrain = destroyBlock && config.explosiveAmmoDestroysBlock
         val explosion = LegacyProjectileExplosion(
             world = worldServer,
             owner = owner,
@@ -44,9 +48,10 @@ internal object LegacyProjectileExplosionHelper {
             centerX = x,
             centerY = y,
             centerZ = z,
-            damagePower = actualDamage,
-            radius = actualRadius,
-            applyKnockback = allowKnockback,
+            damagePower = damage.coerceAtLeast(0.0f),
+            radius = radius,
+            applyKnockback = knockback && config.explosiveAmmoKnockBack,
+            causesFire = config.explosiveAmmoFire,
             damagesTerrain = damagesTerrain,
         )
         if (ForgeEventFactory.onExplosionStart(worldServer, explosion)) {
@@ -57,25 +62,26 @@ internal object LegacyProjectileExplosionHelper {
         if (!damagesTerrain) {
             explosion.clearAffectedBlockPositions()
         }
+        // 只有在可见距离（ExplosiveAmmoVisibleDistance）内的玩家收到爆炸效果
+        val visibleDistance = config.explosiveAmmoVisibleDistance.toDouble()
         for (player in worldServer.playerEntities) {
-            if (player.getDistanceSq(x, y, z) < 4096.0) {
+            if (sqrt(player.getDistanceSq(x, y, z)) < visibleDistance) {
                 (player as EntityPlayerMP).connection.sendPacket(
-                    SPacketExplosion(
-                        x,
-                        y,
-                        z,
-                        actualRadius,
-                        explosion.getAffectedBlockPositions(),
-                        explosion.getPlayerKnockbackMap()[player],
-                    )
+                    SPacketExplosion(x, y, z, radius, explosion.affectedBlockPositions, explosion.playerKnockbackMap[player]),
                 )
             }
         }
     }
 }
 
+/**
+ * 弹药爆炸，与上游 ProjectileExplosion 一致：
+ * 只搜索半径 +1 范围内的实体；生物取命中箱 15 个采样点中爆心能直接看到的最近一点，
+ * 伤害 = (1 − 距离 / 半径) × 威力，所有采样点都被方块挡住时不受伤害；
+ * 击退倍率 = 威力 × 2 × 半径 / 500。
+ */
 internal class LegacyProjectileExplosion(
-    private val world: WorldServer,
+    private val world: World,
     private val owner: Entity?,
     private val exploder: Entity,
     private val centerX: Double,
@@ -84,8 +90,9 @@ internal class LegacyProjectileExplosion(
     private val damagePower: Float,
     private val radius: Float,
     private val applyKnockback: Boolean,
+    causesFire: Boolean,
     damagesTerrain: Boolean,
-) : Explosion(world, exploder, centerX, centerY, centerZ, radius, false, damagesTerrain) {
+) : Explosion(world, exploder, centerX, centerY, centerZ, radius, causesFire, damagesTerrain) {
     private val center: Vec3d = Vec3d(centerX, centerY, centerZ)
 
     override fun getExplosivePlacedBy(): EntityLivingBase? {
@@ -93,26 +100,23 @@ internal class LegacyProjectileExplosion(
     }
 
     override fun doExplosionA() {
-        if (radius > 0.0f) {
-            collectAffectedBlocks()
-        }
-        if (radius <= 0.0f && damagePower <= 0.0f) {
+        if (!radius.isFinite() || radius <= 0.0f) {
             return
         }
-        val doubledRadius = radius * 2.0f
-        val minX = MathHelper.floor(centerX - doubledRadius - 1.0)
-        val maxX = MathHelper.floor(centerX + doubledRadius + 1.0)
-        val minY = MathHelper.floor(centerY - doubledRadius - 1.0)
-        val maxY = MathHelper.floor(centerY + doubledRadius + 1.0)
-        val minZ = MathHelper.floor(centerZ - doubledRadius - 1.0)
-        val maxZ = MathHelper.floor(centerZ + doubledRadius + 1.0)
+        collectAffectedBlocks()
+        val minX = MathHelper.floor(centerX - radius - 1.0)
+        val maxX = MathHelper.floor(centerX + radius + 1.0)
+        val minY = MathHelper.floor(centerY - radius - 1.0)
+        val maxY = MathHelper.floor(centerY + radius + 1.0)
+        val minZ = MathHelper.floor(centerZ - radius - 1.0)
+        val maxZ = MathHelper.floor(centerZ + radius + 1.0)
+        val doubledRadius = radius * 2.0
         val nearbyEntities = world.getEntitiesWithinAABBExcludingEntity(
             exploder,
-            AxisAlignedBB(minX.toDouble(), minY.toDouble(), minZ.toDouble(), maxX.toDouble(), maxY.toDouble(), maxZ.toDouble())
+            AxisAlignedBB(minX.toDouble(), minY.toDouble(), minZ.toDouble(), maxX.toDouble(), maxY.toDouble(), maxZ.toDouble()),
         )
-        ForgeEventFactory.onExplosionDetonate(world, this, nearbyEntities, doubledRadius.toDouble())
+        ForgeEventFactory.onExplosionDetonate(world, this, nearbyEntities, doubledRadius)
 
-        val knockbackScale = (damagePower * radius / 500.0f).coerceAtLeast(0.0f).toDouble()
         // 多部件实体（末影龙等）的各部件都会出现在列表中且会把伤害转发给本体；
         // 按距离从近到远处理，每个本体只结算一次（取离爆心最近的部件）。
         // 有部件在范围内时本体自身不直接结算（末影龙本体会忽略非荆棘伤害，伤害必须经由部件）
@@ -120,8 +124,9 @@ internal class LegacyProjectileExplosion(
         val ownersWithPartsInRange = rootByEntity.filter { (entity, root) -> entity !== root }.values.mapTo(HashSet()) { it.entityId }
         val affectedRoots = HashSet<Int>()
         val ordered = nearbyEntities.sortedBy { it.getDistanceSq(centerX, centerY, centerZ) }
+        val knockbackScale = damagePower * doubledRadius / 500.0
         for (entity in ordered) {
-            if (entity.isImmuneToExplosions) {
+            if (entity.isImmuneToExplosions || BulletHitRules.isDamageIgnored(entity)) {
                 continue
             }
             val root = rootByEntity.getValue(entity)
@@ -131,59 +136,93 @@ internal class LegacyProjectileExplosion(
             if (!affectedRoots.add(root.entityId)) {
                 continue
             }
-            val distanceRatio = if (doubledRadius <= 0.0f) {
-                0.0
-            } else {
-                entity.getDistance(centerX, centerY, centerZ) / doubledRadius.toDouble()
-            }
-            if (distanceRatio > 1.0) {
-                continue
-            }
-
-            val dx = entity.posX - centerX
-            val dy = entity.posY + entity.eyeHeight.toDouble() - centerY
-            val dz = entity.posZ - centerZ
-            val length = sqrt(dx * dx + dy * dy + dz * dz)
-            if (length == 0.0) {
-                continue
-            }
-            val exposure = world.getBlockDensity(center, entity.entityBoundingBox)
-            val impact = (1.0 - distanceRatio) * exposure
-            if (impact <= 0.0) {
-                continue
-            }
-
-            val damageAmount = (impact * damagePower).toFloat().coerceAtLeast(0.0f)
-            if (damageAmount > 0.0f) {
-                entity.attackEntityFrom(DamageSource.causeExplosionDamage(this), damageAmount)
-            }
-
-            if (!applyKnockback || knockbackScale <= 0.0) {
-                continue
-            }
-
-            val normX = dx / length
-            val normY = dy / length
-            val normZ = dz / length
-            var knockbackAmount = impact
+            val hit = measure(entity, doubledRadius) ?: continue
+            var impact = 1.0 - hit.strength
+            entity.attackEntityFrom(DamageSource.causeExplosionDamage(this), (impact * damagePower).toFloat())
             if (entity is EntityLivingBase) {
-                knockbackAmount = EnchantmentProtection.getBlastDamageReduction(entity, impact)
+                impact = EnchantmentProtection.getBlastDamageReduction(entity, impact)
             }
-            entity.motionX += normX * knockbackAmount * knockbackScale
-            entity.motionY += normY * knockbackAmount * knockbackScale
-            entity.motionZ += normZ * knockbackAmount * knockbackScale
-
+            if (!applyKnockback) {
+                continue
+            }
+            val pushX = hit.dirX * impact * knockbackScale
+            val pushY = hit.dirY * impact * knockbackScale
+            val pushZ = hit.dirZ * impact * knockbackScale
+            entity.motionX += pushX
+            entity.motionY += pushY
+            entity.motionZ += pushZ
             if (entity is EntityPlayer) {
                 // 玩家的击退与原版一样只通过 SPacketExplosion 下发；若同时标记 velocityChanged，
                 // 客户端会再收到一次速度同步，导致玩家受到双倍击退
                 if (!entity.isSpectator && (!entity.isCreative || !entity.capabilities.isFlying)) {
-                    getPlayerKnockbackMap()[entity] = Vec3d(normX * knockbackAmount * knockbackScale, normY * knockbackAmount * knockbackScale, normZ * knockbackAmount * knockbackScale)
+                    playerKnockbackMap[entity] = Vec3d(pushX, pushY, pushZ)
                 }
             } else {
                 entity.velocityChanged = true
             }
         }
     }
+
+    /** @param strength 0 在爆心、1 在半径边缘 */
+    internal class Hit(val strength: Double, val dirX: Double, val dirY: Double, val dirZ: Double)
+
+    /** 上游的距离与方向计算；超出半径或完全被挡住时返回 null */
+    internal fun measure(entity: Entity, doubledRadius: Double): Hit? {
+        var deltaX: Double
+        var deltaY: Double
+        var deltaZ: Double
+        val strength: Double
+        if (entity !is EntityLivingBase) {
+            strength = sqrt(entity.getDistanceSq(centerX, centerY, centerZ)) * 2.0 / doubledRadius
+            deltaX = entity.posX - centerX
+            deltaY = (if (entity is EntityTNTPrimed) entity.posY else entity.posY + entity.eyeHeight) - centerY
+            deltaZ = entity.posZ - centerZ
+        } else {
+            val box = BulletHitboxHelper.fixedBoundingBox(entity, owner)
+            val midX = (box.maxX + box.minX) / 2.0
+            val midY = (box.maxY + box.minY) / 2.0
+            val midZ = (box.maxZ + box.minZ) / 2.0
+            var minDistance = doubledRadius
+            for (point in samplePoints(box, midX, midY, midZ)) {
+                if (!BulletBlockRayTrace.isBlocked(world, center, point)) {
+                    minDistance = minOf(minDistance, center.distanceTo(point))
+                }
+            }
+            strength = minDistance * 2.0 / doubledRadius
+            deltaX = midX - centerX
+            deltaY = midY - centerY
+            deltaZ = midZ - centerZ
+        }
+        if (strength > 1.0) {
+            return null
+        }
+        val distance = sqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ)
+        if (distance != 0.0) {
+            deltaX /= distance
+            deltaY /= distance
+            deltaZ /= distance
+        }
+        return Hit(strength, deltaX, deltaY, deltaZ)
+    }
+
+    /** 命中箱 8 个角、6 个面中心与中心点 */
+    private fun samplePoints(box: AxisAlignedBB, midX: Double, midY: Double, midZ: Double): List<Vec3d> = listOf(
+        Vec3d(box.minX, box.minY, box.minZ),
+        Vec3d(box.minX, box.minY, box.maxZ),
+        Vec3d(box.minX, box.maxY, box.minZ),
+        Vec3d(box.maxX, box.minY, box.minZ),
+        Vec3d(box.minX, box.maxY, box.maxZ),
+        Vec3d(box.maxX, box.minY, box.maxZ),
+        Vec3d(box.maxX, box.maxY, box.minZ),
+        Vec3d(box.maxX, box.maxY, box.maxZ),
+        Vec3d(box.minX, midY, midZ),
+        Vec3d(box.maxX, midY, midZ),
+        Vec3d(midX, box.minY, midZ),
+        Vec3d(midX, box.maxY, midZ),
+        Vec3d(midX, midY, box.minZ),
+        Vec3d(midX, midY, box.maxZ),
+        Vec3d(midX, midY, midZ),
+    )
 
     private fun collectAffectedBlocks() {
         val affectedBlocks = Sets.newHashSet<BlockPos>()
@@ -207,6 +246,9 @@ internal class LegacyProjectileExplosion(
 
                     while (remaining > 0.0f) {
                         val blockPos = BlockPos(currentX, currentY, currentZ)
+                        if (world.isOutsideBuildHeight(blockPos)) {
+                            break
+                        }
                         val blockState = world.getBlockState(blockPos)
                         if (blockState.material != Material.AIR) {
                             val resistance = exploder.getExplosionResistance(this, world, blockPos, blockState)
@@ -223,6 +265,6 @@ internal class LegacyProjectileExplosion(
                 }
             }
         }
-        getAffectedBlockPositions().addAll(affectedBlocks)
+        affectedBlockPositions.addAll(affectedBlocks)
     }
 }
