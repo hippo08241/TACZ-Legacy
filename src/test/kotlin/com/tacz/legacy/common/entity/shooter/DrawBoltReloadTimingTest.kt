@@ -68,11 +68,11 @@ class DrawBoltReloadTimingTest {
 
         /** 让上一次 draw 发生在很久以前（抬枪已完成） */
         fun finishDraw() {
-            data.drawTimestamp = System.currentTimeMillis() - 10_000L
+            data.drawTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 10_000L
         }
 
         fun justShot() {
-            data.shootTimestamp = System.currentTimeMillis() - data.baseTimestamp
+            data.shootTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - data.baseTimestamp
         }
     }
 

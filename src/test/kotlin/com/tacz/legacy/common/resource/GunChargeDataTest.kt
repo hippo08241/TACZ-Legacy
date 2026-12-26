@@ -119,7 +119,7 @@ class GunChargeDataTest {
         val data = ShooterDataHolder()
         val shoot = shoot(data)
         // 第一次创建测试玩家较慢，创建后再设时间戳。切枪 200 ms = 4 tick，加 4 tick 余量最多 8 * 0.1
-        data.drawTimestamp = System.currentTimeMillis() - 200L
+        data.drawTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 200L
         val charge = GunChargeData(increasePerTick = 0.1f, fireThreshold = 0.3f, maxCharge = 1f)
         assertTrue(shoot.isChargeProgressReasonable(charge, 0.5f))
         assertFalse(shoot.isChargeProgressReasonable(charge, 0.95f))

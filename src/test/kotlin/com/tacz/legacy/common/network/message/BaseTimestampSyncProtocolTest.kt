@@ -51,7 +51,7 @@ class BaseTimestampSyncProtocolTest {
         val originalBase = holder.baseTimestamp
         Thread.sleep(5) // ensure time has progressed
 
-        val receiveTimestamp = System.currentTimeMillis()
+        val receiveTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         holder.baseTimestamp = receiveTimestamp
 
         assertTrue(holder.baseTimestamp > originalBase)
@@ -65,11 +65,11 @@ class BaseTimestampSyncProtocolTest {
         val holder = ShooterDataHolder()
         Thread.sleep(5)
 
-        val receiveTimestamp = System.currentTimeMillis()
+        val receiveTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         holder.baseTimestamp = receiveTimestamp
 
         // After sync, client's relative timestamp should be small
-        val relativeTimestamp = System.currentTimeMillis() - holder.baseTimestamp
+        val relativeTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - holder.baseTimestamp
         assertTrue("Relative timestamp should be near zero after sync", relativeTimestamp < 50)
     }
 
@@ -80,7 +80,7 @@ class BaseTimestampSyncProtocolTest {
         // where alpha = now - serverBase - relativeTimestamp
         val holder = ShooterDataHolder()
         val serverBase = holder.baseTimestamp
-        val now = System.currentTimeMillis()
+        val now = com.tacz.legacy.common.foundation.GunTime.nowMillis()
 
         // No drift: client relative timestamp matches server expectation
         val clientBase = serverBase // simulating perfect sync
@@ -98,7 +98,7 @@ class BaseTimestampSyncProtocolTest {
         val serverBase = holder.baseTimestamp
         val clientBase = serverBase - 5000 // client 5 seconds behind
 
-        val now = System.currentTimeMillis()
+        val now = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         val clientShootTime = now
         val relativeTs = clientShootTime - clientBase // much larger than expected
 
@@ -113,13 +113,13 @@ class BaseTimestampSyncProtocolTest {
     @Test
     fun `first timed shoot can infer server base from relative timestamp`() {
         val holder = ShooterDataHolder()
-        val clientBase = System.currentTimeMillis() - 3000
+        val clientBase = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 3000
         val serverBase = clientBase + 500
         holder.baseTimestamp = serverBase
         holder.shootTimestamp = -1L
         holder.lastShootTimestamp = -1L
 
-        val now = System.currentTimeMillis()
+        val now = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         val relativeTs = now - clientBase
         var alpha = now - holder.baseTimestamp - relativeTs
         assertTrue("Initial drift should exceed window", alpha < -300 || alpha > 600)
@@ -137,25 +137,25 @@ class BaseTimestampSyncProtocolTest {
     fun `after sync handshake baseTimestamp aligns and drift resolves`() {
         // Simulates the full handshake:
         // 1. Server detects drift, sends sync
-        // 2. Client receives, sets its base = System.currentTimeMillis()
+        // 2. Client receives, sets its base = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         // 3. Client replies
-        // 4. Server receives, sets its base = System.currentTimeMillis()
+        // 4. Server receives, sets its base = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         // After this, both sides are very close to each other
 
         val serverHolder = ShooterDataHolder()  // server-side
         val clientHolder = ShooterDataHolder()   // client-side
 
         // Artificially desync them
-        serverHolder.baseTimestamp = System.currentTimeMillis() - 5000
-        clientHolder.baseTimestamp = System.currentTimeMillis() + 3000
+        serverHolder.baseTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 5000
+        clientHolder.baseTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() + 3000
 
         // Now simulate handshake (in reality this happens over network with latency)
         // Step 2: Client receives sync, updates its base
-        val clientReceiveTime = System.currentTimeMillis()
+        val clientReceiveTime = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         clientHolder.baseTimestamp = clientReceiveTime
 
         // Step 4: Server receives reply, updates its base
-        val serverReceiveTime = System.currentTimeMillis()
+        val serverReceiveTime = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         serverHolder.baseTimestamp = serverReceiveTime
 
         // After handshake, both bases should be very close
@@ -163,7 +163,7 @@ class BaseTimestampSyncProtocolTest {
         assertTrue("After handshake, bases should be within ~50ms", baseDiff < 50)
 
         // And relative timestamps should pass validation
-        val now = System.currentTimeMillis()
+        val now = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         val clientRelTs = now - clientHolder.baseTimestamp
         val alpha = now - serverHolder.baseTimestamp - clientRelTs
         assertTrue("After handshake, alpha should be within window",

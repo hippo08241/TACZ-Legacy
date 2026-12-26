@@ -61,14 +61,14 @@ class SprintAndSpeedTest {
         val sprint = LivingEntitySprint(player, data)
 
         player.isSprinting = true
-        data.sprintTimestamp = System.currentTimeMillis() - 5_000L
+        data.sprintTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 5_000L
         sprint.tickSprint()
         // AK47 sprint_time = 0.2（原来所有枪都是 0.3）
         assertEquals(0.2f, data.sprintTimeS, 1e-4f)
 
         // 潜行时不算冲刺，计时回落
         player.isSneaking = true
-        data.sprintTimestamp = System.currentTimeMillis() - 5_000L
+        data.sprintTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 5_000L
         sprint.tickSprint()
         assertEquals(0f, data.sprintTimeS, 1e-4f)
     }

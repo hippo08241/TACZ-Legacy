@@ -67,7 +67,7 @@ class MeleeParityTest {
         init {
             player.setHeldItem(EnumHand.MAIN_HAND, stack)
             data.currentGunItem = Supplier { player.heldItemMainhand }
-            data.drawTimestamp = System.currentTimeMillis() - 10_000L
+            data.drawTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 10_000L
         }
     }
 
@@ -98,12 +98,12 @@ class MeleeParityTest {
     @Test
     fun `cooldown adds the gun cooldown to the attachment cooldown`() {
         val plain = Rig(ak47(), remote = true)
-        plain.data.meleeTimestamp = System.currentTimeMillis()
+        plain.data.meleeTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         // AK47 cooldown 0.7 + 默认近战 0 − 5ms 窗口
         assertTrue(plain.melee.getMeleeCoolDown() in 680L..695L)
 
         val stocked = Rig(ak47("stock_militech_b5"), remote = true)
-        stocked.data.meleeTimestamp = System.currentTimeMillis()
+        stocked.data.meleeTimestamp = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         // 0.7 + 枪托 0.4
         assertTrue(stocked.melee.getMeleeCoolDown() in 1080L..1095L)
     }

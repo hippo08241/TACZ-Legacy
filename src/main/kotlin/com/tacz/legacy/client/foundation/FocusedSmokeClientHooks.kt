@@ -1799,12 +1799,12 @@ internal object FocusedSmokeClientHooks {
                 -1L
             }
             TACZLegacy.logger.info(
-                "[FocusedSmoke] RPM_TEST_BEGIN gun={} fireMode={} expectedIntervalMs={} durationMs={}",
-                iGun?.getGunId(stack), iGun?.getFireMode(stack), intervalMs, RPM_TEST_DURATION_MS,
+                "[FocusedSmoke] RPM_TEST_BEGIN gun={} fireMode={} expectedIntervalMs={} durationMs={} pitch={}",
+                iGun?.getGunId(stack), iGun?.getFireMode(stack), intervalMs, RPM_TEST_DURATION_MS, player.rotationPitch,
             )
         }
         if (now - rpmTestStartMs >= RPM_TEST_DURATION_MS) {
-            TACZLegacy.logger.info("[FocusedSmoke] RPM_TEST_DONE clientShots={} elapsedMs={}", rpmTestClientShots, now - rpmTestStartMs)
+            TACZLegacy.logger.info("[FocusedSmoke] RPM_TEST_DONE clientShots={} elapsedMs={} pitch={}", rpmTestClientShots, now - rpmTestStartMs, player.rotationPitch)
             rpmTestStartMs = Long.MAX_VALUE
             FocusedSmokeRuntime.notifyRpmTestCompleted()
             handleWaitRegularProjectile()
