@@ -167,7 +167,10 @@ internal object FocusedSmokeClientHooks {
             return
         }
         if (FocusedSmokeRuntime.hasPassed()) {
-            FocusedSmokeRuntime.setForcedAimActive(false)
+            // 截图用：保持开镜，便于拍下完全开镜后的画面（含 FOV 放大）
+            if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke.holdAimAfterPass")) {
+                FocusedSmokeRuntime.setForcedAimActive(false)
+            }
             val passedPlayer = mc.player
             if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.gunShowTest") && passedPlayer != null && passedPlayer.inventory.currentItem != 1) {
                 // 截图用：改拿 1 号栏，0 号栏的枪应挂到背上
@@ -2175,6 +2178,8 @@ internal object FocusedSmokeClientHooks {
             Step.WAIT_ADS,
             Step.ATTEMPT_REGULAR_SHOT,
             Step.WAIT_REGULAR_PROJECTILE -> true
+            // 截图用：通过后保持开镜
+            Step.COMPLETE -> java.lang.Boolean.getBoolean("tacz.focusedSmoke.holdAimAfterPass")
             else -> false
         }
     }

@@ -327,6 +327,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.autoAim=${AUTO_ADS}"
   "-Dtacz.focusedSmoke.passAfterAnimation=${PASS_AFTER_ANIMATION}"
   "-Dtacz.focusedSmoke.passAfterAim=${PASS_AFTER_ADS}"
+  "-Dtacz.focusedSmoke.holdAimAfterPass=${FOCUSED_SMOKE_HOLD_AIM_AFTER_PASS:-false}"
   "-Dtacz.focusedSmoke.passAfterRefit=${PASS_AFTER_REFIT}"
   "-Dtacz.focusedSmoke.skipInspect=${SKIP_INSPECT}"
   "-Dtacz.focusedSmoke.skipReload=${SKIP_RELOAD}"
