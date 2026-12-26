@@ -846,6 +846,10 @@ internal object FocusedSmokeRuntime {
         }
         applyWorldVisualOverrides(player.server)
         logCaptureOverrides()
+        // 截图用：调整俯仰角（例如朝地面射击看弹孔与命中粒子）
+        System.getProperty("tacz.focusedSmoke.lookPitch")?.toFloatOrNull()?.let { pitch ->
+            player.connection.setPlayerLocation(player.posX, player.posY, player.posZ, player.rotationYaw, pitch.coerceIn(-90f, 90f))
+        }
         serverGearReady = true
         val attachmentText = plan.attachmentSummary()
         logOnce(
