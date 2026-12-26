@@ -21,7 +21,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P3 | 아이템·NBT·툴팁 | `item`, `api/item` | 완료, master 병합 |
 | P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료, master 병합 |
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료, master 병합 |
-| P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | |
+| P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, 병합 대기 (`refactor/p6-client-input`) |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | |
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | |
 | P9 | 사운드 | `client/sound` | |
@@ -108,7 +108,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 
 ### 교체하면서 맞춘 것
 - `builtin_attachments` 새 형식(배열·객체) 해석 — 이전에는 해당 총을 들면 클라이언트 크래시.
-- 상태 머신 `context:isCharging()` 추가(차지 사격 미구현이므로 항상 false) — 48정의 Lua 오류 해소.
+- 상태 머신 `context:isCharging()` 추가 — 48정의 Lua 오류 해소. (P6에서 차지 사격 구현 후 실제 값을 돌려줌)
 - **가상 OEM 부착물 + 새 총 기본 장착**: 1.1.8 모델은 AK47 나무 개머리판 등 기본 부품을 OEM 부착물로 분리했다.
   새 총(크리에이티브·제작)에 `default_attached`를 장착하고, 개조 화면에서 아이템 없이 OEM 부착물을 고를 수 있게 했다.
   OEM 부착물은 분리·교체할 때 아이템을 돌려주지 않는다(원작과 동일).
@@ -116,7 +116,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 - 하네스 `gunSweep`: 팩의 모든 총을 들어 디스플레이·상태 머신·검사 애니메이션 확인 — 70정 통과, Lua 오류 0.
 
 ### 다른 파트로 넘긴 것 (1.2.0 기능)
-- **P4**: 리볼버 차지(지연 방아쇠, `charging` — rhino357·taurus500·taurus943), 데이터 스크립트 `unload_ammo` 훅
+- **P4**: 리볼버 차지(지연 방아쇠, `charging` — rhino357·taurus500·taurus943, P6에서 처리), 데이터 스크립트 `unload_ammo` 훅
   (1.1.8 M870), `recoil_push`(4정), `force_aim_exit_on_reload`(8정).
   (미니건 `inventory_cooling_per_tick`, 내장 부착물 수치 제외는 P3에서 처리)
 - **P6/P8**: ADS 프리셋(`ads_preset`·`ads_fov`·`ads_path`, 67정), 1인칭 모델 FOV(`model_fov`), 총구 화염 종류·연기,
@@ -275,7 +275,60 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
   물속 거품, 피격 화면 흔들림(`hurt_bob_tweak_multiplier`).
 - **P10**: 표적 수레 피해 표시는 포트 클라이언트가 일정 시간 누적해서 보여 줌(원작은 한 발씩).
 - **P11**: 표적 블록(앞면만 반응, 피해 메시지, 소리 거리), 총기 거치대 목록 설정(`GunPegboard*`).
-- **P6**: 차지 사격 피해·탄속 배율, 포복 시야 각도 설정(`CrawlMaxUp/DownAngle`).
+- **P6**: 차지 사격 피해·탄속 배율, 포복 시야 각도 설정(`CrawlMaxUp/DownAngle`). (P6에서 처리)
 - **해당 기능 파트**: 총소리 몹 어그로 설정 3종, 클라이언트 건팩 다운로드 URL.
 - **낮은 우선순위(기본 팩 미사용)**: 스크립트 `modify_property` 훅, `/tacz debug`, 공허 피해 대상 설정.
+
+## P6 결과
+
+기준: 원작 1.2.0-hotfix `LocalPlayerShoot`·`ShootKey`·`LocalPlayerMixin`·`MouseHandlerMixin`·`LocalPlayerReload`.
+사용자 결정: 1.2.0 차지 사격까지 포함.
+
+### 수정한 것
+- **연사 속도**: 쿨다운이 50 ms 미만이면 요청을 받아 남은 시간만큼 기다렸다가 쏨(원작 `doShoot`). 이전에는 클라이언트
+  틱(50 ms) 단위로만 쏴서 800 RPM(75 ms) 총이 600 RPM(100 ms)으로 나갔음. 첫 발이 나가기 전에는 다음 요청을 받지 않고,
+  그동안은 재장전·검사·사격 모드 전환·탄 빼기를 막음. 예약 뒤 단축바를 바꾸면 그 발은 버림.
+- **점사**: 효과 재생 횟수 = min(남은 탄, 점사 수). 이전에는 탄이 1발만 남아도 3번 재생.
+- **조준 감도**: 조준 진행도·배율·MDV 화면 거리 계수로 마우스 감도를 낮춤(원작 공식). 설정만 있고 쓰이지 않던
+  `ZoomSensitivityBaseMultiplier`·`ScreenDistanceCoefficient`가 적용됨.
+- **포복 시야**: 총을 든 채 포복하면 위 45°·아래 30°까지만 봄. 서버 설정 `CrawlMaxUpAngle`·`CrawlMaxDownAngle` 추가.
+- **재장전 중단**: 재장전 중 사격·달리기를 시도하면 서버에 중단을 요청하고 상태 머신에 `cancel_reload` 입력(원작과 같음).
+  서버 `cancelReload`는 원작처럼 스크립트 `interrupt_reload`만 호출함. 그래서 산탄총처럼 한 발씩 넣는 총은 넣던 탄까지
+  넣고 멈추고, 탄창식 총은 계속 재장전함. 이전에는 클라이언트가 중단을 보내지 않았고, 서버는 받으면 즉시 강제 종료했음.
+- **소리**: 검사 시 검사 소리 재생(이전에는 무음). 재장전·검사의 "빈 총" 소리 판정을 원작 기준(오픈 볼트는 탄창,
+  그 외는 약실)으로 맞춤. 재장전 시작 시 재생 중이던 총 소리를 멈춤.
+- **기타 입력**: 이전 총을 집어넣는 동안 조준 불가, 사격 후 100 ms 안에는 재장전 불가, GUI 버튼 클릭 후 50 ms 동안 사격
+  불가, 사격 시도 시 탄 빼기 뒤 자동 재장전 정지 해제.
+- **차지 사격(1.2.0)**: 총 데이터 `charging`(발사 모드별 auto/hold/delay). 클라이언트가 매 틱 차지를 진행하고,
+  사격 패킷에 진행도를 실어 보냄. 서버는 진행도가 임계값 이상이고 지난 발사 뒤 도달 가능한 값 이하인지 검사함.
+  차지 중에는 재장전·볼트·검사·근접·모드 전환·탄 빼기 불가. 스크립트 API(`getChargeProgress`·`getChargeRatio`·
+  `setShotDamageMultiplier`·`setProjectileSpeedMultiplier` 등)와 상태 머신 `isCharging`·`getChargeProgress` 추가.
+  1.2.0 팩의 리볼버 3정(rhino357·taurus500·taurus943)이 원작처럼 방아쇠 지연을 가짐.
+
+### 원작과 일부러 다르게 둔 것
+- 포트 클라이언트는 서버 상태를 동기화받지 않고 공용 코드를 직접 돌려 예측함. 그래서 재장전 중단 때 클라이언트도
+  자기 예측 상태에 같은 `interrupt_reload`를 호출함(원작은 서버 상태를 받음).
+- 서버가 예측 재장전을 거부할 때 쓰는 즉시 종료는 `forceCancelReload`로 분리함(포트 전용 API).
+- 예약된 사격의 시각은 타이머 스레드에서 정확히 기록함. 패킷 전송은 메인 스레드에서 해서 최대 1프레임 늦게 나감
+  (1.12 `SimpleNetworkWrapper`는 다른 스레드에서 보내면 안전하지 않음). 서버 검증은 시각 기준이라 영향 없음.
+- 1.12의 `Entity#turn`은 피치를 빼므로 포복 시야 제한의 부호를 원작과 반대로 계산함.
+- 달리기 시도 감지는 `EntityLivingBase#setSprinting(true)` 전체에서 함(원작은 `aiStep` 호출만). 로컬 플레이어에서는
+  사실상 같음.
+- 원작의 HOLD 차지는 `decrease_on_fire`가 0이면 놓은 뒤에도 계속 쏨. 팩 문서(ak47 주석)에 적힌 원작 동작이라 그대로 둠.
+
+### 확인 결과 문제없음
+- 볼트 거부 후 클라이언트가 볼트 상태에 갇힐 수 있다고 봤으나, 클라이언트도 `tickBolt`를 돌려 볼트 시간 뒤 스스로 풀림.
+  안전장치는 넣지 않음.
+- 유닛 테스트 390개 통과(사격 예약 20 TPS 시뮬레이션 — 800 RPM이 정확히 75 ms, 점사 탄 수, 감도 공식, 포복 각도,
+  차지 3종 상태 전이, 서버 차지 검증).
+- 하네스: 기본 시나리오 + 명중 표적, 연사 측정(`FOCUSED_SMOKE_RPM_TEST`, 서버 거부 0. Xvfb에서는 FPS가 낮아
+  간격 75–101 ms로 흔들림), m870 재장전 중단(`FOCUSED_SMOKE_RELOAD_INTERRUPT`, 2.85초 중단 → 215 ms 뒤 종료,
+  탄창 1·약실 1), rhino357 차지 사격(진행도 0.3, 서버 SUCCESS, 표적 처치), 서바이벌+실탄+RPG+재장전 중 달리기 연타
+  (m4a1은 끝까지 재장전), 고스트 스트레스 30/30 SUCCESS + 재장전 거부 경로.
+- 전용 서버 부팅, TACZ 오류 없음.
+
+### 다른 파트로 넘긴 것
+- **P8**: 원작 1.2.0의 월드 FOV는 `ads_fov` 곡선(`getFovProgress`)을 씀. 포트 월드 FOV는 선형 진행도(이미 P6/P8 ADS
+  프리셋 항목에 있음). 다른 플레이어의 3인칭 조준·재장전 표시(서버→클라이언트 상태 동기화가 없음).
+- **P10**: 차지 진행도 HUD 표시는 원작에도 없음(상태 머신 애니메이션으로만 표시).
 
