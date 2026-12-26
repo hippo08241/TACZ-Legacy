@@ -65,7 +65,8 @@ class LegacyRuntimeTooltipSupportTest {
         assertEquals("13/31", plain[ammoName + 1])
         val damage = plain.indexOfFirst { it.startsWith("Damage") }
         assertTrue(damage > ammoName && plain[damage].endsWith("8"))
-        assertTrue(plain.any { it.startsWith("Type") && it.contains("Rifle") })
+        // 测试环境没有语言文件：与上游一样显示键名
+        assertTrue(plain.any { it.startsWith("Type") && it.contains("tacz.type.rifle.name") })
         assertTrue(plain.any { it.contains("25%") && it.contains("Armor") })
         assertTrue(plain.any { it.contains("150%") && it.contains("Headshot") })
         // 默认 WeightSpeedMultiplier 0.015 × 重量 3.4 = -5.1%
@@ -135,6 +136,18 @@ class LegacyRuntimeTooltipSupportTest {
         assertFalse(tooltip.any { it.contains("Standard range ammo.") })
         assertTrue(tooltip.any { it.contains("Deposit Ammo") || it.contains("存入弹药") || it.contains("usage.deposit") })
         assertTrue(tooltip.any { it.contains("demo:test_round") })
+    }
+
+    @Test
+    fun `ammo tooltip shows untranslated text as is like upstream`() {
+        loadDemoPack()
+        val ammoItem = AmmoItem()
+        val stack = ItemStack(ammoItem)
+        ammoItem.setAmmoId(stack, ResourceLocation("demo", "test_round"))
+        val tooltip = mutableListOf<String>()
+        ammoItem.addInformation(stack, null, tooltip, net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL)
+        // 演示包的提示是字面文本，没有翻译：原样显示，再加枪包名
+        assertEquals(listOf("Standard range ammo.", "Demo Pack"), tooltip.map { it.replace(Regex("§."), "") })
     }
 
     @Test

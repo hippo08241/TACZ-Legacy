@@ -370,9 +370,9 @@ internal object LegacyRuntimeTooltipSupport {
         // 上游的等级系统未实现（等级与上限都为 0），提示固定显示 0 (MAX)
         tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.level", "Level: ")}${TextFormatting.DARK_PURPLE}0 (MAX)"
         if (gunIndex.type.isNotBlank()) {
-            // 枪包语言文件提供 tacz.type.<type>.name；没有时用首字母大写的类型名
-            val fallbackTypeName = gunIndex.type.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
-            val typeName = localizedLabel("tacz.type.${gunIndex.type}.name", fallbackTypeName)
+            // 枪包语言文件提供 tacz.type.<type>.name；与上游一样，没有翻译时显示键名
+            val typeKey = "tacz.type.${gunIndex.type}.name"
+            val typeName = localizedLabel(typeKey, typeKey)
             tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.type", "Type: ")}${TextFormatting.AQUA}$typeName"
         }
         val perProjectile = (displayRaw?.stringValue("damage_style") ?: "per_projectile").equals("per_projectile", ignoreCase = true)

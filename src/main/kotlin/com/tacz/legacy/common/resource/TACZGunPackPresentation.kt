@@ -114,21 +114,28 @@ internal object TACZGunPackPresentation {
      * 物品名：枪包语言 → 模组语言 → 原文。与上游 Component.translatable(index.getName()) 一致，
      * 找不到翻译时显示键名本身；只有索引不存在时才退回到物品默认名。
      */
-    @Suppress("DEPRECATION")
     private fun indexedName(
         snapshot: TACZRuntimeSnapshot,
         rawName: String?,
         fallback: String,
         localeCandidates: Iterable<String>,
-    ): String {
-        if (rawName.isNullOrBlank()) {
-            return fallback
+    ): String = translatedOrRaw(snapshot, rawName, localeCandidates) ?: fallback
+
+    /** 上游 Component.translatable(key)：枪包语言 → 模组语言 → 键名本身；键为空时返回 null。 */
+    @Suppress("DEPRECATION")
+    fun translatedOrRaw(
+        snapshot: TACZRuntimeSnapshot,
+        key: String?,
+        localeCandidates: Iterable<String> = localeCandidates(),
+    ): String? {
+        if (key.isNullOrBlank()) {
+            return null
         }
-        localizedText(snapshot, rawName, localeCandidates)?.let { return it }
-        if (net.minecraft.util.text.translation.I18n.canTranslate(rawName)) {
-            return net.minecraft.util.text.translation.I18n.translateToLocal(rawName)
+        localizedText(snapshot, key, localeCandidates)?.let { return it }
+        if (net.minecraft.util.text.translation.I18n.canTranslate(key)) {
+            return net.minecraft.util.text.translation.I18n.translateToLocal(key)
         }
-        return rawName
+        return key
     }
 
     fun localizedBlockTooltip(
@@ -144,7 +151,7 @@ internal object TACZGunPackPresentation {
         localeCandidates: Iterable<String> = localeCandidates(),
     ): String? {
         val key = snapshot.packInfos[id.namespace]?.name ?: return fallback
-        return localizedText(snapshot, key, localeCandidates) ?: fallback
+        return translatedOrRaw(snapshot, key, localeCandidates) ?: fallback
     }
 
     fun resolveGunDisplayId(snapshot: TACZRuntimeSnapshot, gunId: ResourceLocation): ResourceLocation? {

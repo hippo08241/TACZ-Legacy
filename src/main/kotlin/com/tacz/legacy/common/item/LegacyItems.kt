@@ -221,7 +221,8 @@ internal class AmmoItem : Item(), IAmmo {
     override fun addInformation(stack: ItemStack, worldIn: World?, tooltip: MutableList<String>, flagIn: ITooltipFlag) {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val ammoId = getAmmoId(stack)
-        TACZGunPackPresentation.localizedAmmoTooltip(snapshot, ammoId)?.let { tooltip += "${TextFormatting.GRAY}$it" }
+        // 上游 Component.translatable(tooltipKey)：没有翻译时显示键名
+        TACZGunPackPresentation.translatedOrRaw(snapshot, snapshot.ammos[ammoId]?.tooltip)?.let { tooltip += "${TextFormatting.GRAY}$it" }
         // 上游：没有枪包信息时不显示（不退回命名空间）
         TACZGunPackPresentation.localizedPackName(snapshot, ammoId, fallback = null)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
         appendAdvancedTooltip(
