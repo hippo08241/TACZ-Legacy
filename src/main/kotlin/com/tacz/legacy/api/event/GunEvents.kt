@@ -53,6 +53,17 @@ public class GunMeleeEvent(
 ) : Event()
 
 /**
+ * 切换射击模式时触发，取消后不切换。
+ * 与上游 TACZ GunFireSelectEvent 行为保持一致。
+ */
+@Cancelable
+public class GunFireSelectEvent(
+    public val shooter: EntityLivingBase,
+    public val gunItemStack: ItemStack,
+    public val logicalSide: Side,
+) : Event()
+
+/**
  * 切枪时触发。
  * 与上游 TACZ GunDrawEvent 行为保持一致。
  */

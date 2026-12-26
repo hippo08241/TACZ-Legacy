@@ -256,6 +256,10 @@ internal object LegacyClientPlayerGunBridge {
 
     /** 本地发起换弹；状态确实发生变化时才通知服务端并播放动画与音效。 */
     private fun requestReload(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Unit {
+        // 射击/切枪/拉栓由 operator.reload() 自己判断；近战冷却只在客户端状态锁里
+        if (operator.getSynMeleeCoolDown() > 0L) {
+            return
+        }
         val noAmmo = iGun.getCurrentAmmoCount(stack) <= 0
         val before = operator.getSynReloadState().stateType
         operator.reload()
@@ -283,13 +287,29 @@ internal object LegacyClientPlayerGunBridge {
         TACZClientGunSoundCoordinator.playBoltSound(player, display)
     }
 
+    /**
+     * 上游 LocalPlayerDataHolder 的客户端状态锁：换弹中、射击/切枪/近战冷却中、拉栓中时
+     * 不能切换射击模式、检视、近战或拉栓。
+     */
+    private fun isStateLocked(operator: IGunOperator): Boolean {
+        return operator.getSynReloadState().stateType.isReloading() ||
+            operator.getSynShootCoolDown() > 0L ||
+            operator.getSynDrawCoolDown() > 0L ||
+            operator.getSynIsBolting() ||
+            operator.getSynMeleeCoolDown() > 0L
+    }
+
     private fun processFireSelectInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
         while (LegacyKeyBindings.FIRE_SELECT.isPressed) {
             val stack = player.heldItemMainhand
             val iGun = stack.item as? IGun ?: continue
+            if (isStateLocked(operator)) {
+                continue
+            }
             val before = iGun.getFireMode(stack)
             operator.fireSelect()
             if (before != iGun.getFireMode(stack)) {
+                TACZClientGunSoundCoordinator.playFireSelectSound(player, LegacyClientGunAnimationDriver.resolveDisplayInstance(stack))
                 TACZNetworkHandler.sendToServer(ClientMessagePlayerFireSelect())
                 LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_FIRE_SELECT)
             }
@@ -302,13 +322,7 @@ internal object LegacyClientPlayerGunBridge {
             if (stack.item !is IGun) {
                 continue
             }
-            if (operator.getSynDrawCoolDown() != 0L) {
-                continue
-            }
-            if (operator.getSynReloadState().stateType.isReloading()) {
-                continue
-            }
-            if (operator.getSynIsBolting()) {
+            if (isStateLocked(operator)) {
                 continue
             }
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
@@ -376,13 +390,7 @@ internal object LegacyClientPlayerGunBridge {
             if (operator.getSynIsAiming()) {
                 continue
             }
-            if (operator.getSynDrawCoolDown() != 0L) {
-                continue
-            }
-            if (operator.getSynReloadState().stateType.isReloading()) {
-                continue
-            }
-            if (operator.getSynIsBolting()) {
+            if (isStateLocked(operator)) {
                 continue
             }
             val meleeInput = LegacyClientGunAnimationDriver.determineMeleeInput(stack) ?: continue
@@ -464,10 +472,8 @@ internal object LegacyClientPlayerGunBridge {
             val noAmmo = (useInventoryAmmo && !hasInventoryAmmo) ||
                 (!useInventoryAmmo && iGun.getCurrentAmmoCount(stack) < 1)
             if (noAmmo) return
-            if (operator.getSynReloadState().stateType.isReloading()) return
-            if (operator.getSynDrawCoolDown() != 0L) return
             // 上游客户端在射击冷却结束前保持状态锁，拉栓要等冷却结束后才开始
-            if (operator.getSynShootCoolDown() != 0L) return
+            if (isStateLocked(operator)) return
 
             requestBolt(player, operator, stack)
         }

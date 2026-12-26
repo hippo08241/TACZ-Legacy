@@ -1,9 +1,12 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.api.event.GunFireSelectEvent
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageGunFireSelect
 import net.minecraft.entity.EntityLivingBase
+import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.fml.relauncher.Side
 
 /**
  * 服务端射击模式切换逻辑。与上游 TACZ LivingEntityFireSelect 行为一致。
@@ -23,6 +26,9 @@ public class LivingEntityFireSelect(
 
         val fireModes = gunData.fireModesSet
         if (fireModes.isEmpty()) return
+
+        val side = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
+        if (MinecraftForge.EVENT_BUS.post(GunFireSelectEvent(shooter, currentGunItem, side))) return
 
         val currentMode = iGun.getFireMode(currentGunItem)
         val currentIndex = fireModes.indexOfFirst { it.equals(currentMode.name, ignoreCase = true) }
