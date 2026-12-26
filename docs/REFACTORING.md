@@ -22,7 +22,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료, master 병합 |
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료, master 병합 |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, master 병합 |
-| P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | |
+| P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | 완료, 병합 대기 (`refactor/p7-animation`) |
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | |
 | P9 | 사운드 | `client/sound` | |
 | P10 | GUI·HUD | `client/gui` | |
@@ -341,4 +341,46 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 - **P8**: 원작 1.2.0의 월드 FOV는 `ads_fov` 곡선(`getFovProgress`)을 씀. 포트 월드 FOV는 선형 진행도(이미 P6/P8 ADS
   프리셋 항목에 있음). 다른 플레이어의 3인칭 조준·재장전 표시(서버→클라이언트 상태 동기화가 없음).
 - **P10**: 차지 진행도 HUD 표시는 원작에도 없음(상태 머신 애니메이션으로만 표시).
+
+## P7 결과
+
+기준: 원작 1.2.0-hotfix `api/client/animation`, `GunAnimationStateContext`, `TickAnimationEvent`,
+`AnimateGeoItemRenderer`·`FirstPersonRenderEvent`의 상태 머신 구동, `GunTime`.
+사용자 결정: 싱글플레이 일시정지는 원작처럼 총 시간 전체를 멈춤. 쿼터니언 보간은 포트의 올바른 계산 유지.
+
+애니메이션 엔진(키프레임 보간, 전환, 트랙, Lua 상태 머신)은 대부분 원작 그대로였음. 차이는 Lua에 넘기는 값과 구동 방식.
+
+### 수정한 것
+- **확장 탄창 + 한 발씩 장전**: `getMaxAmmoCount`가 확장 탄창 용량을 반영. m870·m1014·spas12·m1897·kar98·m1866·taurus943의
+  재장전 애니메이션이 "최대 − 현재" 번 반복하는데, 확장 탄창이면 서버보다 먼저 끝나던 문제.
+- **컨텍스트 값**: 인벤토리 직접 급탄 총(미니건)의 `getAmmoCount`는 인벤토리 탄 수, `getAimingProgress`는 틱 사이 보간
+  (조준 해제 애니메이션이 계단식으로 움직이던 문제), `getShootCoolDown`은 클라이언트 쿨다운, `hasAmmoToConsume`은 카메라
+  엔티티 기준. 원작 API `getNbtAccessor`(`LuaNbtAccessor`), `getRealSystemTimestamp`, 상수 `INPUT_INSPECT_BREAK_OUT` 추가.
+- **구동**: 포복 중 이동은 대기 애니메이션 입력, 1인칭에서 상태 머신이 바뀌면 이전 상태 머신을 조용히 종료,
+  빈 `sound_effects`가 있는 애니메이션도 로딩됨(이전에는 배열 범위 오류).
+- **일시정지 시계(`GunTime`)**: 싱글플레이에서 일시정지하면 재장전·볼트·사격 쿨다운·근접·총 교체·달리기·과열 냉각,
+  애니메이션, 탄피·총구 화염·명중 표시·HUD·개조 화면 전환이 함께 멈췄다가 이어짐. 이전에는 실제 시계라 일시정지 중에도
+  애니메이션이 끝까지 재생되고 재개하면 재장전이 바로 끝났음. 전용 서버·멀티플레이는 실제 시간과 같음.
+
+### 원작과 일부러 다르게 둔 것
+- `CustomInterpolator`의 쿼터니언 반전: 원작은 버그로 반전 결과를 버려 아무 일도 하지 않음. 포트는 올바르게 반전함
+  (회전 키프레임이 반구를 넘을 때만 모양이 다름).
+- `GunTime` 구현: 원작은 SBM 2.6의 애니메이션 시계를 씀. 포트는 같은 동작(실물 클라이언트에서 일시정지를 따름)을 직접
+  구현함. 매 클라이언트 틱·렌더 틱에 `Minecraft.isGamePaused`를 반영하므로 일시정지 판정이 최대 1프레임 늦을 수 있음.
+  월드에서 나갈 때 시계를 초기화하는 원작의 epoch는 없음(포트는 시계를 되돌리지 않으므로 필요 없음).
+- Lua 상태 머신 함수의 오류는 원작처럼 위로 던지지 않고 한 번만 기록하고 계속함(포트 기존 동작).
+
+### 확인 결과 문제없음
+- glTF 애니메이션은 포트 자체 로더가 원작과 같은 좌표 변환을 함. 원작 1.2.0 기본 팩에는 투척물이 없어
+  `ThrowableAnimationStateContext`는 해당 없음.
+- 유닛 테스트 399개 통과(일시정지 시계, 빈 sound_effects 포함).
+- 하네스: 일시정지 테스트(`FOCUSED_SMOKE_PAUSE_TEST`, 재장전 0.57초에 2.01초 일시정지 → 재장전 상태·애니메이션 유지,
+  예상 시간과 26 ms 차이로 완료, 이후 서버 사격 SUCCESS), m870 재장전 중단, 서바이벌+실탄+RPG+고스트+연사(서버 거부 0),
+  총 순회 70/70(Lua 오류 0).
+- 전용 서버 부팅, TACZ 오류 없음.
+
+### 다른 파트로 넘긴 것
+- **P8**: 애니메이션 `particle_effects` 키프레임(기본 팩 미사용), 카메라 애니메이션 배율(`1 − 조준 + 조준/√배율`) 확인,
+  원작 3인칭 애니메이션 관리자(`InnerThirdPersonManager`).
+- **P12**: playerAnimator 호환(1.12에는 해당 모드 없음). 기본 팩의 `player_animator` 파일은 쓰이지 않음.
 
