@@ -60,7 +60,8 @@ internal object LegacyEntities {
         .entity(EntityKineticBullet::class.java)
         .id(ResourceLocation(TACZLegacy.MOD_ID, "bullet"), 0)
         .name("bullet")
-        .tracker(64, 1, false)
+        // 上游 clientTrackingRange(5 区块) / updateInterval(5) / 不同步速度：客户端按生成数据自己模拟弹道
+        .tracker(80, 5, false)
         .build()
 
     internal val TARGET_MINECART: EntityEntry = EntityEntryBuilder.create<TargetMinecartEntity>()
@@ -170,6 +171,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     /** NBT / network deserialization constructor */
     constructor(worldIn: World) : super(worldIn) {
         setSize(0.1f, 0.1f)
+        isImmuneToFire = true
     }
 
     /** 数据驱动构造器：从 BulletCombatData 获取所有弹道参数 */
@@ -183,6 +185,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         isTracer: Boolean,
     ) : super(worldIn, shooter) {
         setSize(0.1f, 0.1f)
+        isImmuneToFire = true
         this.shooterEntityId = shooter.entityId
         this.damage = bulletData.damage
         this.bulletSpeed = bulletData.speed
@@ -467,6 +470,9 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             TACZNetworkHandler.sendToPlayer(message, playerMP)
         }
     }
+
+    /** 子弹不随区块保存（上游 noSave），存档后重新进入世界时不会有悬在半空的子弹 */
+    override fun writeToNBTOptional(compound: NBTTagCompound): Boolean = false
 
     override fun writeEntityToNBT(compound: NBTTagCompound) {
         super.writeEntityToNBT(compound)

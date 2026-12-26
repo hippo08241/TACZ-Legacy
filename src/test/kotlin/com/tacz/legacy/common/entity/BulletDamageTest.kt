@@ -75,6 +75,13 @@ class BulletDamageTest {
     }
 
     @Test
+    fun `bullets are not saved with the chunk`() {
+        val bullet = EntityKineticBullet(TestWorld())
+        assertFalse(bullet.writeToNBTOptional(net.minecraft.nbt.NBTTagCompound()))
+        assertTrue(bullet.isImmuneToFire)
+    }
+
+    @Test
     fun `target minecart ignores explosions`() {
         val cart = TargetMinecartEntity(TestWorld())
         assertTrue(cart.isEntityInvulnerable(DamageSource.causeExplosionDamage(null as Explosion?)))
