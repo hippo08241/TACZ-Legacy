@@ -72,6 +72,22 @@ internal object LegacyClientShootCoordinator {
         shootFutures.clear()
     }
 
+    @Volatile private var clientClickButtonTimestampMs: Long = -1L
+
+    /** 点击界面按钮后 [BUTTON_CLICK_GUARD_MS] 内不开火，防止点按钮的那一下被当成开火 */
+    internal fun onGuiButtonClicked() {
+        clientClickButtonTimestampMs = System.currentTimeMillis()
+    }
+
+    /** 距离客户端上一次开火不足 [windowMs]（上游换弹前的 GunTime.isWithin(clientShootTimestamp, 100)） */
+    internal fun isWithinLastShot(windowMs: Long): Boolean = isWithin(clientShootTimestampMs, windowMs, System.currentTimeMillis())
+
+    internal fun isWithin(timestampMs: Long, windowMs: Long, nowMs: Long): Boolean {
+        if (timestampMs < 0L || windowMs <= 0L) return false
+        val elapsed = nowMs - timestampMs
+        return elapsed in 0 until windowMs
+    }
+
     /** 已经接受、但第一发还没有执行的射击请求。期间与上游射击状态锁一样，不允许换弹、检视等操作。 */
     internal fun isShotPending(): Boolean = !isShootRecorded
 
@@ -142,6 +158,7 @@ internal object LegacyClientShootCoordinator {
         gunData: GunCombatData,
         display: GunDisplayInstance?,
     ): ShootResult? {
+        if (isWithin(clientClickButtonTimestampMs, BUTTON_CLICK_GUARD_MS, System.currentTimeMillis())) return ShootResult.COOL_DOWN
         if (operator.getSynReloadState().stateType.isReloading()) return ShootResult.IS_RELOADING
         if (operator.getSynDrawCoolDown() != 0L) return ShootResult.IS_DRAWING
         if (operator.getSynIsBolting()) return ShootResult.IS_BOLTING
@@ -309,6 +326,8 @@ internal object LegacyClientShootCoordinator {
         if (lastShotMs < 0L) return 0L
         return (intervalMs - (nowMs - lastShotMs)).coerceAtLeast(0L)
     }
+
+    private const val BUTTON_CLICK_GUARD_MS: Long = 50L
 
     /** 冷却剩余不足这个值时接受射击请求并预约开火（上游固定为 1 tick）。 */
     internal const val SCHEDULE_WINDOW_MS: Long = 50L

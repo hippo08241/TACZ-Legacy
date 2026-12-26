@@ -152,6 +152,16 @@ internal object LegacyClientPlayerGunBridge {
             setAimState(operator, true)
             return
         }
+        // 上游 LocalPlayerAim.tickAimingProgress：还在收上一把枪时不能瞄准
+        if (System.currentTimeMillis() < operator.getDataHolder().drawTimestamp) {
+            while (LegacyKeyBindings.AIM.isPressed) {
+                // 丢弃这段时间的按键
+            }
+            if (operator.getSynIsAiming()) {
+                setAimState(operator, false)
+            }
+            return
+        }
         if (LegacyConfigManager.client.holdToAim) {
             val shouldAim = LegacyKeyBindings.AIM.isKeyDown
             if (operator.getSynIsAiming() != shouldAim) {
@@ -262,7 +272,11 @@ internal object LegacyClientPlayerGunBridge {
         if (operator.getSynMeleeCoolDown() > 0L || LegacyClientShootCoordinator.isShotPending()) {
             return
         }
-        val noAmmo = iGun.getCurrentAmmoCount(stack) <= 0
+        // 上游：开火后 100 ms 内不接受换弹
+        if (LegacyClientShootCoordinator.isWithinLastShot(RELOAD_AFTER_SHOOT_GUARD_MS)) {
+            return
+        }
+        val noAmmo = isEmptyForSound(player, stack, iGun, countInventory = false)
         val before = operator.getSynReloadState().stateType
         operator.reload()
         if (before == operator.getSynReloadState().stateType) {
@@ -271,7 +285,25 @@ internal object LegacyClientPlayerGunBridge {
         TACZNetworkHandler.sendToServer(ClientMessagePlayerReload())
         LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_RELOAD)
         val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
+        TACZClientGunSoundCoordinator.stopPlayGunSound()
         TACZClientGunSoundCoordinator.playReloadSound(player, display, noAmmo)
+    }
+
+    private const val RELOAD_AFTER_SHOOT_GUARD_MS: Long = 100L
+
+    /**
+     * 换弹/检视音效选“空仓”版本的条件（上游 LocalPlayerReload.doReload / LocalPlayerInspect）：
+     * 开膛待击的枪看弹匣（检视时背包直读的枪看背包），其余看膛内有没有子弹。
+     */
+    private fun isEmptyForSound(player: EntityPlayerSP, stack: ItemStack, iGun: IGun, countInventory: Boolean): Boolean {
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack)) ?: return iGun.getCurrentAmmoCount(stack) <= 0
+        if (gunData.boltType != BoltType.OPEN_BOLT) {
+            return !iGun.hasBulletInBarrel(stack)
+        }
+        if (countInventory && iGun.useInventoryAmmo(stack)) {
+            return LegacyRuntimeTooltipSupport.countInventoryAmmo(player, stack) <= 0
+        }
+        return iGun.getCurrentAmmoCount(stack) <= 0
     }
 
     /**
@@ -350,6 +382,11 @@ internal object LegacyClientPlayerGunBridge {
             if (isStateLocked(operator)) {
                 continue
             }
+            val iGun = stack.item as IGun
+            // 上游 LocalPlayerInspect：停止正在播放的枪械音效，按空仓与否播放检视音效
+            val noAmmo = isEmptyForSound(player, stack, iGun, countInventory = true)
+            TACZClientGunSoundCoordinator.stopPlayGunSound()
+            TACZClientGunSoundCoordinator.playInspectSound(player, LegacyClientGunAnimationDriver.resolveDisplayInstance(stack), noAmmo)
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
         }
     }

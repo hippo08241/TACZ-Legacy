@@ -89,3 +89,15 @@ class LegacyClientShootCoordinatorTimingTest {
         assertEquals(0L, LegacyClientShootCoordinator.coolDownMs(75L, 1000L, 2000L))
     }
 }
+
+class LegacyClientShootCoordinatorWindowTest {
+    @Test
+    fun windowExcludesUnsetAndFutureTimestamps() {
+        assertEquals(false, LegacyClientShootCoordinator.isWithin(-1L, 50L, 1000L))
+        assertEquals(false, LegacyClientShootCoordinator.isWithin(1100L, 50L, 1000L))
+        assertEquals(true, LegacyClientShootCoordinator.isWithin(1000L, 50L, 1000L))
+        assertEquals(true, LegacyClientShootCoordinator.isWithin(1000L, 50L, 1049L))
+        assertEquals(false, LegacyClientShootCoordinator.isWithin(1000L, 50L, 1050L))
+        assertEquals(false, LegacyClientShootCoordinator.isWithin(1000L, 0L, 1000L))
+    }
+}
