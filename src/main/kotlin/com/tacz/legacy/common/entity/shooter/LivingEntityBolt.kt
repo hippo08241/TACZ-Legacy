@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.resource.BoltType
@@ -44,7 +45,7 @@ public class LivingEntityBolt(
         // 没弹药可上：背包直读看背包，否则看弹匣
         if (noAmmo(iGun, currentGunItem)) return
 
-        data.boltTimestamp = System.currentTimeMillis()
+        data.boltTimestamp = GunTime.nowMillis()
 
         // 脚本 hook: start_bolt → 返回 boolean（是否开始拉栓）
         val startFunc = GunScriptHooks.find(gunData, "start_bolt")

@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
 import io.netty.buffer.ByteBuf
@@ -18,7 +19,7 @@ public class ClientMessageSyncBaseTimestamp() : IMessage, IMessageHandler<Client
 
     override fun onMessage(message: ClientMessageSyncBaseTimestamp, ctx: MessageContext): IMessage? {
         val player: EntityPlayerMP = ctx.serverHandler.player
-        val receiveTimestamp = System.currentTimeMillis()
+        val receiveTimestamp = GunTime.nowMillis()
         player.serverWorld.addScheduledTask {
             val dataHolder = IGunOperator.fromLivingEntity(player).getDataHolder()
             dataHolder.baseTimestamp = receiveTimestamp

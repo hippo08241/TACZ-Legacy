@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ReloadState
 import com.tacz.legacy.api.event.GunFinishReloadEvent
@@ -69,7 +70,7 @@ public class LivingEntityReload(
         } else {
             data.reloadStateType = ReloadState.StateType.TACTICAL_RELOAD_FEEDING
         }
-        data.reloadTimestamp = System.currentTimeMillis()
+        data.reloadTimestamp = GunTime.nowMillis()
 
         // 脚本 hook: start_reload（脚本出错时按默认逻辑允许换弹）
         val startFunc = GunScriptHooks.find(gunData, "start_reload")
@@ -168,7 +169,7 @@ public class LivingEntityReload(
 
     public fun getReloadState(): ReloadState {
         val countDown = if (data.reloadTimestamp > 0) {
-            data.reloadTimestamp + getExpectedReloadLength() - System.currentTimeMillis()
+            data.reloadTimestamp + getExpectedReloadLength() - GunTime.nowMillis()
         } else {
             ReloadState.NOT_RELOADING_COUNTDOWN
         }

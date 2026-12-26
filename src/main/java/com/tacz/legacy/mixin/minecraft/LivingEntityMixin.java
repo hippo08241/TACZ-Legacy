@@ -1,5 +1,6 @@
 package com.tacz.legacy.mixin.minecraft;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.api.entity.KnockBackModifier;
 import com.tacz.legacy.api.entity.ReloadState;
@@ -299,7 +300,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
             }
         }
 
-        long now = System.currentTimeMillis();
+        long now = GunTime.nowMillis();
         long elapsed = now - heatTs;
         boolean locked = iGun.isOverheatLocked(mainHand);
 

@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gui
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
@@ -525,7 +526,7 @@ internal class GunSmithTableScreen(
         }
         // 没有基岩版模型的物品（例如没有 3D 模型的弹药、原版物品）：与上游一样按 FIXED 视角在预览框里立体旋转显示，而不是平面图标
         val scale = previewScale.toFloat()
-        val spin = (System.currentTimeMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS
+        val spin = (GunTime.nowMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS
         GlStateManager.pushMatrix()
         GlStateManager.translate(centerX, centerY, 250f)
         GlStateManager.scale(scale, -scale, scale)
@@ -643,7 +644,7 @@ internal class GunSmithTableScreen(
             val y = guiTop + 62 + 17 * row
             val matchingStacks = displayStacks(ingredient)
             if (matchingStacks.isNotEmpty()) {
-                val stack = matchingStacks[(System.currentTimeMillis() / 1_000L % matchingStacks.size.toLong()).toInt()]
+                val stack = matchingStacks[(GunTime.nowMillis() / 1_000L % matchingStacks.size.toLong()).toInt()]
                 // 背景层绘制时 GUI 物品光照处于关闭状态，不开启会导致 3D/自定义渲染物品发暗
                 RenderHelper.enableGUIStandardItemLighting()
                 itemRender.renderItemAndEffectIntoGUI(stack, x, y)

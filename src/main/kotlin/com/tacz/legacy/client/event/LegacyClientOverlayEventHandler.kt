@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
@@ -110,7 +111,7 @@ internal object LegacyClientOverlayEventHandler {
     private fun renderHitMarker(mc: Minecraft) {
         val scaled = ScaledResolution(mc)
         val snapshot = LegacyHitFeedbackState.currentHitMarkerSnapshot(
-            now = System.currentTimeMillis(),
+            now = GunTime.nowMillis(),
             startPosition = LegacyConfigManager.client.hitMarkerStartPosition.toFloat(),
         ) ?: return
 
@@ -415,7 +416,7 @@ internal object LegacyClientOverlayEventHandler {
             return
         }
         val timeoutMs = (LegacyConfigManager.client.killAmountDurationSecond * 1000.0).toLong().coerceAtLeast(0L)
-        val snapshot = LegacyHitFeedbackState.currentKillAmountSnapshot(System.currentTimeMillis(), timeoutMs) ?: return
+        val snapshot = LegacyHitFeedbackState.currentKillAmountSnapshot(GunTime.nowMillis(), timeoutMs) ?: return
         val width = event.resolution.scaledWidth
         val height = event.resolution.scaledHeight
         val fontWidth = TACZAsciiFontHelper.getStringWidth(mc.fontRenderer, snapshot.text)

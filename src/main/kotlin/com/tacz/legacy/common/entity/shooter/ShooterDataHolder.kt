@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.ReloadState
 import net.minecraft.item.ItemStack
 import java.util.function.Supplier
@@ -9,7 +10,7 @@ import java.util.function.Supplier
  * 与上游 TACZ ShooterDataHolder 字段一致。
  */
 public class ShooterDataHolder {
-    @JvmField public var baseTimestamp: Long = System.currentTimeMillis()
+    @JvmField public var baseTimestamp: Long = GunTime.nowMillis()
     @JvmField public var shootTimestamp: Long = -1L
     @JvmField public var lastShootTimestamp: Long = -1L
     @JvmField public var meleeTimestamp: Long = -1L

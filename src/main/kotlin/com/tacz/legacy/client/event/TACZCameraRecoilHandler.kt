@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.resource.GunDataAccessor
@@ -37,7 +38,7 @@ internal object TACZCameraRecoilHandler {
         ) ?: return
         pitchSplineFunction = recoil.pitch
         yawSplineFunction = recoil.yaw
-        shootTimestamp = System.currentTimeMillis()
+        shootTimestamp = GunTime.nowMillis()
         previousPitchOffset = 0.0
         previousYawOffset = 0.0
     }
@@ -50,7 +51,7 @@ internal object TACZCameraRecoilHandler {
         if (event.entity != player) {
             return
         }
-        val elapsed = System.currentTimeMillis() - shootTimestamp
+        val elapsed = GunTime.nowMillis() - shootTimestamp
         val elapsedMs = elapsed.toDouble()
 
         var pitch = event.pitch

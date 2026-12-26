@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.entity.EntityLivingBase
@@ -26,7 +27,7 @@ public class LivingEntitySprint(
         if (shouldBlockSprint() && shooter.isSprinting) {
             shooter.isSprinting = false
         }
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
         if (data.sprintTimestamp == -1L) {
             data.sprintTimestamp = now
         }

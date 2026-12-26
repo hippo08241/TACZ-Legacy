@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import java.awt.Color
 import kotlin.math.min
 
@@ -30,12 +31,12 @@ internal object LegacyHitFeedbackState {
     private var killAmount: Int = 0
 
     @Synchronized
-    internal fun markHit(now: Long = System.currentTimeMillis()) {
+    internal fun markHit(now: Long = GunTime.nowMillis()) {
         hitTimestamp = now
     }
 
     @Synchronized
-    internal fun markKill(killAmountTimeoutMs: Long, now: Long = System.currentTimeMillis()): Int {
+    internal fun markKill(killAmountTimeoutMs: Long, now: Long = GunTime.nowMillis()): Int {
         if (killAmountTimeoutMs <= 0L || now - killTimestamp > killAmountTimeoutMs) {
             killAmount = 0
         }
@@ -45,7 +46,7 @@ internal object LegacyHitFeedbackState {
     }
 
     @Synchronized
-    internal fun markHeadShot(now: Long = System.currentTimeMillis()) {
+    internal fun markHeadShot(now: Long = GunTime.nowMillis()) {
         headShotTimestamp = now
     }
 

@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
@@ -28,7 +29,7 @@ public object ClientAmmoCount {
 
     @JvmStatic
     public fun getCached(player: EntityPlayer, gun: ItemStack): Int {
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
         val elapsed = now - cachedAtMs
         if (gun !== cachedGun || cachedAtMs < 0L || elapsed < 0L || elapsed >= CACHE_MILLIS) {
             cachedCount = get(player, gun)

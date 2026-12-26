@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.event.GunFireEvent
 import com.tacz.legacy.api.event.GunFirePostEvent
@@ -368,7 +369,11 @@ internal class TACZGunScriptAPI {
         return dataHolder.lastShootTimestamp + dataHolder.baseTimestamp
     }
 
-    fun getCurrentTimestamp(): Long = System.currentTimeMillis()
+    /** 当前枪械时间（毫秒），单人游戏暂停时不前进；不是 Unix 时间戳 */
+    fun getCurrentTimestamp(): Long = GunTime.nowMillis()
+
+    /** 真实系统时间（Unix 毫秒时间戳），不受游戏暂停影响 */
+    fun getRealSystemTimestamp(): Long = System.currentTimeMillis()
 
     fun adjustShootInterval(alpha: Long) {
         dataHolder.shootTimestamp += alpha
@@ -439,7 +444,7 @@ internal class TACZGunScriptAPI {
 
     fun getReloadTime(): Long {
         if (dataHolder.reloadTimestamp == -1L) return 0L
-        return System.currentTimeMillis() - dataHolder.reloadTimestamp
+        return GunTime.nowMillis() - dataHolder.reloadTimestamp
     }
 
     // =====================================================================
@@ -448,7 +453,7 @@ internal class TACZGunScriptAPI {
 
     fun getBoltTime(): Long {
         if (!dataHolder.isBolting) return 0L
-        return System.currentTimeMillis() - dataHolder.boltTimestamp
+        return GunTime.nowMillis() - dataHolder.boltTimestamp
     }
 
     // =====================================================================
@@ -524,7 +529,7 @@ internal class TACZGunScriptAPI {
     fun calcHeatReduction(heatTimestamp: Long): Float {
         val data = gunData ?: return 0f
         if (!data.hasHeatData) return 0f
-        return ((System.currentTimeMillis() - heatTimestamp).toFloat() / 10000f) * data.heatCoolingMultiplier
+        return ((GunTime.nowMillis() - heatTimestamp).toFloat() / 10000f) * data.heatCoolingMultiplier
     }
 
     // =====================================================================

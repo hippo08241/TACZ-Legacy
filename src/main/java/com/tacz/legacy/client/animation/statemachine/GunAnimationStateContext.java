@@ -7,6 +7,7 @@ import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.item.attachment.AttachmentType;
 import com.tacz.legacy.api.item.gun.FireMode;
 import com.tacz.legacy.api.util.LuaNbtAccessor;
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.client.gameplay.ClientAmmoCount;
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator;
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime;
@@ -109,7 +110,7 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
 
     /** 当前枪械时间（毫秒），单人游戏暂停时不前进。不是 Unix 时间戳，需要真实时间用 {@link #getRealSystemTimestamp()} */
     public long getCurrentTimestamp() {
-        return System.currentTimeMillis();
+        return GunTime.nowMillis();
     }
 
     /** 真实系统时间（Unix 毫秒时间戳），不受游戏暂停影响 */

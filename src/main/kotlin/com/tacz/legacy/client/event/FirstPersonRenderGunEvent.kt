@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.client.animation.statemachine.AnimationStateMachine
 import com.tacz.legacy.api.client.animation.statemachine.LuaAnimationStateMachine
@@ -153,7 +154,7 @@ internal object FirstPersonRenderGunEvent {
      */
     @JvmStatic
     fun onShoot() {
-        shootTimeStamp = System.currentTimeMillis()
+        shootTimeStamp = GunTime.nowMillis()
         MuzzleFlashRender.onShoot()
     }
 
@@ -213,7 +214,7 @@ internal object FirstPersonRenderGunEvent {
      */
     private fun applyShootSwayAndRotation(model: BedrockGunModel, aimingProgress: Float) {
         val rootNode = model.rootNode ?: return
-        var progress = 1f - (System.currentTimeMillis() - shootTimeStamp) / (SHOOT_ANIMATION_TIME * 1000f)
+        var progress = 1f - (GunTime.nowMillis() - shootTimeStamp) / (SHOOT_ANIMATION_TIME * 1000f)
         if (progress < 0f) progress = 0f
         progress = Easing.easeOutCubic(progress.toDouble()).toFloat()
         rootNode.offsetX += shootXSwayNoise.value / 16f * progress * (1f - aimingProgress)
@@ -230,7 +231,7 @@ internal object FirstPersonRenderGunEvent {
      */
     private fun applyJumpingSway(model: BedrockGunModel, partialTicks: Float) {
         if (jumpingTimeStamp == -1L) {
-            jumpingTimeStamp = System.currentTimeMillis()
+            jumpingTimeStamp = GunTime.nowMillis()
         }
         val player = Minecraft.getMinecraft().player
         if (player != null) {
@@ -242,7 +243,7 @@ internal object FirstPersonRenderGunEvent {
                     if (jumpingSwayProgress > 1f) jumpingSwayProgress = 1f
                     lastOnGround = true
                 } else {
-                    jumpingSwayProgress -= (System.currentTimeMillis() - jumpingTimeStamp) / (LANDING_SWAY_TIME * 1000f)
+                    jumpingSwayProgress -= (GunTime.nowMillis() - jumpingTimeStamp) / (LANDING_SWAY_TIME * 1000f)
                     if (jumpingSwayProgress < 0f) jumpingSwayProgress = 0f
                 }
             } else {
@@ -252,12 +253,12 @@ internal object FirstPersonRenderGunEvent {
                     if (jumpingSwayProgress > 1f) jumpingSwayProgress = 1f
                     lastOnGround = false
                 } else {
-                    jumpingSwayProgress -= (System.currentTimeMillis() - jumpingTimeStamp) / (JUMPING_SWAY_TIME * 1000f)
+                    jumpingSwayProgress -= (GunTime.nowMillis() - jumpingTimeStamp) / (JUMPING_SWAY_TIME * 1000f)
                     if (jumpingSwayProgress < 0f) jumpingSwayProgress = 0f
                 }
             }
         }
-        jumpingTimeStamp = System.currentTimeMillis()
+        jumpingTimeStamp = GunTime.nowMillis()
         val ySway = jumpingDynamics.update(JUMPING_Y_SWAY * jumpingSwayProgress)
         val rootNode = model.rootNode
         if (rootNode != null) {
@@ -432,7 +433,7 @@ internal object FirstPersonRenderGunEvent {
         val registeredTexture: ResourceLocation = TACZClientAssetManager.getTextureLocation(textureLoc) ?: return null
 
         val sm: LuaAnimationStateMachine<GunAnimationStateContext>? = displayInstance.animationStateMachine
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
 
         if (sm != lastStateMachine) {
             // 上游 FirstPersonRenderEvent：旧的状态机不再使用且没有正常退出（没走收枪流程）时静默退出，

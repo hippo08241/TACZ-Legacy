@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.event.GunShootEvent
 import com.tacz.legacy.api.item.IGun
@@ -63,7 +64,7 @@ public class LivingEntityShoot(
 
         // 网络时间戳校验
         if (LegacyConfigManager.server.serverShootNetworkCheck && shooter is EntityPlayerMP) {
-            val now = System.currentTimeMillis()
+            val now = GunTime.nowMillis()
             var alpha = now - data.baseTimestamp - timestamp
             // 上游窗口：-300 ms ~ 300 ms + 2 个服务端 tick 时间
             val server = shooter.server
@@ -130,7 +131,7 @@ public class LivingEntityShoot(
 
         // 合理性检查要用上一发之后的蓄力进度与时间，所以先检查再更新
         data.lastShootTimestamp = data.shootTimestamp
-        data.heatTimestamp = System.currentTimeMillis()
+        data.heatTimestamp = GunTime.nowMillis()
         data.shootTimestamp = timestamp
         data.chargeProgress = validateChargeProgress(chargeData, chargeProgress, hasChargeContext)
 
@@ -189,7 +190,7 @@ public class LivingEntityShoot(
     }
 
     private fun getChargeElapsedMillis(): Long {
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
         if (data.shootTimestamp >= 0) {
             return now - (data.baseTimestamp + data.shootTimestamp)
         }
@@ -227,7 +228,7 @@ public class LivingEntityShoot(
      * 以当前时间戳查询射击冷却。
      */
     public fun getShootCoolDown(): Long {
-        return getShootCoolDown(System.currentTimeMillis() - data.baseTimestamp)
+        return getShootCoolDown(GunTime.nowMillis() - data.baseTimestamp)
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.api.client.other.KeepingItemRenderer;
 import com.tacz.legacy.api.item.IGun;
 import net.minecraft.client.Minecraft;
@@ -39,7 +40,7 @@ public class ItemRendererMixin implements KeepingItemRenderer {
             return;
         }
         if (!tacz$keepItem.isEmpty()) {
-            long elapsed = System.currentTimeMillis() - tacz$keepTimestamp;
+            long elapsed = GunTime.nowMillis() - tacz$keepTimestamp;
             if (elapsed < tacz$keepTimeMs) {
                 equippedProgressMainHand = 1.0f;
                 prevEquippedProgressMainHand = 1.0f;
@@ -61,20 +62,20 @@ public class ItemRendererMixin implements KeepingItemRenderer {
         if (itemStack == null || itemStack.isEmpty()) {
             return;
         }
-        long elapsed = System.currentTimeMillis() - tacz$keepTimestamp;
+        long elapsed = GunTime.nowMillis() - tacz$keepTimestamp;
         if (!tacz$keepItem.isEmpty() && elapsed < tacz$keepTimeMs) {
             return;
         }
         this.tacz$keepItem = itemStack.copy();
         this.tacz$keepTimeMs = Math.max(0L, timeMs);
-        this.tacz$keepTimestamp = System.currentTimeMillis();
+        this.tacz$keepTimestamp = GunTime.nowMillis();
         this.itemStackMainHand = this.tacz$keepItem;
     }
 
     @Override
     public ItemStack getCurrentItem() {
         if (!tacz$keepItem.isEmpty()) {
-            long elapsed = System.currentTimeMillis() - tacz$keepTimestamp;
+            long elapsed = GunTime.nowMillis() - tacz$keepTimestamp;
             if (elapsed < tacz$keepTimeMs) {
                 return tacz$keepItem;
             }

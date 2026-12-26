@@ -1,5 +1,6 @@
 package com.tacz.legacy.api.client.animation.statemachine;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.api.client.animation.AnimationController;
 
 import javax.annotation.Nonnull;
@@ -81,7 +82,7 @@ public class AnimationStateMachine<T extends AnimationStateContext> {
     }
 
     public void setExitingTime(long keepTime) {
-        this.exitingTime = System.currentTimeMillis() + keepTime;
+        this.exitingTime = GunTime.nowMillis() + keepTime;
     }
 
     public long getExitingTime() {

@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
@@ -68,7 +69,7 @@ internal object LegacyClientHitMarkHandler {
         if (hurtEntity !is TargetMinecartEntity) {
             return
         }
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
         if (now - lastTargetHitTimestamp < LegacyConfigManager.client.damageCounterResetTime) {
             targetDamageAmount += event.amount
         } else {

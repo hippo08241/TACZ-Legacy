@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.event.GunDrawEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.network.TACZNetworkHandler
@@ -59,7 +60,7 @@ public class LivingEntityDrawGun(
      * 否则把上一把枪的收枪时长（不超过它已抬枪的时长）加到当前时间上。
      */
     private fun applyPutAwayTime() {
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
         if (data.drawTimestamp == -1L) {
             data.drawTimestamp = now
         }
@@ -77,7 +78,7 @@ public class LivingEntityDrawGun(
         val iGun = currentGunItem.item as? IGun ?: return 0L
         val gunId = iGun.getGunId(currentGunItem)
         val gunData = GunDataAccessor.getGunData(gunId) ?: return -1L
-        var coolDown = (gunData.drawTimeS * 1000).toLong() - (System.currentTimeMillis() - data.drawTimestamp)
+        var coolDown = (gunData.drawTimeS * 1000).toLong() - (GunTime.nowMillis() - data.drawTimestamp)
         coolDown -= 5 // 5ms window for latency
         return if (coolDown < 0) 0L else coolDown
     }

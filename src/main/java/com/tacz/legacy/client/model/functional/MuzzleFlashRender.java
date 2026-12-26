@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.model.functional;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.model.IFunctionalRenderer;
@@ -58,13 +59,13 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
     }
 
     public static void onShoot() {
-        shootTimeStamp = System.currentTimeMillis();
+        shootTimeStamp = GunTime.nowMillis();
         muzzleFlashRandomRotate = (float) (Math.random() * 360);
     }
 
     /** 客户端收到其他实体开火时调用 */
     public static void onEntityShoot(EntityLivingBase entity) {
-        TP_SHOOT_TIMESTAMPS.put(entity, System.currentTimeMillis());
+        TP_SHOOT_TIMESTAMPS.put(entity, GunTime.nowMillis());
     }
 
     public void setActiveMuzzleFlash(@Nullable MuzzleFlash muzzleFlash) {
@@ -85,7 +86,7 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
         } else {
             return;
         }
-        long time = System.currentTimeMillis() - shotAt;
+        long time = GunTime.nowMillis() - shotAt;
         if (time > TIME_RANGE) {
             if (!isSelf) {
                 TP_SHOOT_TIMESTAMPS.remove(thirdPersonEntity);

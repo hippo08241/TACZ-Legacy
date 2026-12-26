@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.event.GunFireEvent
@@ -162,11 +163,11 @@ internal object LegacyClientShootCoordinator {
 
     /** 点击界面按钮后 [BUTTON_CLICK_GUARD_MS] 内不开火，防止点按钮的那一下被当成开火 */
     internal fun onGuiButtonClicked() {
-        clientClickButtonTimestampMs = System.currentTimeMillis()
+        clientClickButtonTimestampMs = GunTime.nowMillis()
     }
 
     /** 距离客户端上一次开火不足 [windowMs]（上游换弹前的 GunTime.isWithin(clientShootTimestamp, 100)） */
-    internal fun isWithinLastShot(windowMs: Long): Boolean = isWithin(clientShootTimestampMs, windowMs, System.currentTimeMillis())
+    internal fun isWithinLastShot(windowMs: Long): Boolean = isWithin(clientShootTimestampMs, windowMs, GunTime.nowMillis())
 
     internal fun isWithin(timestampMs: Long, windowMs: Long, nowMs: Long): Boolean {
         if (timestampMs < 0L || windowMs <= 0L) return false
@@ -247,7 +248,7 @@ internal object LegacyClientShootCoordinator {
         display: GunDisplayInstance?,
         playDrySound: Boolean,
     ): ShootResult? {
-        if (isWithin(clientClickButtonTimestampMs, BUTTON_CLICK_GUARD_MS, System.currentTimeMillis())) return ShootResult.COOL_DOWN
+        if (isWithin(clientClickButtonTimestampMs, BUTTON_CLICK_GUARD_MS, GunTime.nowMillis())) return ShootResult.COOL_DOWN
         if (operator.getSynReloadState().stateType.isReloading()) return ShootResult.IS_RELOADING
         if (operator.getSynDrawCoolDown() != 0L || LegacyClientPlayerGunBridge.isDrawPending(player)) return ShootResult.IS_DRAWING
         if (operator.getSynIsBolting()) return ShootResult.IS_BOLTING
@@ -339,7 +340,7 @@ internal object LegacyClientShootCoordinator {
             }
             var timestamp = -1L
             if (index == 0) {
-                timestamp = System.currentTimeMillis()
+                timestamp = GunTime.nowMillis()
                 clientLastShootTimestampMs = clientShootTimestampMs
                 clientShootTimestampMs = timestamp
             }
@@ -413,7 +414,7 @@ internal object LegacyClientShootCoordinator {
             // 与服务端 LivingEntityShoot 用同一套射速（开火模式调整、配件、过热）
             GunPropertyCache.shootIntervalMs(stack, iGun, iGun.getGunId(stack), gunData)
         }
-        return coolDownMs(interval, clientShootTimestampMs, System.currentTimeMillis())
+        return coolDownMs(interval, clientShootTimestampMs, GunTime.nowMillis())
     }
 
     /** 距离下一发还要等待的时间；从未开火（lastShotMs < 0）时为 0。 */

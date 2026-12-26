@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.client.animation.statemachine.AnimationStateMachine
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -141,7 +142,7 @@ internal object LegacyClientGunAnimationDriver {
         val stack = player.heldItemMainhand
         val display = resolveDisplayInstance(stack) ?: return false
         val stateMachine = display.animationStateMachine ?: return false
-        if (!stateMachine.isInitialized && stateMachine.exitingTime < System.currentTimeMillis()) {
+        if (!stateMachine.isInitialized && stateMachine.exitingTime < GunTime.nowMillis()) {
             prepareContext(stateMachine, stack, display, partialTicks)
             stateMachine.initialize()
             stateMachine.trigger(GunAnimationConstant.INPUT_DRAW)
@@ -156,7 +157,7 @@ internal object LegacyClientGunAnimationDriver {
 
     internal fun visualUpdateExitingAnimation(partialTicks: Float): Boolean {
         val stateMachine = exitingStateMachine ?: return false
-        if (stateMachine.exitingTime < System.currentTimeMillis()) {
+        if (stateMachine.exitingTime < GunTime.nowMillis()) {
             clearTransientState()
             return false
         }

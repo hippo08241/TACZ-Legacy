@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.client.other.KeepingItemRenderer
@@ -164,7 +165,7 @@ internal object LegacyClientPlayerGunBridge {
             return
         }
         // 上游 LocalPlayerAim.tickAimingProgress：还在收上一把枪时不能瞄准
-        if (System.currentTimeMillis() < operator.getDataHolder().drawTimestamp) {
+        if (GunTime.nowMillis() < operator.getDataHolder().drawTimestamp) {
             while (LegacyKeyBindings.AIM.isPressed) {
                 // 丢弃这段时间的按键
             }

@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.model.functional;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.client.model.BedrockAmmoModel;
@@ -45,7 +46,7 @@ public class ShellRender implements IFunctionalRenderer {
         double yRandom = Math.random() * randomVelocity.y();
         double zRandom = Math.random() * randomVelocity.z();
         Vector3f randomOffset = new Vector3f((float) xRandom, (float) yRandom, (float) zRandom);
-        shellQueue.offerLast(new Data(System.currentTimeMillis(), randomOffset));
+        shellQueue.offerLast(new Data(GunTime.nowMillis(), randomOffset));
     }
 
     public int getActiveShellCount() {
@@ -107,7 +108,7 @@ public class ShellRender implements IFunctionalRenderer {
             return;
         }
 
-        double elapsedSeconds = (System.currentTimeMillis() - data.timeStamp) / 1000.0;
+        double elapsedSeconds = (GunTime.nowMillis() - data.timeStamp) / 1000.0;
         Vector3f initialVelocity = shellEjection.getInitialVelocity();
         Vector3f acceleration = shellEjection.getAcceleration();
         Vector3f angularVelocity = shellEjection.getAngularVelocity();
@@ -146,7 +147,7 @@ public class ShellRender implements IFunctionalRenderer {
             if (data == null) {
                 return;
             }
-            if ((System.currentTimeMillis() - data.timeStamp) <= lifeTime) {
+            if ((GunTime.nowMillis() - data.timeStamp) <= lifeTime) {
                 return;
             }
             shellQueue.pollFirst();
@@ -178,7 +179,7 @@ public class ShellRender implements IFunctionalRenderer {
                 gunId,
                 slotIndex,
                 shellQueue.size(),
-                Math.max(System.currentTimeMillis() - data.timeStamp, 0L),
+                Math.max(GunTime.nowMillis() - data.timeStamp, 0L),
                 lifeTime,
                 formatVector(shellEjection.getInitialVelocity()),
                 formatVector(shellEjection.getRandomVelocity()),

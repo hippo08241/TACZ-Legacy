@@ -1,5 +1,6 @@
 package com.tacz.legacy.runtime.client;
 
+import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.api.client.other.KeepingItemRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
@@ -26,13 +27,13 @@ public final class KeepingItemRendererRuntimeBridge {
         public void keep(ItemStack itemStack, long timeMs) {
             this.keepItem = itemStack.copy();
             this.keepTimeMs = Math.max(0L, timeMs);
-            this.keepTimestamp = System.currentTimeMillis();
+            this.keepTimestamp = GunTime.nowMillis();
         }
 
         @Override
         public ItemStack getCurrentItem() {
             if (!this.keepItem.isEmpty()) {
-                long elapsed = System.currentTimeMillis() - this.keepTimestamp;
+                long elapsed = GunTime.nowMillis() - this.keepTimestamp;
                 if (elapsed < this.keepTimeMs) {
                     return this.keepItem;
                 }

@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.event
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
 import com.tacz.legacy.common.network.TACZNetworkHandler
@@ -24,7 +25,7 @@ public class ServerMessageSyncBaseTimestamp : IMessage {
     public class Handler : IMessageHandler<ServerMessageSyncBaseTimestamp, IMessage?> {
         override fun onMessage(message: ServerMessageSyncBaseTimestamp, ctx: MessageContext): IMessage? {
             // 在网络线程上捕获当前时间，然后在主线程上更新
-            val receiveTimestamp = System.currentTimeMillis()
+            val receiveTimestamp = GunTime.nowMillis()
             val mc = Minecraft.getMinecraft()
             mc.addScheduledTask {
                 val player = mc.player ?: return@addScheduledTask

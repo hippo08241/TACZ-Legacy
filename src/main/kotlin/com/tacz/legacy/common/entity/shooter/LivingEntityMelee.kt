@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.event.GunMeleeEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -64,7 +65,7 @@ public class LivingEntityMelee(
         val side = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
         if (MinecraftForge.EVENT_BUS.post(GunMeleeEvent(shooter, currentGunItem, side))) return
 
-        data.meleeTimestamp = System.currentTimeMillis()
+        data.meleeTimestamp = GunTime.nowMillis()
         if (shooter.world.isRemote) return
 
         TACZNetworkHandler.sendToTrackingEntity(ServerMessageMelee(shooter.entityId, currentGunItem), shooter)
@@ -99,7 +100,7 @@ public class LivingEntityMelee(
         val extra = resolveSource(iGun, currentGunItem, gunData)?.cooldown ?: 0f
         val total = gunMelee.cooldown + extra
         // 给 5 ms 的窗口时间，以平衡延迟
-        val coolDown = (total * 1000).toLong() - (System.currentTimeMillis() - data.meleeTimestamp) - 5
+        val coolDown = (total * 1000).toLong() - (GunTime.nowMillis() - data.meleeTimestamp) - 5
         return if (coolDown < 0) 0 else coolDown
     }
 

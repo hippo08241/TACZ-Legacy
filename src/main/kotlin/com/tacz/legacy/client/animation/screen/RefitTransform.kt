@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.animation.screen
 
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.client.gui.GunRefitScreen
 import net.minecraft.client.Minecraft
@@ -22,7 +23,7 @@ internal object RefitTransform {
     @JvmStatic
     fun init() {
         refitScreenTransformProgress = 1.0f
-        refitScreenTransformTimestamp = System.currentTimeMillis()
+        refitScreenTransformTimestamp = GunTime.nowMillis()
         oldTransformType = AttachmentType.NONE
         currentTransformType = AttachmentType.NONE
     }
@@ -47,7 +48,7 @@ internal object RefitTransform {
         oldTransformType = currentTransformType
         currentTransformType = attachmentType
         refitScreenTransformProgress = 0.0f
-        refitScreenTransformTimestamp = System.currentTimeMillis()
+        refitScreenTransformTimestamp = GunTime.nowMillis()
         return true
     }
 
@@ -57,7 +58,7 @@ internal object RefitTransform {
         if (event.phase != TickEvent.Phase.START) {
             return
         }
-        val now = System.currentTimeMillis()
+        val now = GunTime.nowMillis()
 
         if (refitScreenOpeningTimestamp == -1L) {
             refitScreenOpeningTimestamp = now
