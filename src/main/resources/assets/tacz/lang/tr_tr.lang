@@ -247,6 +247,7 @@ tooltip.tacz.attachment.knockback.decrease=- Geri İtme Gücü
 tooltip.tacz.attachment.knockback.increase=+ Geri İtme Gücü
 tooltip.tacz.attachment.laser=Lazer
 tooltip.tacz.attachment.laser.color=Lazer Rengi: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Yalan Yanlışlık
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Yalan Yanlışlık
 tooltip.tacz.attachment.movement_speed.decrease=- Hareket Hızı

@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Rückstoßstärke
 tooltip.tacz.attachment.knockback.increase=+ Rückstoßstärke
 tooltip.tacz.attachment.laser=Laser
 tooltip.tacz.attachment.laser.color=Laser Farbe: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Liege Ungenauigkeit
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Liege Ungenauigkeit
 tooltip.tacz.attachment.movement_speed.decrease=- Bewegungsgeschwindigkeit

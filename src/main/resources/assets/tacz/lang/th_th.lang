@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- ความแข็งแกร�
 tooltip.tacz.attachment.knockback.increase=+ ความแข็งแกร่งในการกระแทกกลับ
 tooltip.tacz.attachment.laser=เลเซอร์
 tooltip.tacz.attachment.laser.color=สีเลเซอร์: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=ลดความไม่แม่นยำขณะหมอบ
 tooltip.tacz.attachment.lie_inaccuracy.increase=เพิ่มความไม่แม่นยำขณะหมอบ
 tooltip.tacz.attachment.movement_speed.decrease=- ความเร็วเคลื่อนที่

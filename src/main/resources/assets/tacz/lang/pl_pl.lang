@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Moc odrzutu
 tooltip.tacz.attachment.knockback.increase=+ Moc odrzutu
 tooltip.tacz.attachment.laser=Laser
 tooltip.tacz.attachment.laser.color=Kolor lasera: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Niecelność leżenia
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Niecelność leżenia
 tooltip.tacz.attachment.movement_speed.decrease=- Prędkość ruchu

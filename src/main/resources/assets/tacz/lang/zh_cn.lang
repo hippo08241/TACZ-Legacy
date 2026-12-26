@@ -274,6 +274,7 @@ tooltip.tacz.attachment.knockback.decrease=- 击退强度
 tooltip.tacz.attachment.knockback.increase=+ 击退强度
 tooltip.tacz.attachment.laser=激光指示器
 tooltip.tacz.attachment.laser.color=镭射颜色: %s
+tooltip.tacz.attachment.recoil_push=+ 后坐力推进
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- 趴伏射击精度
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ 趴伏射击精度
 tooltip.tacz.attachment.movement_speed.decrease=- 移动速度

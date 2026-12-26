@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Đẩy Lùi
 tooltip.tacz.attachment.knockback.increase=+ Đẩy Lùi
 tooltip.tacz.attachment.laser=Laser
 tooltip.tacz.attachment.laser.color=Màu Laser: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Chuẩn Xác khi Trườn
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Chuẩn Xác khi Trườn
 tooltip.tacz.attachment.movement_speed.decrease=- Tốc Chạy

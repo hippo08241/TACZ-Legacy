@@ -240,6 +240,7 @@ tooltip.tacz.attachment.knockback.decrease=- 擊退效果
 tooltip.tacz.attachment.knockback.increase=+ 擊退效果
 tooltip.tacz.attachment.laser=雷射指示器
 tooltip.tacz.attachment.laser.color=雷射指示器光束顏色：%s
+tooltip.tacz.attachment.recoil_push=+ 後座推進動力
 tooltip.tacz.attachment.lie_inaccuracy.decrease=+ 卧倒準確度
 tooltip.tacz.attachment.lie_inaccuracy.increase=- 卧倒準確度
 tooltip.tacz.attachment.movement_speed.decrease=- 移動速度

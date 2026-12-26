@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Kekuatan Pukul Mundur
 tooltip.tacz.attachment.knockback.increase=+ Kekuatan Pukul Mundur
 tooltip.tacz.attachment.laser=Laser
 tooltip.tacz.attachment.laser.color=Warna Laser: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Ketidakakuratan Berbaring
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Ketidakakuratan Berbaring
 tooltip.tacz.attachment.movement_speed.decrease=- Kecepatan gerak

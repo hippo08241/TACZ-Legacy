@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Отбрасывание
 tooltip.tacz.attachment.knockback.increase=+ Отбрасывание
 tooltip.tacz.attachment.laser=Лазер
 tooltip.tacz.attachment.laser.color=Цвет лазера: %s
+tooltip.tacz.attachment.recoil_push=+ Импульс отдачи
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Разброс при стрельбе лёжа
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Разброс при стрельбе лёжа
 tooltip.tacz.attachment.movement_speed.decrease=- Скорость передвижения

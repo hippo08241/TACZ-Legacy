@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- ノックバック力
 tooltip.tacz.attachment.knockback.increase=+ ノックバック力
 tooltip.tacz.attachment.laser=レーザー
 tooltip.tacz.attachment.laser.color=レーザーの色: %s
+tooltip.tacz.attachment.recoil_push=+ リコイル
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- 匍匐精度
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ 匍匐精度
 tooltip.tacz.attachment.movement_speed.decrease=- 移動速度

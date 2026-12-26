@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Forza del contraccolpo
 tooltip.tacz.attachment.knockback.increase=+ Forza del contraccolpo
 tooltip.tacz.attachment.laser=Puntatore Laser
 tooltip.tacz.attachment.laser.color=Colore Del Laser: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Inaccuratezza da sdraiati
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Inaccuratezza da sdraiati
 tooltip.tacz.attachment.movement_speed.decrease=- Velocità di movimento

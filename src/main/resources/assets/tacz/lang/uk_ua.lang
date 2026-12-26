@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Віддача
 tooltip.tacz.attachment.knockback.increase=+ Віддача
 tooltip.tacz.attachment.laser=Лазер
 tooltip.tacz.attachment.laser.color=Laser Color: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Lie Inaccuracy
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Lie Inaccuracy
 tooltip.tacz.attachment.movement_speed.decrease=- Швидкість руху

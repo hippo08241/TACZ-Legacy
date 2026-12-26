@@ -54,6 +54,14 @@ class AttachmentTooltipTest {
     private fun plain(line: String): String = TextFormatting.getTextWithoutFormattingCodes(line) ?: line
 
     @Test
+    fun `recoil_push attachments show the aqua recoil propulsion line`() {
+        val aqua = TextFormatting.AQUA.toString()
+        val overpressure = tooltip(attachment("ammo_mod_overpressure_recoil"))
+        assertEquals(1, overpressure.count { it.startsWith(aqua) })
+        assertEquals(0, tooltip(attachment("muzzle_silencer_mirage")).count { it.startsWith(aqua) })
+    }
+
+    @Test
     fun `modifier lines follow upstream baselines colors and hash map order`() {
         val modifiers = TACZGunPackRuntimeRegistry.getSnapshot().attachments.getValue(ResourceLocation("tacz", "muzzle_silencer_mirage")).data.modifiers
         val lines = AttachmentModifierTooltip.lines(modifiers, defaultFireSoundDistance = 64)

@@ -230,8 +230,8 @@ internal object LegacyRuntimeTooltipSupport {
 
     /**
      * 配件提示，结构与上游 ClientAttachmentItemTooltip 一致：
-     * 内置标记 → 描述 → 激光颜色 → 倍率 → 扩容等级 → 属性修改 → Shift 提示 / 支持的枪械 → 枪包名。
-     * 上游 1.2.0 新增的后坐推力、消焰/消烟、测距、火控、热成像、弹量显示在移植版里还没有对应功能，不显示。
+     * 内置标记 → 描述 → 后坐推力 → 激光颜色 → 倍率 → 扩容等级 → 属性修改 → Shift 提示 / 支持的枪械 → 枪包名。
+     * 上游 1.2.0 新增的消焰/消烟、测距、火控、热成像、弹量显示在移植版里还没有对应功能，不显示。
      */
     internal fun appendAttachmentTooltip(stack: ItemStack, iAttachment: IAttachment, tooltip: MutableList<String>): Unit {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
@@ -243,6 +243,10 @@ internal object LegacyRuntimeTooltipSupport {
         snapshot.attachments[attachmentId]?.let { attachment ->
             attachment.index.tooltip?.takeIf(String::isNotBlank)?.let(::localizeOrRaw)?.split("\n")?.forEach { line ->
                 tooltip += "${TextFormatting.GRAY}$line"
+            }
+            // 上游 1.2.0：带后坐推力修改的配件显示一行青色提示
+            if ((attachment.data.modifiers["recoil_push"]?.getValue() as? com.google.gson.JsonElement)?.isJsonObject == true) {
+                tooltip += "${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.recoil_push", "+ Recoil Propulsion")}"
             }
             attachmentLaserColor(stack)?.let { rgb ->
                 val text = localizedFormattedLabel("tooltip.tacz.attachment.laser.color", "Laser Color: %s", rgbToHex(rgb))

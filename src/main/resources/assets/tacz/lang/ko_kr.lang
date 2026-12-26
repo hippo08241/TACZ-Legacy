@@ -244,6 +244,7 @@ tooltip.tacz.attachment.knockback.decrease=- 넉백
 tooltip.tacz.attachment.knockback.increase=+ 넉백
 tooltip.tacz.attachment.laser=레이저
 tooltip.tacz.attachment.laser.color=레이저 색: %s
+tooltip.tacz.attachment.recoil_push=+ 반동 추진력
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- 엎드리기 정확도
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ 엎드리기 정확도
 tooltip.tacz.attachment.movement_speed.decrease=- 이동속도

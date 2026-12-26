@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Força de Recuo
 tooltip.tacz.attachment.knockback.increase=+ Força de Recuo
 tooltip.tacz.attachment.laser=Laser
 tooltip.tacz.attachment.laser.color=Cor do laser: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Precisão quando deitado
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Precisão quando deitado
 tooltip.tacz.attachment.movement_speed.decrease=- Velocidade de movimento

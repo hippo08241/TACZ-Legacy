@@ -236,6 +236,7 @@ tooltip.tacz.attachment.knockback.decrease=- Knockback Indarra
 tooltip.tacz.attachment.knockback.increase=+ Knockback Indarra
 tooltip.tacz.attachment.laser=Laserra
 tooltip.tacz.attachment.laser.color=Laser Color: %s
+tooltip.tacz.attachment.recoil_push=+ Recoil Propulsion
 tooltip.tacz.attachment.lie_inaccuracy.decrease=- Lie Inaccuracy
 tooltip.tacz.attachment.lie_inaccuracy.increase=+ Lie Inaccuracy
 tooltip.tacz.attachment.movement_speed.decrease=- Mugimendu-abiadura
