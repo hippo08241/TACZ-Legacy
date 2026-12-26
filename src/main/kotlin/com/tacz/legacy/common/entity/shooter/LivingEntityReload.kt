@@ -226,14 +226,23 @@ public class LivingEntityReload(
      */
     private fun defaultReloadFinishing(api: TACZGunScriptAPI, gunData: GunCombatData, isTactical: Boolean) {
         val needAmmoCount = api.getNeededAmmoAmount()
-        val needConsumeAmmo = api.isReloadingNeedConsumeAmmo() || gunData.isReloadInfinite
+        // 上游：创造模式与无限备弹都不消耗（原实现把无限备弹当成“需要消耗”，背包没弹时换弹装不进子弹）
+        val needConsumeAmmo = api.isReloadingNeedConsumeAmmo()
 
-        // 根据弹药类型补弹（上游 MAGAZINE / FUEL 两种路径）
-        if (needConsumeAmmo) {
-            val consumed = api.consumeAmmoFromPlayer(needAmmoCount)
-            api.putAmmoInMagazine(consumed)
-        } else {
-            api.putAmmoInMagazine(needAmmoCount)
+        // 根据供弹类型补弹（上游 MAGAZINE / FUEL 两种路径，其余类型没有默认补弹）
+        when (gunData.reloadType.lowercase()) {
+            "magazine" -> if (needConsumeAmmo) {
+                api.putAmmoInMagazine(api.consumeAmmoFromPlayer(needAmmoCount))
+            } else {
+                api.putAmmoInMagazine(needAmmoCount)
+            }
+            // 燃料供弹：消耗一个弹药物品即补满
+            "fuel" -> if (needConsumeAmmo) {
+                api.putAmmoInMagazine(needAmmoCount * api.consumeAmmoFromPlayer(1))
+            } else {
+                api.putAmmoInMagazine(needAmmoCount)
+            }
+            else -> Unit
         }
 
         // 非战术换弹：从弹匣取 1 颗放入枪膛

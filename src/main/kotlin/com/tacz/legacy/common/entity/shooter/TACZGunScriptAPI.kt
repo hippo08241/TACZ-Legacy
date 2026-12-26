@@ -222,8 +222,10 @@ internal class TACZGunScriptAPI {
         return com.tacz.legacy.api.entity.IGunOperator.fromLivingEntity(shooter)?.consumesAmmoOrNot() != false
     }
 
+    /** 上游：创造模式或无限备弹的枪换弹时不消耗备弹 */
     fun isReloadingNeedConsumeAmmo(): Boolean {
-        return com.tacz.legacy.api.entity.IGunOperator.fromLivingEntity(shooter)?.needCheckAmmo() != false
+        return com.tacz.legacy.api.entity.IGunOperator.fromLivingEntity(shooter)?.needCheckAmmo() != false &&
+            gunData?.isReloadInfinite != true
     }
 
     fun getNeededAmmoAmount(): Int {

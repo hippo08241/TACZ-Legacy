@@ -1,46 +1,31 @@
 package com.tacz.legacy.common.entity.shooter
 
-import com.tacz.legacy.api.item.IGun
-import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.player.EntityPlayer
 
 /**
- * 弹药存量检查辅助。与上游 TACZ LivingEntityAmmoCheck 行为一致。
- * 提供 needCheckAmmo / consumesAmmoOrNot 查询。
+ * 弹药存量检查辅助，与上游 TACZ LivingEntityAmmoCheck 一致：
+ * - [needCheckAmmo]：是否需要检查/消耗背包里的备弹。只有创造模式玩家不需要。
+ * - [consumesAmmoOrNot]：射击时是否扣弹匣里的子弹。创造模式玩家由 CreativePlayerConsumeAmmo 决定（默认扣）。
+ *
+ * 无限备弹（reload.infinite）只影响换弹是否消耗备弹，由换弹逻辑自己判断（isReloadingNeedConsumeAmmo），不在这里处理。
  */
 public class LivingEntityAmmoCheck(
     private val shooter: EntityLivingBase,
-    private val data: ShooterDataHolder,
+    @Suppress("unused") private val data: ShooterDataHolder,
 ) {
-    /**
-     * 当前手持枪械是否需要检查弹药。
-     * 创造模式/无限装填武器不需要。
-     */
     public fun needCheckAmmo(): Boolean {
-        val supplier = data.currentGunItem ?: return false
-        val currentGunItem = supplier.get()
-        val iGun = currentGunItem.item as? IGun ?: return false
-        val gunId = iGun.getGunId(currentGunItem)
-        val gunData = GunDataAccessor.getGunData(gunId) ?: return true
-
-        if (gunData.isReloadInfinite) return false
-        // 创造模式不检查弹药
-        if (shooter is net.minecraft.entity.player.EntityPlayer && shooter.isCreative) return false
+        if (shooter is EntityPlayer) {
+            return !shooter.isCreative
+        }
         return true
     }
 
-    /**
-     * 当前枪械是否消耗弹药（与 needCheckAmmo 不同——这里表示逻辑上会不会从背包/弹匣消耗）。
-     */
     public fun consumesAmmoOrNot(): Boolean {
-        val supplier = data.currentGunItem ?: return false
-        val currentGunItem = supplier.get()
-        val iGun = currentGunItem.item as? IGun ?: return false
-        val gunId = iGun.getGunId(currentGunItem)
-        val gunData = GunDataAccessor.getGunData(gunId) ?: return true
-
-        if (gunData.isReloadInfinite) return false
-        if (shooter is net.minecraft.entity.player.EntityPlayer && shooter.isCreative) return false
+        if (shooter is EntityPlayer) {
+            return !shooter.isCreative || LegacyConfigManager.common.creativePlayerConsumeAmmo
+        }
         return true
     }
 }
