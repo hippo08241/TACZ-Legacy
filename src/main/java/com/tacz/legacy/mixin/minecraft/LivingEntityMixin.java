@@ -80,12 +80,12 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     }
 
     /**
-     * 换弹期间不能疾跑（与上游 TACZ 一致）：客户端按住疾跑键时原版每 tick 都会调用 setSprinting(true)，
-     * 服务端收到 START_SPRINTING 也会调用；两侧都在这里拦下，换弹不会被乱按移动/疾跑键打断。
+     * 瞄准、换弹（收尾阶段除外）时不能疾跑，与上游 getProcessedSprintStatus 一致：客户端按住疾跑键时原版每 tick
+     * 都会调用 setSprinting(true)，服务端收到 START_SPRINTING 也会调用；两侧都在这里拦下。
      */
     @ModifyVariable(method = "setSprinting", at = @At("HEAD"), argsOnly = true)
     private boolean tacz$blockSprintWhileReloading(boolean sprinting) {
-        if (sprinting && tacz$dataHolder != null && tacz$dataHolder.reloadStateType.isReloading()) {
+        if (sprinting && tacz$sprint != null && tacz$sprint.shouldBlockSprint()) {
             return false;
         }
         return sprinting;

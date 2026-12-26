@@ -50,6 +50,9 @@ internal object ShooterTickHandler {
         val operator = IGunOperator.fromLivingEntity(entity)
         val holder = operator.getDataHolder()
 
+        // 重量与 movement_speed 带来的移速修正；不持枪时会移除
+        com.tacz.legacy.common.entity.shooter.LivingEntitySpeedModifier.update(entity, holder)
+
         // 仅在手持枪械时 tick 子系统
         val mainHand = entity.heldItemMainhand
         if (mainHand.isEmpty || mainHand.item !is IGun) {

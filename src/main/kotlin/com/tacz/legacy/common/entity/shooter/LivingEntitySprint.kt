@@ -1,51 +1,48 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.entity.EntityLivingBase
-import net.minecraft.entity.SharedMonsterAttributes
-import net.minecraft.entity.ai.attributes.AttributeModifier
-import java.util.UUID
 
 /**
- * 冲刺状态处理。与上游 TACZ LivingEntitySprint 行为一致。
- * 持枪时的冲刺需要平滑过渡到非冲刺（受 sprintTimeS 控制）。
+ * 冲刺状态处理，与上游 LivingEntityAim.tickSprint / LivingEntitySprint 一致：
+ * 冲刺（且没有潜行）时 sprintTimeS 按真实时间增加到这把枪的 sprint_time，停止冲刺后按同样速度减到 0；
+ * sprintTimeS > 0 时不能开火。瞄准或换弹（收尾阶段除外）时取消冲刺。
  */
 public class LivingEntitySprint(
     private val shooter: EntityLivingBase,
     private val data: ShooterDataHolder,
 ) {
-    /**
-     * 返回 processed sprint 状态。
-     * 0 = 非冲刺；正值 = 冲刺过渡进度（秒）。
-     */
     public fun getProcessedSprintStatus(): Float {
         return data.sprintTimeS
     }
 
-    /**
-     * 每 tick 更新冲刺过渡状态。
-     * 如果实体正在冲刺 + 手持枪，平滑递增；否则平滑递减。
-     */
-    public fun tickSprint() {
-        val supplier = data.currentGunItem
-        if (supplier == null) {
-            if (data.sprintTimeS > 0) {
-                data.sprintTimeS = (data.sprintTimeS - SPRINT_DECAY_PER_TICK).coerceAtLeast(0f)
-            }
-            return
-        }
-        val isSprinting = shooter.isSprinting
-        if (isSprinting) {
-            data.sprintTimeS = (data.sprintTimeS + SPRINT_RAMP_PER_TICK).coerceAtMost(MAX_SPRINT_TIME)
-        } else {
-            if (data.sprintTimeS > 0) {
-                data.sprintTimeS = (data.sprintTimeS - SPRINT_DECAY_PER_TICK).coerceAtLeast(0f)
-            }
-        }
+    /** 上游 getProcessedSprintStatus(sprint)：瞄准或换弹（收尾阶段除外）时不允许冲刺。 */
+    public fun shouldBlockSprint(): Boolean {
+        return data.isAiming || (data.reloadStateType.isReloading() && !data.reloadStateType.isReloadFinishing())
     }
 
-    private companion object {
-        const val SPRINT_RAMP_PER_TICK = 0.05f   // 50ms per tick
-        const val SPRINT_DECAY_PER_TICK = 0.05f
-        const val MAX_SPRINT_TIME = 0.3f          // 上游默认
+    public fun tickSprint() {
+        if (shouldBlockSprint() && shooter.isSprinting) {
+            shooter.isSprinting = false
+        }
+        val now = System.currentTimeMillis()
+        if (data.sprintTimestamp == -1L) {
+            data.sprintTimestamp = now
+        }
+        val stack = data.currentGunItem?.get() ?: return
+        val iGun = stack.item as? IGun
+        val gunData = iGun?.let { GunDataAccessor.getGunData(it.getGunId(stack)) }
+        if (gunData == null) {
+            data.sprintTimeS = 0f
+        } else {
+            val deltaS = (now - data.sprintTimestamp) / 1000f
+            data.sprintTimeS = if (shooter.isSprinting && !shooter.isSneaking) {
+                (data.sprintTimeS + deltaS).coerceAtMost(gunData.sprintTimeS.coerceAtLeast(0f))
+            } else {
+                (data.sprintTimeS - deltaS).coerceAtLeast(0f)
+            }
+        }
+        data.sprintTimestamp = now
     }
 }
