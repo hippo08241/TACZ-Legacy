@@ -67,20 +67,37 @@ internal class TACZGunScriptAPI {
     // 射击
     // =====================================================================
 
+    /**
+     * 执行一次完整的射击，与上游 ModernKineticGunScriptAPI.shootOnce 一致：
+     * 散布、枪声距离、弹速、弹丸数在扣扳机时按已装配件与开火模式（[GunPropertyCache]）算好，
+     * 连发的每一发再单独判定、扣弹、计热量、生成子弹。
+     */
     fun shootOnce(consumeAmmo: Boolean) {
         val gun = iGun ?: return
         val data = gunData ?: return
+        val props = GunPropertyCache.of(itemStack, gun, gun.getGunId(itemStack), data) ?: return
+
+        // 散布：当前姿态的散布 × 过热散布系数
+        val inaccuracy = TACZGunPropertyResolver.resolveInaccuracy(shooter, props, itemStack, gun, data)
+        val processedSpeed = props.processedSpeed()
+        val bulletAmount = TACZBulletSpreadResolver.resolveBulletAmount(itemStack, gun, data)
 
         val fireMode = gun.getFireMode(itemStack)
         val cycles = if (fireMode == FireMode.BURST) data.burstCount.coerceAtLeast(1) else 1
         val period = if (fireMode == FireMode.BURST) data.getBurstShootIntervalMs() else 1L
 
         BurstFireTaskScheduler.addCycleTask(BooleanSupplier {
-            performSingleFire(consumeAmmo)
+            performSingleFire(consumeAmmo, props, inaccuracy, processedSpeed, bulletAmount)
         }, period, cycles)
     }
 
-    private fun performSingleFire(consumeAmmo: Boolean): Boolean {
+    private fun performSingleFire(
+        consumeAmmo: Boolean,
+        props: GunPropertyCache,
+        inaccuracy: Float,
+        processedSpeed: Float,
+        bulletAmount: Int,
+    ): Boolean {
         if (shooter.isDead || shooter.heldItemMainhand !== itemStack || shooter.heldItemMainhand.isEmpty) {
             return false
         }
@@ -120,23 +137,16 @@ internal class TACZGunScriptAPI {
             val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
             val gunDisplayId = TACZGunPackPresentation.resolveGunDisplayId(snapshot, gunId)
                 ?: DefaultAssets.DEFAULT_GUN_DISPLAY_ID
-            val nearbySoundProfile = TACZGunSoundRouting.resolveNearbyFireSoundProfile(itemStack)
             val ammoId = data.ammoId ?: DefaultAssets.EMPTY_AMMO_ID
 
-            if (nearbySoundProfile.soundDistance > 0) {
-                val soundKey = if (nearbySoundProfile.useSilenceSound) {
-                    SoundManager.SILENCE_3P_SOUND
-                } else {
-                    SoundManager.SHOOT_3P_SOUND
-                }
+            if (props.soundDistance > 0) {
+                val soundKey = if (props.useSilenceSound) SoundManager.SILENCE_3P_SOUND else SoundManager.SHOOT_3P_SOUND
                 SoundManager.sendSoundToNearby(
-                    shooter, nearbySoundProfile.soundDistance, gunId, gunDisplayId, soundKey,
+                    shooter, props.soundDistance, gunId, gunDisplayId, soundKey,
                     0.8f, 0.9f + shooter.world.rand.nextFloat() * 0.125f,
                 )
             }
 
-            val processedSpeed = bulletData.getProcessedSpeed()
-            val bulletAmount = TACZBulletSpreadResolver.resolveBulletAmount(itemStack, gun, data)
             val pitchVal = pitchSupplier?.get() ?: shooter.rotationPitch
             val yawVal = yawSupplier?.get() ?: shooter.rotationYaw
 
@@ -145,16 +155,17 @@ internal class TACZGunScriptAPI {
                 val bullet = EntityKineticBullet(
                     shooter.world, shooter, bulletData, gunId, gunDisplayId, ammoId, isTracer,
                 )
+                bullet.applyGunProperties(props)
                 bullet.applyShotgunDamageSpread(bulletAmount)
                 TACZBulletSpreadResolver.applySpread(
                     shooter = shooter,
                     dataHolder = dataHolder,
                     gunItem = itemStack,
-                    iGun = gun,
                     gunData = data,
                     bullet = bullet,
                     bulletIndex = i,
                     processedSpeed = processedSpeed,
+                    inaccuracy = inaccuracy,
                     pitch = pitchVal,
                     yaw = yawVal,
                     scriptApi = this,
@@ -300,12 +311,15 @@ internal class TACZGunScriptAPI {
         val coolDown = if (fireMode == FireMode.BURST) {
             (data.burstMinInterval * 1000f).toLong()
         } else {
-            data.getShootIntervalMs()
+            val gun = iGun ?: return 0L
+            GunPropertyCache.shootIntervalMs(itemStack, gun, gun.getGunId(itemStack), data)
         }
         return (coolDown - 5).coerceAtLeast(0L)
     }
 
+    /** 上次射击的时间；切枪后为 -1（上游：未射击过时不加 baseTimestamp）。 */
     fun getLastShootTimestamp(): Long {
+        if (dataHolder.lastShootTimestamp < 0) return -1L
         return dataHolder.lastShootTimestamp + dataHolder.baseTimestamp
     }
 

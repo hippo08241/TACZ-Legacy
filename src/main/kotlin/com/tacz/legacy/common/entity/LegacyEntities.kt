@@ -136,6 +136,11 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     private var armorIgnore: Float = 0.0f
     private var headShotMultiplier: Float = 1.0f
     private val damageAdjust: MutableList<DistanceDamagePoint> = mutableListOf()
+    /**
+     * true 时 [damageAdjust] 是按上游 DamageModifier 算好的最终伤害表（已含开火模式、配件与 DamageBaseMultiplier），
+     * 命中时按上游 getDamage 取值；false 时是旧的原始数据（例如没有 [applyGunProperties] 的子弹）。
+     */
+    private var damageScaled: Boolean = false
     private var startPosX: Double = 0.0
     private var startPosY: Double = 0.0
     private var startPosZ: Double = 0.0
@@ -217,6 +222,38 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             this.explosionKnockback = exp.knockback
             this.explosionDestroyBlock = exp.destroyBlock
             this.explosionDelay = if (exp.delay < 0.0f) Float.POSITIVE_INFINITY else exp.delay
+        }
+    }
+
+    /**
+     * 用开火模式与已装配件修正后的数值覆盖子弹参数，与上游 EntityKineticBullet 构造器读取 AttachmentCacheProperty 一致：
+     * 伤害表、有效射程、穿甲、爆头、击退、穿透、点燃、爆炸。
+     */
+    internal fun applyGunProperties(props: com.tacz.legacy.common.resource.GunPropertyCache) {
+        this.armorIgnore = props.armorIgnore.coerceIn(0.0f, 1.0f)
+        this.headShotMultiplier = max(props.headShotMultiplier, 0.0f)
+        this.knockback = max(props.knockback, 0.0f)
+        this.pierce = props.pierce.coerceAtLeast(1)
+        this.igniteEntity = props.igniteEntity
+        this.igniteBlock = props.igniteBlock
+        // 上游 getDamage：与第一档距离相同的档位使用（被配件修改过的）有效射程
+        val firstDistance = props.damage.firstOrNull()?.distance
+        this.damageAdjust.clear()
+        props.damage.forEach { point ->
+            val distance = if (point.distance == firstDistance) props.effectiveRange else point.distance
+            this.damageAdjust += DistanceDamagePoint(distance, point.damage)
+        }
+        this.damageScaled = true
+        val explosion = props.explosion
+        if (explosion != null) {
+            this.hasExplosion = true
+            this.explosionRadius = explosion.radius.coerceAtLeast(0.0f)
+            this.explosionDamage = (explosion.damage * LegacyConfigManager.server.damageBaseMultiplier.toFloat()).coerceAtLeast(0.0f)
+            this.explosionKnockback = explosion.knockback
+            this.explosionDestroyBlock = explosion.destroyBlock
+            this.explosionDelay = if (explosion.delay < 0.0f) Float.POSITIVE_INFINITY else explosion.delay
+        } else {
+            this.hasExplosion = false
         }
     }
 
@@ -447,7 +484,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             damageAdjustList.appendTag(entry)
         }
         compound.setTag("DamageAdjust", damageAdjustList)
-        
+        compound.setBoolean("DamageScaled", damageScaled)
+
         compound.setBoolean("HasExplosion", hasExplosion)
         if (hasExplosion) {
             compound.setFloat("ExplosionRadius", explosionRadius)
@@ -509,7 +547,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 )
             }
         }
-        
+        damageScaled = compound.getBoolean("DamageScaled")
+
         hasExplosion = compound.getBoolean("HasExplosion")
         if (hasExplosion) {
             explosionRadius = compound.getFloat("ExplosionRadius")
@@ -834,6 +873,11 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     private fun resolveEffectiveDamageAt(hitPosition: Vec3d): Float {
         val origin = Vec3d(startPosX, startPosY, startPosZ)
         val travelDistance = origin.distanceTo(hitPosition)
+        if (damageScaled) {
+            // 上游 getDamage：取第一档距离大于飞行距离的伤害；都不满足（表里没有写最大距离）时为 0
+            val point = damageAdjust.firstOrNull { travelDistance < it.distance } ?: return 0.0f
+            return (point.damage * damageModifier).coerceAtLeast(0.0f)
+        }
         val adjustedDamage = if (damageAdjust.isEmpty()) {
             damage
         } else {

@@ -87,6 +87,11 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
             if (fireMode == FireMode.BURST && gunData.getBurstMinInterval() > 0) {
                 return Math.max((long) (gunData.getBurstMinInterval() * 1000f), 0L);
             }
+            if (iGun != null) {
+                // 与实际射击相同的射速（开火模式调整、配件、过热）
+                return Math.max(com.tacz.legacy.common.resource.GunPropertyCache.Companion.shootIntervalMs(
+                        currentGunItem, iGun, iGun.getGunId(currentGunItem), gunData), 0L);
+            }
             return Math.max(gunData.getShootIntervalMs(), 0L);
         }
         return 0L;

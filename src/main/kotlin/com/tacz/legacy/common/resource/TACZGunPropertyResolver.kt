@@ -25,6 +25,7 @@ internal object TACZGunPropertyResolver {
         val damage: Float = 0f,
         val rpm: Int = 0,
         val ammoSpeed: Float = 0f,
+        val knockback: Float = 0f,
         val armorIgnore: Float = 0f,
         val headShot: Float = 0f,
         val aimInaccuracy: Float = 0f,
@@ -129,15 +130,16 @@ internal object TACZGunPropertyResolver {
         return TACZAttachmentModifierRegistry.evalInaccuracy(modifiers, defaults)
     }
 
+    /** 当前姿态下的散布：缓存里的各状态散布（开火模式 + 配件）× 过热散布系数，与上游 shootOnce 一致。 */
     internal fun resolveInaccuracy(
         shooter: EntityLivingBase,
+        props: GunPropertyCache,
         stack: ItemStack,
         iGun: IGun,
         gunData: GunCombatData,
     ): Float {
-        val profile = resolveInaccuracyProfile(stack, iGun)
         val stateKey = resolveInaccuracyStateKey(shooter)
-        val base = profile[stateKey] ?: profile[INACCURACY_STAND] ?: 0f
+        val base = props.inaccuracy[stateKey] ?: props.inaccuracy[INACCURACY_STAND] ?: 0f
         val heatMultiplier = resolveHeatInaccuracyMultiplier(stack, iGun, gunData)
         return (base * heatMultiplier).coerceAtLeast(0f)
     }
@@ -295,6 +297,7 @@ internal object TACZGunPropertyResolver {
             damage = adjustObject.floatValue("damage"),
             rpm = adjustObject.intValue("rpm"),
             ammoSpeed = adjustObject.floatValue("speed"),
+            knockback = adjustObject.floatValue("knockback"),
             armorIgnore = adjustObject.floatValue("armor_ignore"),
             headShot = adjustObject.floatValue("head_shot_multiplier"),
             aimInaccuracy = adjustObject.floatValue("aim_inaccuracy"),

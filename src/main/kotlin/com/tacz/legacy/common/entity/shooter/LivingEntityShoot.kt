@@ -11,6 +11,7 @@ import com.tacz.legacy.common.network.message.event.ServerMessageGunShoot
 import com.tacz.legacy.common.network.message.event.ServerMessageSyncBaseTimestamp
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.resource.GunPropertyCache
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
@@ -172,7 +173,8 @@ public class LivingEntityShoot(
         val shootInterval = if (fireMode == FireMode.BURST) {
             gunData.getBurstMinIntervalMs()
         } else {
-            gunData.getShootIntervalMs()
+            // 开火模式调整 + 配件射速修改 + 过热射速系数（上游 GunData.getShootInterval）
+            GunPropertyCache.shootIntervalMs(currentGunItem, iGun, gunId, gunData)
         }
 
         var coolDown = shootInterval - interval

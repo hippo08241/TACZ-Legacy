@@ -1,5 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.common.resource.GunPropertyCache
+
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import net.minecraft.entity.EntityLivingBase
@@ -45,13 +47,15 @@ public class LivingEntityAim(
      * 每 tick 更新瞄准进度（0.0 ~ 1.0）。
      */
     public fun tickAimingProgress() {
-        val gunData = data.heldGun()?.gunData
-        if (gunData == null) {
+        val held = data.heldGun()
+        if (held == null) {
             data.aimingProgress = 0f
             return
         }
 
-        val aimTimeMs = (gunData.aimTimeS * 1000).toLong()
+        // 开镜时间经配件修正（上游 AdsModifier）
+        val aimTimeS = GunPropertyCache.of(held.stack, held.iGun, held.gunId, held.gunData)?.aimTimeS ?: held.gunData.aimTimeS
+        val aimTimeMs = (aimTimeS.coerceAtLeast(0f) * 1000).toLong()
         if (aimTimeMs <= 0) {
             data.aimingProgress = if (data.isAiming) 1f else 0f
             return

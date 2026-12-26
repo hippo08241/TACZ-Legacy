@@ -218,7 +218,8 @@ internal object LegacyClientShootCoordinator {
         val interval = if (fireMode == FireMode.BURST) {
             (gunData.burstMinInterval * 1000f).toLong()
         } else {
-            gunData.getShootIntervalMs()
+            // 与服务端 LivingEntityShoot 用同一套射速（开火模式调整、配件、过热）
+            com.tacz.legacy.common.resource.GunPropertyCache.shootIntervalMs(stack, iGun, iGun.getGunId(stack), gunData)
         }
         var coolDown = interval - (System.currentTimeMillis() - clientShootTimestampMs)
         coolDown -= 5L

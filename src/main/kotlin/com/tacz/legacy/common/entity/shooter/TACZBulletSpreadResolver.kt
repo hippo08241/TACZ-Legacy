@@ -17,16 +17,15 @@ internal object TACZBulletSpreadResolver {
         shooter: net.minecraft.entity.EntityLivingBase,
         dataHolder: ShooterDataHolder,
         gunItem: net.minecraft.item.ItemStack,
-        iGun: IGun,
         gunData: GunCombatData,
         bullet: EntityKineticBullet,
         bulletIndex: Int,
         processedSpeed: Float,
+        inaccuracy: Float,
         pitch: Float,
         yaw: Float,
         scriptApi: TACZGunScriptAPI? = null,
     ) {
-        val inaccuracy = TACZGunPropertyResolver.resolveInaccuracy(shooter, gunItem, iGun, gunData)
         if (applyScriptSpread(scriptApi, shooter, dataHolder, gunItem, gunData, bullet, bulletIndex, processedSpeed, inaccuracy, pitch, yaw)) {
             return
         }
