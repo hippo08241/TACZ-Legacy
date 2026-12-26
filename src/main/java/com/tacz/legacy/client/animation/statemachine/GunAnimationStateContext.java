@@ -155,12 +155,34 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return processGunOperator(op -> op.getSynIsAiming()).orElse(false);
     }
 
-    /**
-     * 是否正在蓄力（上游 1.2.0 的 charging 开火机制，枪包 1.1.8 的默认状态机会调用）。
-     * 移植尚未实现蓄力，因此恒为 false，与上游未蓄力时的行为一致。
-     */
+    /** 本地玩家的蓄力进度（上游 1.2.0，与 getAimingProgress 一样读本地玩家） */
+    public float getChargeProgress() {
+        return processGunOperator(op -> com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator.getChargeProgress()).orElse(0f);
+    }
+
+    @Nullable
+    private com.tacz.legacy.common.resource.GunChargeData currentChargeData() {
+        if (gunData == null || iGun == null) {
+            return null;
+        }
+        return gunData.getChargeData(iGun.getFireMode(currentGunItem));
+    }
+
+    /** 当前开火模式的最大蓄力，没有蓄力配置时为 0 */
+    public float getMaxCharge() {
+        com.tacz.legacy.common.resource.GunChargeData chargeData = currentChargeData();
+        return chargeData != null ? chargeData.getMaxCharge() : 0f;
+    }
+
+    /** 当前开火模式的开火阈值，没有蓄力配置时为 0 */
+    public float getChargeThreshold() {
+        com.tacz.legacy.common.resource.GunChargeData chargeData = currentChargeData();
+        return chargeData != null ? chargeData.getFireThreshold() : 0f;
+    }
+
+    /** 本地玩家本 tick 是否在蓄力（上游 1.2.0，枪包 1.1.8 的默认状态机会调用） */
     public boolean isCharging() {
-        return false;
+        return processGunOperator(op -> com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator.isCharging()).orElse(false);
     }
 
     public long getShootCoolDown() {

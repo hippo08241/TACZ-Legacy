@@ -31,7 +31,10 @@ public interface IGunOperator {
     public fun forceCancelReload()
     public fun fireSelect()
     public fun melee()
+    /** 没有蓄力信息的射击（其他模组调用等），蓄力进度按 0 处理 */
     public fun shoot(pitch: Supplier<Float>, yaw: Supplier<Float>, timestamp: Long): ShootResult
+    /** 带客户端蓄力进度的射击（上游 1.2.0），服务端会检查进度是否合理 */
+    public fun shoot(pitch: Supplier<Float>, yaw: Supplier<Float>, timestamp: Long, chargeProgress: Float): ShootResult
 
     public fun needCheckAmmo(): Boolean
     public fun consumesAmmoOrNot(): Boolean

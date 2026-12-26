@@ -100,6 +100,7 @@ internal object LegacyClientPlayerGunBridge {
                 lastHeldGunStack?.let(::beginPutAwayAndKeep)
                 operator.holster()
                 LegacyClientShootCoordinator.resetTiming()
+                LegacyClientShootCoordinator.resetCharge()
                 lastHeldGunSignature = null
                 lastHeldGunStack = null
             }
@@ -121,6 +122,7 @@ internal object LegacyClientPlayerGunBridge {
             val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(mainHand)
             TACZClientGunSoundCoordinator.playDrawSound(player, display)
             LegacyClientShootCoordinator.resetTiming()
+            LegacyClientShootCoordinator.resetCharge()
             lastHeldGunSignature = signature
             autoReloadSuppressed = false
         }
@@ -231,6 +233,7 @@ internal object LegacyClientPlayerGunBridge {
         val stack = player.heldItemMainhand
         val iGun = stack.item as? IGun ?: return false
         val busy = LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.hasPendingShoot() ||
+            LegacyClientShootCoordinator.isCharging ||
             operator.getSynReloadState().stateType.isReloading() || operator.getSynIsBolting() ||
             operator.getSynShootCoolDown() != 0L || operator.getSynDrawCoolDown() != 0L ||
             operator.getSynMeleeCoolDown() != 0L || operator.getSynSprintTime() > 0f ||
@@ -249,6 +252,7 @@ internal object LegacyClientPlayerGunBridge {
             return false
         }
         autoReloadSuppressed = true
+        LegacyClientShootCoordinator.resetCharge()
         TACZClientGunSoundCoordinator.stopPlayGunSound()
         TACZNetworkHandler.sendToServer(ClientMessagePlayerUnloadGun(player.inventory.currentItem, iGun.getGunId(stack)))
         return true
@@ -269,7 +273,8 @@ internal object LegacyClientPlayerGunBridge {
     /** 本地发起换弹；状态确实发生变化时才通知服务端并播放动画与音效。 */
     private fun requestReload(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Unit {
         // 射击/切枪/拉栓由 operator.reload() 自己判断；近战冷却只在客户端状态锁里
-        if (operator.getSynMeleeCoolDown() > 0L || LegacyClientShootCoordinator.isShotPending()) {
+        // 蓄力期间不接受换弹，避免重置蓄力或覆盖蓄力动画
+        if (operator.getSynMeleeCoolDown() > 0L || LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.isCharging) {
             return
         }
         // 上游：开火后 100 ms 内不接受换弹
@@ -282,6 +287,7 @@ internal object LegacyClientPlayerGunBridge {
         if (before == operator.getSynReloadState().stateType) {
             return
         }
+        LegacyClientShootCoordinator.resetCharge()
         TACZNetworkHandler.sendToServer(ClientMessagePlayerReload())
         LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_RELOAD)
         val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
@@ -348,7 +354,7 @@ internal object LegacyClientPlayerGunBridge {
      * 以及已经预约但还没开火的射击期间，不能切换射击模式、检视、近战或拉栓。
      */
     private fun isStateLocked(operator: IGunOperator): Boolean {
-        return LegacyClientShootCoordinator.isShotPending() ||
+        return LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.isCharging ||
             operator.getSynReloadState().stateType.isReloading() ||
             operator.getSynShootCoolDown() > 0L ||
             operator.getSynDrawCoolDown() > 0L ||
@@ -546,43 +552,71 @@ internal object LegacyClientPlayerGunBridge {
         }
     }
 
+    /**
+     * 开火键（上游 ShootKey.autoShoot + LocalPlayerMixin#chargeShoot / #shoot）：每 tick 先推进蓄力，
+     * 蓄力允许时再尝试开火。没有蓄力配置的开火模式按住即开火。
+     */
     private fun processShootInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
         val stack = player.heldItemMainhand
         val iGun = stack.item as? IGun ?: run {
             lastShootSuccess = false
             lastShootKeyDown = false
+            LegacyClientShootCoordinator.resetCharge()
             return
         }
         val shootDown = LegacyKeyBindings.SHOOT.isKeyDown
         val gunId = iGun.getGunId(stack)
         val fireMode = iGun.getFireMode(stack)
         val isBurstAuto = fireMode == FireMode.BURST && LegacyRuntimeTooltipSupport.isContinuousBurst(gunId)
+        val canContinuouslyShoot = fireMode == FireMode.AUTO || isBurstAuto
+        val shouldCharge = shootDown && (canContinuouslyShoot || !lastShootSuccess)
 
         if (shootDown) {
-            if (player.isSprinting) {
-                player.setSprinting(false)
-                Minecraft.getMinecraft().connection?.sendPacket(
-                    CPacketEntityAction(player, CPacketEntityAction.Action.STOP_SPRINTING),
-                )
+            stopSprint(player)
+        }
+        if (shouldCharge) {
+            autoReloadSuppressed = false
+        }
+        val canShoot = LegacyClientShootCoordinator.chargeShoot(player, operator, shouldCharge)
+        if (shouldCharge && !canShoot) {
+            // 蓄力拒绝开火时仍响应打断换弹；允许开火时由下面的开火处理
+            interruptReload(player)
+        }
+        if (canShoot) {
+            stopSprint(player)
+            if (!canContinuouslyShoot && lastShootSuccess) {
+                // 非连发：按住上一发的扳机时不能继续开火（上游在这里直接返回）
+                lastShootKeyDown = shootDown
+                return
             }
-            val shouldAttempt = fireMode == FireMode.AUTO || isBurstAuto || !lastShootSuccess
-            if (shouldAttempt) {
-                // 上游 LocalPlayerMixin#shoot：尝试开火会解除卸弹后的自动换弹暂停，并先请求打断换弹
-                autoReloadSuppressed = false
-                interruptReload(player)
-                val result = attemptShoot(player, operator)
-                lastShootSuccess = result == ShootResult.SUCCESS
-                if (result == ShootResult.NEED_BOLT) {
-                    requestBolt(player, operator, stack)
-                } else if (result == ShootResult.UNKNOWN_FAIL && !lastShootKeyDown && fireMode == FireMode.UNKNOWN) {
-                    player.sendMessage(TextComponentTranslation("message.tacz.fire_select.fail"))
-                }
+            // 上游 LocalPlayerMixin#shoot：尝试开火会解除卸弹后的自动换弹暂停，并先请求打断换弹
+            autoReloadSuppressed = false
+            interruptReload(player)
+            val result = attemptShoot(player, operator)
+            if (result == ShootResult.SUCCESS) {
+                lastShootSuccess = true
+            } else if (result == ShootResult.NEED_BOLT) {
+                requestBolt(player, operator, stack)
+            } else if (result == ShootResult.UNKNOWN_FAIL && !lastShootKeyDown && fireMode == FireMode.UNKNOWN) {
+                player.sendMessage(TextComponentTranslation("message.tacz.fire_select.fail"))
             }
-        } else {
+        }
+        if (!shootDown) {
             lastShootSuccess = false
             TACZClientGunSoundCoordinator.resetDryFireSound()
         }
         lastShootKeyDown = shootDown
+    }
+
+    /** 开火、蓄力时停止疾跑（上游 LocalPlayerSprint.stopSprint），先停再判断能否开火 */
+    private fun stopSprint(player: EntityPlayerSP) {
+        if (!player.isSprinting) {
+            return
+        }
+        player.setSprinting(false)
+        Minecraft.getMinecraft().connection?.sendPacket(
+            CPacketEntityAction(player, CPacketEntityAction.Action.STOP_SPRINTING),
+        )
     }
 
     private fun beginPutAwayAndKeep(stack: ItemStack) {
@@ -639,6 +673,7 @@ internal object LegacyClientPlayerGunBridge {
         lastShootSuccess = false
         lastShootKeyDown = false
         LegacyClientShootCoordinator.resetTiming()
+        LegacyClientShootCoordinator.resetCharge()
         LegacyClientGunAnimationDriver.clearTransientState()
     }
 }

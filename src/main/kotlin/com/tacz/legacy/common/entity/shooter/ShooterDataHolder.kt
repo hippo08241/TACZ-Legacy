@@ -33,6 +33,8 @@ public class ShooterDataHolder {
     @JvmField public var isCrawling: Boolean = false
     @JvmField public var heatTimestamp: Long = -1L
     @JvmField public var scriptData: Any? = null
+    /** 本次射击的蓄力进度（服务端由射击请求校验后写入，上游 1.2.0） */
+    @JvmField public var chargeProgress: Float = 0f
 
     /**
      * 重置各个状态（与上游一致）。drawTimestamp / lastShootTimestamp / aimingTimestamp 不重置：
@@ -53,5 +55,6 @@ public class ShooterDataHolder {
         shootCount = 0
         heatTimestamp = -1L
         scriptData = null
+        chargeProgress = 0f
     }
 }

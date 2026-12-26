@@ -99,7 +99,12 @@ public class GunCombatData private constructor(
     public val forceAimExitOnBolt: Boolean = false,
     public val meleeData: GunMeleeCombatData?,
     public val bulletData: BulletCombatData,
+    /** 各开火模式的蓄力配置（上游 1.2.0 `charging`），没有的模式不蓄力 */
+    public val chargeData: Map<com.tacz.legacy.api.item.gun.FireMode, GunChargeData> = emptyMap(),
 ) {
+    /** 当前开火模式的蓄力配置（上游 GunData.getChargeData），没有时为 null */
+    public fun getChargeData(fireMode: com.tacz.legacy.api.item.gun.FireMode): GunChargeData? = chargeData[fireMode]
+
     /**
      * 获取基于 RPM 的射击间隔（毫秒）。
      */
@@ -341,6 +346,7 @@ public class GunCombatData private constructor(
                 scriptParams = scriptParams,
                 meleeData = meleeData,
                 bulletData = bulletCombatData,
+                chargeData = GunChargeData.parseMap(raw.get("charging")?.takeIf { it.isJsonObject }?.asJsonObject),
             )
         }
     }

@@ -201,6 +201,16 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
 
     @Override
     public ShootResult shoot(Supplier<Float> pitch, Supplier<Float> yaw, long timestamp) {
+        return tacz$shoot(pitch, yaw, timestamp, 0f, false);
+    }
+
+    @Override
+    public ShootResult shoot(Supplier<Float> pitch, Supplier<Float> yaw, long timestamp, float chargeProgress) {
+        return tacz$shoot(pitch, yaw, timestamp, chargeProgress, true);
+    }
+
+    @Unique
+    private ShootResult tacz$shoot(Supplier<Float> pitch, Supplier<Float> yaw, long timestamp, float chargeProgress, boolean hasChargeContext) {
         EntityLivingBase self = (EntityLivingBase) (Object) this;
         if (!self.world.isRemote) {
             // 客户端在本地独立计时换弹/拉栓，服务端则在收到请求后的下一个服务端 tick 才开始计时，
@@ -224,7 +234,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
                 }
             }
         }
-        return tacz$shoot.shoot(pitch, yaw, timestamp);
+        return tacz$shoot.shoot(pitch, yaw, timestamp, chargeProgress, hasChargeContext);
     }
 
     @Override

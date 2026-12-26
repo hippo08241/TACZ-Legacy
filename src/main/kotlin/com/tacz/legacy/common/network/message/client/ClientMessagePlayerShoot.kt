@@ -13,29 +13,33 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext
 import java.util.function.Supplier
 
 /**
- * C2S: 射击请求。
+ * C2S: 射击请求（视角、客户端开火时间戳、蓄力进度）。
  */
 public class ClientMessagePlayerShoot() : IMessage, IMessageHandler<ClientMessagePlayerShoot, IMessage?> {
     private var pitch: Float = 0f
     private var yaw: Float = 0f
     private var timestamp: Long = 0L
+    private var chargeProgress: Float = 0f
 
-    public constructor(pitch: Float, yaw: Float, timestamp: Long) : this() {
+    public constructor(pitch: Float, yaw: Float, timestamp: Long, chargeProgress: Float = 0f) : this() {
         this.pitch = pitch
         this.yaw = yaw
         this.timestamp = timestamp
+        this.chargeProgress = chargeProgress
     }
 
     override fun fromBytes(buf: ByteBuf) {
         pitch = buf.readFloat()
         yaw = buf.readFloat()
         timestamp = buf.readLong()
+        chargeProgress = buf.readFloat()
     }
 
     override fun toBytes(buf: ByteBuf) {
         buf.writeFloat(pitch)
         buf.writeFloat(yaw)
         buf.writeLong(timestamp)
+        buf.writeFloat(chargeProgress)
     }
 
     override fun onMessage(message: ClientMessagePlayerShoot, ctx: MessageContext): IMessage? {
@@ -43,7 +47,7 @@ public class ClientMessagePlayerShoot() : IMessage, IMessageHandler<ClientMessag
         ctx.serverHandler.player.serverWorld.addScheduledTask {
             val operator = IGunOperator.fromLivingEntity(player)
             val heldGunId = (player.heldItemMainhand.item as? IGun)?.getGunId(player.heldItemMainhand)
-            val result = operator.shoot(Supplier { message.pitch }, Supplier { message.yaw }, message.timestamp)
+            val result = operator.shoot(Supplier { message.pitch }, Supplier { message.yaw }, message.timestamp, message.chargeProgress)
             if (FocusedSmokeRuntime.enabled) {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] SERVER_SHOOT_RESULT gun={} result={} timestamp={} baseTimestamp={} currentGunPresent={}",

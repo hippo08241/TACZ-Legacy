@@ -17,6 +17,8 @@ import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
 import com.tacz.legacy.common.resource.BoltType
+import com.tacz.legacy.common.resource.GunChargeData
+import com.tacz.legacy.common.resource.GunChargeType
 import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.GunPropertyCache
@@ -65,6 +67,90 @@ internal object LegacyClientShootCoordinator {
         isShootRecorded = true
         clientShootTimestampMs = -1L
         clientLastShootTimestampMs = -1L
+    }
+
+    /** 蓄力进度（上游 LocalPlayerDataHolder.chargeProgress），单位与枪械数据的 increase_per_tick 相同 */
+    @JvmStatic
+    var chargeProgress: Float = 0f
+        private set
+
+    /** 本 tick 是否在蓄力（上游 isCharging）。蓄力期间不能换弹、拉栓、检视、近战、切换开火模式、卸弹 */
+    @JvmStatic
+    var isCharging: Boolean = false
+        private set
+
+    /** 切枪、重生、开始换弹/卸弹时清空蓄力（上游 LocalPlayerDraw.resetData 等） */
+    internal fun resetCharge() {
+        chargeProgress = 0f
+        isCharging = false
+    }
+
+    /**
+     * 每个客户端 tick 调用一次（上游 LocalPlayerShoot.chargeShoot）。
+     * @param wantCharge 本 tick 是否想蓄力/开火（按住开火键，且非连发时上一发不是这次按下打出的）
+     * @return 是否应该在本 tick 尝试开火。没有蓄力配置的开火模式直接返回 [wantCharge]
+     */
+    internal fun chargeShoot(player: EntityPlayerSP, operator: IGunOperator, wantCharge: Boolean): Boolean {
+        isCharging = false
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: run { chargeProgress = 0f; return false }
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack)) ?: run { chargeProgress = 0f; return false }
+        val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack) ?: run { chargeProgress = 0f; return false }
+        val chargeData = gunData.getChargeData(iGun.getFireMode(stack)) ?: run {
+            chargeProgress = 0f
+            return wantCharge
+        }
+        val canChargeDuringCooldown = chargeData.chargeDuringCooldown ||
+            getClientShootCoolDown(stack, iGun, gunData) < SCHEDULE_WINDOW_MS
+        val canCharge = canChargeDuringCooldown &&
+            preCheck(player, operator, stack, iGun, gunData, display, playDrySound = wantCharge) == null
+        val step = stepCharge(chargeData, chargeProgress, wantCharge, canCharge, canChargeDuringCooldown)
+        chargeProgress = step.progress
+        isCharging = step.charging
+        return step.fire
+    }
+
+    internal data class ChargeStep(val progress: Float, val charging: Boolean, val fire: Boolean)
+
+    /** 蓄力状态机的一步（上游 chargeShoot 的三种蓄力方式），不读写任何全局状态 */
+    internal fun stepCharge(
+        chargeData: GunChargeData,
+        progress: Float,
+        wantCharge: Boolean,
+        canCharge: Boolean,
+        canChargeDuringCooldown: Boolean,
+    ): ChargeStep {
+        fun increased() = minOf(progress + chargeData.increasePerTick, chargeData.maxCharge)
+        fun decreased() = maxOf(progress - chargeData.decreasePerTick, 0f)
+        return when (chargeData.type) {
+            GunChargeType.AUTO -> if (wantCharge && canCharge) {
+                val next = increased()
+                ChargeStep(next, charging = true, fire = next >= chargeData.maxCharge)
+            } else {
+                ChargeStep(decreased(), charging = false, fire = false)
+            }
+            GunChargeType.HOLD -> if (wantCharge && canCharge) {
+                ChargeStep(increased(), charging = true, fire = false)
+            } else if (canChargeDuringCooldown && progress >= chargeData.fireThreshold) {
+                // 松开扳机且蓄力达到阈值：开火，进度保持到开火后再按 decrease_on_fire 扣除
+                ChargeStep(progress, charging = false, fire = true)
+            } else {
+                ChargeStep(decreased(), charging = false, fire = false)
+            }
+            GunChargeType.DELAY -> if ((wantCharge || progress > 0f) && canCharge) {
+                val next = increased()
+                ChargeStep(next, charging = true, fire = next >= chargeData.maxCharge)
+            } else {
+                ChargeStep(decreased(), charging = false, fire = false)
+            }
+        }
+    }
+
+    /** 开火后的蓄力进度：delay 清零，其余扣除 decrease_on_fire（上游 shoot 末尾） */
+    internal fun chargeAfterFire(chargeData: GunChargeData?, progress: Float): Float = when {
+        chargeData == null -> progress
+        chargeData.type == GunChargeType.DELAY -> 0f
+        else -> maxOf(0f, progress - chargeData.decreaseOnFire)
     }
 
     private fun cancelShootFutures() {
@@ -138,14 +224,16 @@ internal object LegacyClientShootCoordinator {
         // 冷却剩余 1 tick（50 ms）及以上时不接受；不足 1 tick 的部分交给调度线程精确等待
         if (coolDown >= SCHEDULE_WINDOW_MS) return ShootResult.COOL_DOWN
 
-        preCheck(player, operator, stack, iGun, gunData, display)?.let { return it }
+        preCheck(player, operator, stack, iGun, gunData, display, playDrySound = true)?.let { return it }
         if (operator.getSynSprintTime() > 0f) return ShootResult.IS_SPRINTING
 
         val shootEvent = GunShootEvent(player, stack, Side.CLIENT)
         if (MinecraftForge.EVENT_BUS.post(shootEvent)) return ShootResult.FORGE_EVENT_CANCEL
 
         isShootRecorded = false
-        doShoot(player, operator, stack, iGun, gunData, display, coolDown, pitch, yaw, triggerAnimation)
+        val finalChargeProgress = chargeProgress
+        doShoot(player, operator, stack, iGun, gunData, display, coolDown, pitch, yaw, triggerAnimation, finalChargeProgress)
+        chargeProgress = chargeAfterFire(gunData.getChargeData(iGun.getFireMode(stack)), chargeProgress)
         return ShootResult.SUCCESS
     }
 
@@ -157,6 +245,7 @@ internal object LegacyClientShootCoordinator {
         iGun: IGun,
         gunData: GunCombatData,
         display: GunDisplayInstance?,
+        playDrySound: Boolean,
     ): ShootResult? {
         if (isWithin(clientClickButtonTimestampMs, BUTTON_CLICK_GUARD_MS, System.currentTimeMillis())) return ShootResult.COOL_DOWN
         if (operator.getSynReloadState().stateType.isReloading()) return ShootResult.IS_RELOADING
@@ -171,11 +260,11 @@ internal object LegacyClientShootCoordinator {
         val ammoCount = iGun.getCurrentAmmoCount(stack) + (if (hasAmmoInBarrel) 1 else 0)
         val noAmmo = (useInventoryAmmo && !hasInventoryAmmo) || (!useInventoryAmmo && ammoCount < 1)
         if (noAmmo) {
-            TACZClientGunSoundCoordinator.playDryFireSound(player, display)
+            if (playDrySound) TACZClientGunSoundCoordinator.playDryFireSound(player, display)
             return ShootResult.NO_AMMO
         }
         if (gunData.hasHeatData && iGun.isOverheatLocked(stack)) {
-            TACZClientGunSoundCoordinator.playDryFireSound(player, display)
+            if (playDrySound) TACZClientGunSoundCoordinator.playDryFireSound(player, display)
             return ShootResult.OVERHEATED
         }
         if (boltType == BoltType.MANUAL_ACTION && !hasAmmoInBarrel) return ShootResult.NEED_BOLT
@@ -197,6 +286,7 @@ internal object LegacyClientShootCoordinator {
         pitch: Float?,
         yaw: Float?,
         triggerAnimation: Boolean,
+        chargeProgress: Float,
     ) {
         val burst = iGun.getFireMode(stack) == FireMode.BURST
         val hasAmmoInBarrel = iGun.hasBulletInBarrel(stack) && gunData.boltType != BoltType.OPEN_BOLT
@@ -253,7 +343,7 @@ internal object LegacyClientShootCoordinator {
                     return@addScheduledTask
                 }
                 if (index == 0) {
-                    sendShoot(player, operator, timestamp, pitch, yaw)
+                    sendShoot(player, operator, timestamp, pitch, yaw, chargeProgress)
                 } else if (gunData.hasHeatData && iGun.isOverheatLocked(stack)) {
                     // 点射中途过热：停止后续几发
                     stop()
@@ -271,13 +361,13 @@ internal object LegacyClientShootCoordinator {
         }
     }
 
-    private fun sendShoot(player: EntityPlayerSP, operator: IGunOperator, timestamp: Long, pitch: Float?, yaw: Float?) {
+    private fun sendShoot(player: EntityPlayerSP, operator: IGunOperator, timestamp: Long, pitch: Float?, yaw: Float?, chargeProgress: Float) {
         val holder = operator.getDataHolder()
         val relativeTimestamp = timestamp - holder.baseTimestamp
         holder.lastShootTimestamp = holder.shootTimestamp
         holder.shootTimestamp = relativeTimestamp
         TACZNetworkHandler.sendToServer(
-            ClientMessagePlayerShoot(pitch ?: player.rotationPitch, yaw ?: player.rotationYaw, relativeTimestamp),
+            ClientMessagePlayerShoot(pitch ?: player.rotationPitch, yaw ?: player.rotationYaw, relativeTimestamp, chargeProgress),
         )
     }
 

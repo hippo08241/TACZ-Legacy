@@ -11,6 +11,8 @@ import com.tacz.legacy.common.network.message.event.ServerMessageGunShoot
 import com.tacz.legacy.common.network.message.event.ServerMessageSyncBaseTimestamp
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.resource.GunChargeData
+import com.tacz.legacy.common.resource.GunChargeType
 import com.tacz.legacy.common.resource.GunPropertyCache
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayerMP
@@ -20,6 +22,9 @@ import com.tacz.legacy.api.entity.IGunOperator
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.items.CapabilityItemHandler
 import java.util.function.Supplier
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * 服务端射击逻辑。与上游 TACZ LivingEntityShoot 行为一致。
@@ -29,7 +34,20 @@ public class LivingEntityShoot(
     private val data: ShooterDataHolder,
     private val draw: LivingEntityDrawGun,
 ) {
-    public fun shoot(pitch: Supplier<Float>, yaw: Supplier<Float>, timestamp: Long): ShootResult {
+    public fun shoot(pitch: Supplier<Float>, yaw: Supplier<Float>, timestamp: Long): ShootResult =
+        shoot(pitch, yaw, timestamp, 0f, hasChargeContext = false)
+
+    /**
+     * @param chargeProgress 客户端发来的蓄力进度
+     * @param hasChargeContext 请求是否带蓄力信息；不带时（其他模组调用）不检查，进度按 0 处理
+     */
+    public fun shoot(
+        pitch: Supplier<Float>,
+        yaw: Supplier<Float>,
+        timestamp: Long,
+        chargeProgress: Float,
+        hasChargeContext: Boolean,
+    ): ShootResult {
         val supplier = data.currentGunItem ?: return ShootResult.NOT_DRAW
         val currentGunItem = supplier.get()
         val iGun = currentGunItem.item as? IGun ?: return ShootResult.NOT_GUN
@@ -67,6 +85,9 @@ public class LivingEntityShoot(
         if (data.isBolting) return ShootResult.IS_BOLTING
         // 检查是否在奔跑
         if (data.sprintTimeS > 0) return ShootResult.IS_SPRINTING
+        // 蓄力进度检查（上游 1.2.0）
+        val chargeData = gunData.getChargeData(iGun.getFireMode(currentGunItem))
+        if (hasChargeContext && !isChargeProgressReasonable(chargeData, chargeProgress)) return ShootResult.UNKNOWN_FAIL
 
         // 弹药检查
         val gunOperator = IGunOperator.fromLivingEntity(shooter)
@@ -104,9 +125,11 @@ public class LivingEntityShoot(
             TACZNetworkHandler.sendToTrackingEntity(ServerMessageGunShoot(shooter.entityId, currentGunItem), shooter)
         }
 
+        // 合理性检查要用上一发之后的蓄力进度与时间，所以先检查再更新
         data.lastShootTimestamp = data.shootTimestamp
         data.heatTimestamp = System.currentTimeMillis()
         data.shootTimestamp = timestamp
+        data.chargeProgress = validateChargeProgress(chargeData, chargeProgress, hasChargeContext)
 
         // 与上游 ModernKineticGunItem.shoot 相同：有 shoot 脚本时交给脚本，否则执行默认的 shootOnce。
         // 默认路径和脚本路径共用同一份 shootOnce（点射每一发都单独计热量、扣弹药）
@@ -130,6 +153,52 @@ public class LivingEntityShoot(
          * 再加上网络抖动，取两个 tick。
          */
         public const val SYNC_GRACE_MS: Long = 100L
+    }
+
+    /**
+     * 简单校验（上游 isChargeProgressReasonable）：服务端不追踪扳机按住状态，
+     * 只拒绝低于开火阈值、或超过“从上一发起一直按住蓄力”理论上能达到的进度。
+     */
+    internal fun isChargeProgressReasonable(chargeData: GunChargeData?, chargeProgress: Float): Boolean {
+        val tolerance = 0.001f
+        if (!chargeProgress.isFinite()) return false
+        if (chargeData == null) return abs(chargeProgress) <= tolerance
+        if (chargeProgress < -tolerance) return false
+        val minimumProgress = min(chargeData.fireThreshold, chargeData.maxCharge)
+        if (chargeProgress + tolerance < minimumProgress) return false
+        return chargeProgress <= getMaxReasonableChargeProgress(chargeData) + tolerance
+    }
+
+    private fun getMaxReasonableChargeProgress(chargeData: GunChargeData): Float {
+        // 预留 4 tick 余量，容忍网络抖动和两端调度偏差
+        val extraTicks = 4f
+        val startProgress = getChargeProgressAfterLastFire(chargeData)
+        val elapsedTicks = max(getChargeElapsedMillis() / 50f, 0f) + extraTicks
+        val maxProgress = startProgress + elapsedTicks * max(chargeData.increasePerTick, 0f)
+        return min(maxProgress, chargeData.maxCharge)
+    }
+
+    private fun getChargeProgressAfterLastFire(chargeData: GunChargeData): Float {
+        if (data.shootTimestamp < 0) return 0f
+        // delay 蓄力在客户端开火后总是清零
+        if (chargeData.type == GunChargeType.DELAY) return 0f
+        return max(0f, data.chargeProgress - chargeData.decreaseOnFire)
+    }
+
+    private fun getChargeElapsedMillis(): Long {
+        val now = System.currentTimeMillis()
+        if (data.shootTimestamp >= 0) {
+            return now - (data.baseTimestamp + data.shootTimestamp)
+        }
+        if (data.drawTimestamp >= 0) {
+            return now - data.drawTimestamp
+        }
+        return 0L
+    }
+
+    private fun validateChargeProgress(chargeData: GunChargeData?, chargeProgress: Float, hasChargeContext: Boolean): Float {
+        if (!hasChargeContext || !chargeProgress.isFinite() || chargeData == null) return 0f
+        return chargeProgress.coerceIn(0f, chargeData.maxCharge)
     }
 
     /**

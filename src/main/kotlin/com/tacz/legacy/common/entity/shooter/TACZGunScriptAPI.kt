@@ -85,7 +85,9 @@ internal class TACZGunScriptAPI {
 
         // 散布：当前姿态的散布 × 过热散布系数
         val inaccuracy = TACZGunPropertyResolver.resolveInaccuracy(shooter, props, itemStack, gun, data)
-        val processedSpeed = props.processedSpeed()
+        // 倍率在扣扳机时确定，连发的每一发都相同（上游 shootOnce）
+        val damageMultiplier = shotDamageMultiplier
+        val processedSpeed = (props.processedSpeed() * projectileSpeedMultiplier).coerceAtLeast(0f)
         val bulletAmount = TACZBulletSpreadResolver.resolveBulletAmount(itemStack, gun, data)
 
         val fireMode = gun.getFireMode(itemStack)
@@ -93,7 +95,7 @@ internal class TACZGunScriptAPI {
         val period = if (fireMode == FireMode.BURST) data.getBurstShootIntervalMs() else 1L
 
         BurstFireTaskScheduler.addCycleTask(BooleanSupplier {
-            performSingleFire(consumeAmmo, props, inaccuracy, processedSpeed, bulletAmount)
+            performSingleFire(consumeAmmo, props, inaccuracy, processedSpeed, bulletAmount, damageMultiplier)
         }, period, cycles)
     }
 
@@ -119,6 +121,7 @@ internal class TACZGunScriptAPI {
         inaccuracy: Float,
         processedSpeed: Float,
         bulletAmount: Int,
+        damageMultiplier: Float,
     ): Boolean {
         if (shooter.isDead || shooter.heldItemMainhand !== itemStack || shooter.heldItemMainhand.isEmpty) {
             return false
@@ -180,6 +183,7 @@ internal class TACZGunScriptAPI {
                 )
                 bullet.applyGunProperties(props)
                 bullet.applyShotgunDamageSpread(bulletAmount)
+                bullet.setShotDamageMultiplier(damageMultiplier)
                 TACZBulletSpreadResolver.applySpread(
                     shooter = shooter,
                     dataHolder = dataHolder,
@@ -379,6 +383,51 @@ internal class TACZGunScriptAPI {
     }
 
     fun getAimingProgress(): Float = dataHolder.aimingProgress
+
+    // ---- 蓄力（上游 1.2.0）----
+
+    private var shotDamageMultiplier: Float = 1f
+    private var projectileSpeedMultiplier: Float = 1f
+
+    private fun currentChargeData(): com.tacz.legacy.common.resource.GunChargeData? {
+        val gun = iGun ?: return null
+        return gunData?.getChargeData(gun.getFireMode(itemStack))
+    }
+
+    /** 本次射击的蓄力进度，只在射击流程中有意义 */
+    fun getChargeProgress(): Float = dataHolder.chargeProgress
+
+    /** 当前开火模式是否有蓄力配置 */
+    fun hasChargeData(): Boolean = currentChargeData() != null
+
+    /** 当前开火模式的最大蓄力 */
+    fun getMaxCharge(): Float = currentChargeData()?.maxCharge ?: 0f
+
+    /** 当前开火模式的开火阈值 */
+    fun getFireThreshold(): Float = currentChargeData()?.fireThreshold ?: 0f
+
+    /** 本次射击蓄力进度 / 最大蓄力（0~1），只在射击流程中有意义 */
+    fun getChargeRatio(): Float {
+        val maxCharge = getMaxCharge()
+        if (maxCharge <= 0f) return 0f
+        return (getChargeProgress() / maxCharge).coerceIn(0f, 1f)
+    }
+
+    /** 本次射击的额外伤害倍率（0~256），在 shootOnce 前设置 */
+    fun setShotDamageMultiplier(multiplier: Float) {
+        shotDamageMultiplier = clampMultiplier(multiplier)
+    }
+
+    fun getShotDamageMultiplier(): Float = shotDamageMultiplier
+
+    /** 本次射击的额外弹速倍率（0~256），在 shootOnce 前设置 */
+    fun setProjectileSpeedMultiplier(multiplier: Float) {
+        projectileSpeedMultiplier = clampMultiplier(multiplier)
+    }
+
+    fun getProjectileSpeedMultiplier(): Float = projectileSpeedMultiplier
+
+    private fun clampMultiplier(multiplier: Float): Float = if (multiplier.isNaN()) 0f else multiplier.coerceIn(0f, 256f)
 
     fun getReloadStateType(): Int = dataHolder.reloadStateType.ordinal
 

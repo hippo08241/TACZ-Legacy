@@ -256,6 +256,13 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     /** 霰弹伤害分摊。与上游 applyShotgunDamageSpread 一致。 */
+    /** 本次射击的额外伤害倍率（脚本 setShotDamageMultiplier，上游 1.2.0），作用于最终伤害 */
+    private var shotDamageMultiplier: Float = 1.0f
+
+    internal fun setShotDamageMultiplier(multiplier: Float) {
+        shotDamageMultiplier = max(multiplier, 0.0f)
+    }
+
     internal fun applyShotgunDamageSpread(bulletCount: Int) {
         if (bulletCount > 1) {
             damageModifier = 1.0f / bulletCount
@@ -889,7 +896,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         if (damageScaled) {
             // 上游 getDamage：取第一档距离大于飞行距离的伤害；都不满足（表里没有写最大距离）时为 0
             val point = damageAdjust.firstOrNull { travelDistance < it.distance } ?: return 0.0f
-            return (point.damage * damageModifier).coerceAtLeast(0.0f)
+            return (point.damage * damageModifier * shotDamageMultiplier).coerceAtLeast(0.0f)
         }
         val adjustedDamage = if (damageAdjust.isEmpty()) {
             damage
@@ -897,7 +904,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             damageAdjust.firstOrNull { travelDistance < it.distance || it.distance.isInfinite() }?.damage
                 ?: damageAdjust.last().damage
         }
-        return (adjustedDamage * LegacyConfigManager.server.damageBaseMultiplier.toFloat() * damageModifier)
+        return (adjustedDamage * LegacyConfigManager.server.damageBaseMultiplier.toFloat() * damageModifier * shotDamageMultiplier)
             .coerceAtLeast(0.0f)
     }
 
