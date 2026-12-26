@@ -4,6 +4,7 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
+import com.tacz.legacy.common.entity.shooter.ShotRequestValidation
 import io.netty.buffer.ByteBuf
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.network.play.server.SPacketSetSlot
@@ -47,7 +48,13 @@ public class ClientMessagePlayerShoot() : IMessage, IMessageHandler<ClientMessag
         ctx.serverHandler.player.serverWorld.addScheduledTask {
             val operator = IGunOperator.fromLivingEntity(player)
             val heldGunId = (player.heldItemMainhand.item as? IGun)?.getGunId(player.heldItemMainhand)
-            val result = operator.shoot(Supplier { message.pitch }, Supplier { message.yaw }, message.timestamp, message.chargeProgress)
+            // 视角不是有限值时直接拒绝；与服务端视角偏差过大时改用服务端视角
+            val angles = ShotRequestValidation.resolveShotAngles(message.pitch, message.yaw, player.rotationPitch, player.rotationYaw)
+            val result = if (angles == null || !message.chargeProgress.isFinite()) {
+                com.tacz.legacy.api.entity.ShootResult.UNKNOWN_FAIL
+            } else {
+                operator.shoot(Supplier { angles[0] }, Supplier { angles[1] }, message.timestamp, message.chargeProgress)
+            }
             if (FocusedSmokeRuntime.enabled) {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] SERVER_SHOOT_RESULT gun={} result={} timestamp={} baseTimestamp={} currentGunPresent={}",

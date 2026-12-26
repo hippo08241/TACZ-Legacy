@@ -94,6 +94,19 @@ internal object LegacyClientPlayerGunBridge {
         LegacyClientGunAnimationDriver.tickLoopAnimation(player)
     }
 
+    private fun heldGunSignature(player: EntityPlayerSP, stack: ItemStack, iGun: IGun): String =
+        "${player.inventory.currentItem}|${iGun.getGunId(stack)}"
+
+    /**
+     * 手里的枪还没有经过本地切枪处理（切换快捷栏后，切枪要到下一次客户端 tick 才处理）。
+     * 此时服务端已经开始切枪，开火请求会被以 IS_DRAWING 拒绝，因此客户端先拒绝。
+     */
+    internal fun isDrawPending(player: EntityPlayerSP): Boolean {
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: return false
+        return heldGunSignature(player, stack, iGun) != lastHeldGunSignature
+    }
+
     private fun syncHeldGun(player: EntityPlayerSP, operator: IGunOperator): Unit {
         if (!IGun.mainHandHoldGun(player)) {
             if (lastHeldGunSignature != null) {
@@ -108,11 +121,7 @@ internal object LegacyClientPlayerGunBridge {
         }
         val mainHand = player.heldItemMainhand
         val iGun = mainHand.item as? IGun ?: return
-        val signature = buildString {
-            append(player.inventory.currentItem)
-            append('|')
-            append(iGun.getGunId(mainHand))
-        }
+        val signature = heldGunSignature(player, mainHand, iGun)
         val holder = operator.getDataHolder()
         if (signature != lastHeldGunSignature || holder.currentGunItem == null) {
             lastHeldGunStack?.let(::beginPutAwayAndKeep)

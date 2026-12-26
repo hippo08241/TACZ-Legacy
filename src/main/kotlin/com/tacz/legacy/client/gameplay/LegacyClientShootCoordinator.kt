@@ -249,7 +249,7 @@ internal object LegacyClientShootCoordinator {
     ): ShootResult? {
         if (isWithin(clientClickButtonTimestampMs, BUTTON_CLICK_GUARD_MS, System.currentTimeMillis())) return ShootResult.COOL_DOWN
         if (operator.getSynReloadState().stateType.isReloading()) return ShootResult.IS_RELOADING
-        if (operator.getSynDrawCoolDown() != 0L) return ShootResult.IS_DRAWING
+        if (operator.getSynDrawCoolDown() != 0L || LegacyClientPlayerGunBridge.isDrawPending(player)) return ShootResult.IS_DRAWING
         if (operator.getSynIsBolting()) return ShootResult.IS_BOLTING
         if (operator.getSynMeleeCoolDown() != 0L) return ShootResult.IS_MELEE
 

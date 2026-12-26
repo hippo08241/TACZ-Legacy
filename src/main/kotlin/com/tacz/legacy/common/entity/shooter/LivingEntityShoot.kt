@@ -65,12 +65,15 @@ public class LivingEntityShoot(
         if (LegacyConfigManager.server.serverShootNetworkCheck && shooter is EntityPlayerMP) {
             val now = System.currentTimeMillis()
             var alpha = now - data.baseTimestamp - timestamp
+            // 上游窗口：-300 ms ~ 300 ms + 2 个服务端 tick 时间
+            val server = shooter.server
+            val lastTickMs = if (server != null) server.tickTimeArray[server.tickCounter % 100] * 1.0E-6 else 50.0
             val isFirstTimedShoot = data.shootTimestamp < 0L && data.lastShootTimestamp < 0L
-            if (isFirstTimedShoot && (alpha < -300 || alpha > 600)) {
+            if (isFirstTimedShoot && !ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
                 data.baseTimestamp = now - timestamp
                 alpha = now - data.baseTimestamp - timestamp
             }
-            if (alpha < -300 || alpha > 600) {
+            if (!ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
                 // 时间戳偏移过大——发起双向同步握手，而不是单方面重置
                 TACZNetworkHandler.sendToPlayer(ServerMessageSyncBaseTimestamp(), shooter)
                 return ShootResult.NETWORK_FAIL
