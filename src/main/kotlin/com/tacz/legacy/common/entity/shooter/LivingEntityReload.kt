@@ -137,24 +137,29 @@ public class LivingEntityReload(
     }
 
     /**
-     * 取消换弹。
+     * 打断换弹（上游 LivingEntityReload.cancelReload）：只调用枪械脚本的 interrupt_reload，
+     * 由脚本决定何时结束（逐发装填的霰弹枪等会在当前这发装完后停下）。没有该函数的枪不会被打断。
+     * 客户端开火或疾跑时会请求打断换弹。
      */
-    public fun cancelReload(): Boolean {
+    public fun cancelReload() {
+        if (!data.reloadStateType.isReloading()) return
+        if (data.currentGunItem == null) return
+        val held = data.heldGun() ?: return
+        val interruptFunc = GunScriptHooks.find(held.gunData, "interrupt_reload") ?: return
+        val api = TACZGunScriptAPI.create(shooter, data, held.stack)
+        GunScriptHooks.run(held.gunData, "interrupt_reload", {}) {
+            interruptFunc.call(CoerceJavaToLua.coerce(api))
+        }
+    }
+
+    /**
+     * 立即结束换弹（移植版专用）：先调用 interrupt_reload，再把状态强制改为未换弹并停止客户端换弹动画。
+     * 用于服务端拒绝了客户端先行开始的换弹等需要立刻撤销的情况。
+     */
+    public fun forceCancelReload(): Boolean {
         if (!data.reloadStateType.isReloading()) return false
         if (data.currentGunItem == null) return false
-
-        // 脚本 hook: interrupt_reload
-        val held = data.heldGun()
-        if (held != null) {
-            val interruptFunc = GunScriptHooks.find(held.gunData, "interrupt_reload")
-            if (interruptFunc != null) {
-                val api = TACZGunScriptAPI.create(shooter, data, held.stack)
-                GunScriptHooks.run(held.gunData, "interrupt_reload", {}) {
-                    interruptFunc.call(CoerceJavaToLua.coerce(api))
-                }
-            }
-        }
-
+        cancelReload()
         data.reloadStateType = ReloadState.StateType.NOT_RELOADING
         data.reloadTimestamp = -1L
         ReloadCancelNotifier.notifyCancelled(shooter)

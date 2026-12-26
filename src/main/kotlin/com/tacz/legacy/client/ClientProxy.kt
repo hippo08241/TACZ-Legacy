@@ -37,6 +37,8 @@ import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier
+import com.tacz.legacy.common.entity.shooter.SprintAttemptNotifier
+import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.inventory.AmmoStorageContainer
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
@@ -98,6 +100,13 @@ internal class ClientProxy : CommonProxy() {
             val player = Minecraft.getMinecraft().player
             if (player != null && entity === player) {
                 LegacyClientGunAnimationDriver.cancelReloadAnimation(player.heldItemMainhand)
+            }
+        }
+        // 本地玩家按疾跑时尝试打断换弹（上游 LocalPlayerMixin#swapSprintStatus）
+        SprintAttemptNotifier.clientListener = { entity ->
+            val player = Minecraft.getMinecraft().player
+            if (player != null && entity === player) {
+                LegacyClientPlayerGunBridge.interruptReload(player)
             }
         }
 

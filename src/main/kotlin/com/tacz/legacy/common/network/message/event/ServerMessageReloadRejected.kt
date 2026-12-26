@@ -20,7 +20,7 @@ public class ServerMessageReloadRejected() : IMessage {
             val mc = Minecraft.getMinecraft()
             mc.addScheduledTask {
                 val player = mc.player ?: return@addScheduledTask
-                IGunOperator.fromLivingEntity(player).cancelReload()
+                IGunOperator.fromLivingEntity(player).forceCancelReload()
             }
             return null
         }

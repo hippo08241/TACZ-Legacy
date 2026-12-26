@@ -85,6 +85,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
      */
     @ModifyVariable(method = "setSprinting", at = @At("HEAD"), argsOnly = true)
     private boolean tacz$blockSprintWhileReloading(boolean sprinting) {
+        SprintAttemptNotifier.onSetSprinting((EntityLivingBase) (Object) this, sprinting);
         if (sprinting && tacz$sprint != null && tacz$sprint.shouldBlockSprint()) {
             return false;
         }
@@ -161,6 +162,11 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     @Override
     public void cancelReload() {
         tacz$reload.cancelReload();
+    }
+
+    @Override
+    public void forceCancelReload() {
+        tacz$reload.forceCancelReload();
     }
 
     @Override

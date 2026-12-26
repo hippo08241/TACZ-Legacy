@@ -17,6 +17,7 @@ import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerAim
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerBolt
+import com.tacz.legacy.common.network.message.client.ClientMessagePlayerCancelReload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerDraw
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSelect
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerMelee
@@ -273,6 +274,28 @@ internal object LegacyClientPlayerGunBridge {
         TACZClientGunSoundCoordinator.playReloadSound(player, display, noAmmo)
     }
 
+    /**
+     * 请求打断换弹（上游 LocalPlayerReload.cancelReload）：通知服务端，在本地预测状态上调用同一个
+     * interrupt_reload，并向状态机输入 cancel_reload。是否真的停下由枪械脚本决定；
+     * 没有 interrupt_reload 的弹匣枪会继续换弹，默认状态机也不处理该输入。
+     */
+    internal fun interruptReload(player: EntityPlayerSP) {
+        val stack = player.heldItemMainhand
+        if (stack.item !is IGun) {
+            return
+        }
+        val operator = IGunOperator.fromLivingEntity(player)
+        if (!operator.getSynReloadState().stateType.isReloading()) {
+            return
+        }
+        if (LegacyClientGunAnimationDriver.resolveDisplayInstance(stack) == null) {
+            return
+        }
+        TACZNetworkHandler.sendToServer(ClientMessagePlayerCancelReload())
+        operator.cancelReload()
+        LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_CANCEL_RELOAD)
+    }
+
     /** 本地发起拉栓；真正进入拉栓状态时才通知服务端并播放动画与音效。 */
     private fun requestBolt(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack): Unit {
         if (operator.getSynIsBolting()) {
@@ -507,6 +530,9 @@ internal object LegacyClientPlayerGunBridge {
             }
             val shouldAttempt = fireMode == FireMode.AUTO || isBurstAuto || !lastShootSuccess
             if (shouldAttempt) {
+                // 上游 LocalPlayerMixin#shoot：尝试开火会解除卸弹后的自动换弹暂停，并先请求打断换弹
+                autoReloadSuppressed = false
+                interruptReload(player)
                 val result = attemptShoot(player, operator)
                 lastShootSuccess = result == ShootResult.SUCCESS
                 if (result == ShootResult.NEED_BOLT) {

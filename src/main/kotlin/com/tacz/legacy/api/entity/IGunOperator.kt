@@ -25,7 +25,10 @@ public interface IGunOperator {
     public fun holster()
     public fun bolt()
     public fun reload()
+    /** 打断换弹：只调用枪械脚本的 interrupt_reload（与上游一致），由脚本决定是否、何时结束换弹 */
     public fun cancelReload()
+    /** 立即结束换弹并停止客户端换弹动画（移植版专用，用于撤销被服务端拒绝的换弹） */
+    public fun forceCancelReload()
     public fun fireSelect()
     public fun melee()
     public fun shoot(pitch: Supplier<Float>, yaw: Supplier<Float>, timestamp: Long): ShootResult

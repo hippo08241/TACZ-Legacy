@@ -16,3 +16,19 @@ public object ReloadCancelNotifier {
         }
     }
 }
+
+/**
+ * 实体请求开始疾跑时的通知入口（上游 LocalPlayerMixin#swapSprintStatus：用原始的疾跑输入尝试打断换弹）。
+ * 由 ClientProxy 注册，只处理本地玩家。
+ */
+public object SprintAttemptNotifier {
+    @Volatile
+    public var clientListener: ((EntityLivingBase) -> Unit)? = null
+
+    @JvmStatic
+    public fun onSetSprinting(entity: EntityLivingBase, sprinting: Boolean) {
+        if (sprinting && entity.world.isRemote) {
+            clientListener?.invoke(entity)
+        }
+    }
+}
