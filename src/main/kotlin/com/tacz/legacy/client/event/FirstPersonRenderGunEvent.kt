@@ -435,6 +435,9 @@ internal object FirstPersonRenderGunEvent {
         val now = System.currentTimeMillis()
 
         if (sm != lastStateMachine) {
+            // 上游 FirstPersonRenderEvent：旧的状态机不再使用且没有正常退出（没走收枪流程）时静默退出，
+            // 否则下次拿起那把枪时不会重新初始化，也就不会播放拔枪动画
+            lastStateMachine?.let { if (it.isInitialized) it.exit() }
             lastStateMachine = sm
         }
 

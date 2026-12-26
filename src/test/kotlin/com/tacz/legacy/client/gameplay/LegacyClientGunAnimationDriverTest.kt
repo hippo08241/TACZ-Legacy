@@ -172,6 +172,26 @@ class LegacyClientGunAnimationDriverTest {
         )
     }
 
+    @Test
+    fun `empty sound_effects does not break animation loading`() {
+        val json = """
+        {
+          "format_version": "1.8.0",
+          "animations": {
+            "idle": {
+              "animation_length": 0.5,
+              "bones": {"root": {"position": {"0.0": {"post": [0, 0, 0]}}}},
+              "sound_effects": {}
+            }
+          }
+        }
+        """.trimIndent()
+        val animationFile = animationGson.fromJson(json, BedrockAnimationFile::class.java)
+        val animations = Animations.createAnimationFromBedrock(animationFile)
+        assertEquals(1, animations.size)
+        assertNull(animations[0].soundChannel)
+    }
+
     private fun createAnimationController(listenerSupplier: AnimationListenerSupplier): AnimationController {
         val json = """
         {

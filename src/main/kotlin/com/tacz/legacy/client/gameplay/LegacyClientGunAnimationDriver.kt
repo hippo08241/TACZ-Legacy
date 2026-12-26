@@ -24,6 +24,10 @@ internal object LegacyClientGunAnimationDriver {
         return TACZClientAssetManager.getGunDisplayInstance(displayId)
     }
 
+    /**
+     * 持枪移动的循环动画输入（上游 TickAnimationEvent）。
+     * @param isSneaking 是否“缓慢移动”：上游为 isMovingSlowly，即潜行或趴下
+     */
     internal fun determineLoopInput(
         isSprinting: Boolean,
         isSneaking: Boolean,
@@ -206,7 +210,7 @@ internal object LegacyClientGunAnimationDriver {
         val movement = player.movementInput
         val input = determineLoopInput(
             isSprinting = player.isSprinting,
-            isSneaking = player.isSneaking,
+            isSneaking = player.isSneaking || com.tacz.legacy.api.entity.IGunOperator.fromLivingEntity(player).getDataHolder().isCrawling,
             moveForward = movement?.moveForward ?: 0f,
             moveStrafe = movement?.moveStrafe ?: 0f,
             movementInputMissing = movement == null,

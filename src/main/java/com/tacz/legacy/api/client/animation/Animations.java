@@ -143,7 +143,8 @@ public class Animations {
             }
             // 将声音数据转移到 ObjectAnimation 中
             SoundEffectKeyframes soundEffectKeyframes = bedrockAnimation.getSoundEffects();
-            if (soundEffectKeyframes != null) {
+            // 与上游一致：空的 sound_effects 不建立声音通道（否则计算结束时间时越界）
+            if (soundEffectKeyframes != null && soundEffectKeyframes.getKeyframes() != null && !soundEffectKeyframes.getKeyframes().isEmpty()) {
                 ObjectAnimationSoundChannel soundChannel = new ObjectAnimationSoundChannel();
                 soundChannel.content = new AnimationSoundChannelContent();
                 int keyframeNum = soundEffectKeyframes.getKeyframes().size();
