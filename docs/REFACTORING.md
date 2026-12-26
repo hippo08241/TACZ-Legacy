@@ -23,7 +23,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료, master 병합 |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, master 병합 |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | 완료, master 병합 |
-| P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | |
+| P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | 완료, 병합 대기 (`refactor/p8-rendering`) |
 | P9 | 사운드 | `client/sound` | |
 | P10 | GUI·HUD | `client/gui` | |
 | P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | |
@@ -383,4 +383,61 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 - **P8**: 애니메이션 `particle_effects` 키프레임(기본 팩 미사용), 카메라 애니메이션 배율(`1 − 조준 + 조준/√배율`) 확인,
   원작 3인칭 애니메이션 관리자(`InnerThirdPersonManager`).
 - **P12**: playerAnimator 호환(1.12에는 해당 모드 없음). 기본 팩의 `player_animator` 파일은 쓰이지 않음.
+
+## P8 결과
+
+기준: 원작 1.2.0-hotfix `client/model`, `client/renderer`(총구 효과·탄피·예광탄·착탄·조준경 렌즈/열화상),
+`FirstPersonRenderEvent`·`CameraSetupEvent`, SBM 2.6.3의 Snowstorm 파티클, 1.2.0 기본 팩.
+사용자 결정: 기존 렌더 코드 차이는 전부 원작처럼(P8-A). 총구 파티클은 SBM을 옮기지 않고 경량 런타임을 직접 구현(P8-C).
+조준경 렌즈 셰이더는 P8 마지막에 시도(P8-E).
+
+### 수정한 것
+- **반동·사격 (P8-A)**: 카메라 반동이 화면만 흔들지 않고 원작처럼 실제 시선(pitch/yaw)을 움직임. 반동 크기에 쓰는 조준
+  진행도는 틱 사이 보간값. 기준 시각을 다시 맞춘(NETWORK_FAIL 후) 뒤 사격이 계속 막히던 문제 수정(원작에도 있는 잠재 문제).
+- **모델·카메라 (P8-A)**: 탄이 없으면 약실·탄창·탄띠 총알 모델을 숨김. 조준경 `show_mount`(자체 마운트가 있으면 총의 레일
+  숨김). 카메라 애니메이션을 손·총에도 적용하고 조준 중에는 `1 − 조준 + 조준/√배율`로 줄임. 총에 맞았을 때 화면 흔들림을
+  쏜 총의 `hurt_bob_tweak_multiplier`로 대체. 다른 플레이어의 조준 진행도를 동기화해 3인칭 조준 자세 표시.
+- **조준(ADS) 1.2.0 (P8-B)**: `ads_preset`·`ads_path`·`ads_fov`·`model_fov`·`idle_scope_height_adjust` 읽기
+  (없는 프리셋은 `tacz:legacy`). 1인칭 위치를 원작 순서(기본 자세 → 조준 자세 × rotation 곡선 → 축별 이동 → 개조 화면 →
+  배율경 높이 보정)로 계산. 세계 FOV는 곡선(없으면 easeInExpo)과 `smooth`, 손 FOV는 `model_fov`에서 `views_fov`/
+  `zoom_model_fov`로 보간. 평활 동역학(`SecondOrderDynamics`)을 프레임 수가 아니라 경과 시간(6 ms 단계)으로 진행해
+  프레임률과 상관없이 원작과 같은 속도.
+- **총구 효과·탄피 (P8-C)**: 경량 Molang 해석기와 Snowstorm 런타임을 새로 작성하고, renew 총의 총구 화염·연기를 원작처럼
+  파티클로 표현(1인칭: 총구 뼈에 붙은 화염 + 월드로 넘어가는 연기, 3인칭: 모든 사수). `muzzle_flash`의 새 필드와 부착물의
+  `flash_hider`·`smoke_hider`·연기 배율·`muzzle_flash_offset`, 발사 순간 50 ms 총 모델 조명 상승, 소음기 장착 시 옛 화염
+  숨김. 총 디스플레이의 탄피 모델·텍스처를 탄약 탄피보다 우선. 설정 `RenderMuzzleSmoke`.
+- **착탄·탄 궤적 (P8-D)**: 1인칭 예광탄 시작점을 원작처럼 실제 깊이로. 블록 파편 개수(`hit_block_particle_count`)·법선
+  원뿔·소이탄 용암 입자, `hit_surface_particles`, 발걸음 소리(×0.6, tick당 1번), `enable_bullet_hole`과 탄흔 달아오름
+  (30 tick), 탄 궤적 `particle`(사수 3칸 안은 생략), 물속 기포. 설정 `HitParticleEnable`·`HitExtraParticleEnable`·
+  `HitParticleMaxDistance`.
+- **조준경 렌즈 (P8-E)**: 부착물 디스플레이의 `scope_lens`(왜곡·색수차·가장자리·비네트·색조·영상 모드)를 렌즈 셰이더로 적용.
+  열화상 모드(`THERMAL_*`)는 세계 렌더링 끝에 열원 엔티티를 흰 실루엣으로 마스크에 그리고(장면 깊이 공유, 벽 뒤는 가림)
+  렌즈 셰이더가 이를 읽음. 설정 `EnableExperimentalScopeLens`·`EnableScopeThermal`.
+
+### 원작과 일부러 다르게 둔 것
+- 카메라 애니메이션의 세계 적용은 1인칭에서만 함(3인칭에서는 1인칭 모델이 갱신되지 않아 마지막 회전이 남음).
+- Snowstorm 런타임은 기본 팩이 쓰는 기능만 구현(SBM 전체는 약 15,000줄). Molang 변수는 발사기마다 따로 두고,
+  1인칭 파티클 시간은 `GunTime`(일시정지 시 멈춤)을 따름. 1인칭 additive 재질은 `ONE, ONE` 블렌딩.
+- 1.12에 없는 입자는 가까운 입자로 바꿈(모닥불 연기 → 회색 `cloud`, mycelium → `townaura` 등).
+- 애니메이션 `particle_effects` 키프레임은 구현하지 않음(1.2.0 기본 팩에서 쓰지 않음).
+- 조준경 렌즈: 원작은 프레임 끝에서 렌즈를 한꺼번에 처리하고 조준선을 다시 그림. 포트는 접안렌즈 마스크 직후, 조준선 전에
+  같은 스텐실 안에서 바로 처리함(조준선이 왜곡·색조를 받지 않는 결과는 같음). 렌즈 윤곽 거리장(jump flood)이 없어 원작의
+  타원 근사를 씀.
+- 열화상 마스크: 원작은 이번 프레임의 엔티티 그리기를 녹화함. 1.12에는 감쌀 버퍼가 없어 바닐라 발광 윤곽과 같은 방식
+  (`setRenderOutlines`)으로 한 번 더 그림. 그래서 이름표·그림자·불·갑옷/손에 든 물건 레이어는 마스크에 없음(몸 윤곽만).
+  1.12에는 엔티티 태그가 없어 열화상 블랙리스트/화이트리스트 태그는 지원하지 않음(원작 기본값인 "생물 전부, 갑옷 거치대
+  제외"를 고정 규칙으로 씀).
+
+### 확인 결과 문제없음
+- 원작 3인칭 자세(`InnerThirdPersonManager`)는 포트 `ThirdPersonGunPose`가 같은 역할(쥐기/조준 자세). 원작도 재장전은
+  playerAnimator로만 표시하므로 1.12에는 해당 없음.
+- 유닛 테스트 438개 통과(ADS 프리셋·곡선, 평활 동역학, Molang·Snowstorm, 총구 파티클, 착탄 효과, 렌즈 설정 포함).
+- 하네스: 배율경(m4a1 + HAMR) 조준 시 조준선 중앙·세계 FOV 확대, 기계식 조준 정렬, 기본·개조 화면 PASS. 1인칭 총구
+  파티클 매 발 생성, 3인칭 정면 연기 확인. qr_24 탄피 모델 15/15. 땅을 향한 사격에서 파편·회색 연기·탄흔 15회, RPG 궤적과
+  폭발. HAMR 렌즈 색조가 설정값과 일치(하늘 181,209,255 → 161,196,250), 가장자리 비네트 확인. REAP-IR(열화상) 조준 시
+  열원 1개 마스크, 표적이 흰색으로 표시.
+- 전용 서버 부팅·종료, TACZ 오류 없음(클라이언트 전용 클래스 로딩 없음).
+
+### 다른 파트로 넘긴 것
+- **P13**: m1897(펌프식)은 RPM 하네스에서 발사 0회라 탄피 모델을 하네스로 확인하지 못함(코드 경로는 qr_24와 같음).
 
