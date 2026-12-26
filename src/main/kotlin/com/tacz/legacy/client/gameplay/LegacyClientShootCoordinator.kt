@@ -312,7 +312,12 @@ internal object LegacyClientShootCoordinator {
                 shootFutures.remove(it)
             }
         }
-        val isStale = { generation.get() != expectedGeneration || mc.player !== player }
+        // 预约后、开火前切换了快捷栏（切枪检测要到下一次客户端 tick 才发生）时放弃这次预约，
+        // 否则会在服务端已经开始切枪后才发出射击请求
+        val slot = player.inventory.currentItem
+        val isStale = {
+            generation.get() != expectedGeneration || mc.player !== player || player.inventory.currentItem != slot
+        }
 
         val future = scheduledExecutor.scheduleAtFixedRate({
             if (isStale()) {
