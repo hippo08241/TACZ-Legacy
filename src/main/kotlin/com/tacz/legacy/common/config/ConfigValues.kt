@@ -65,6 +65,7 @@ internal data class ClientConfigValues(
     var damageCounterResetTime: Int = 2000,
     var disableMovementAttributeFov: Boolean = true,
     var renderMuzzleSmoke: Boolean = true,
+    var enableExperimentalScopeLens: Boolean = true,
     var gunHurtBobMultiplier: Double = 0.1,
     var disableThirdPersonOffhandAndHotbarGunRender: Boolean = false,
     var enableTaczIdInTooltip: Boolean = true,

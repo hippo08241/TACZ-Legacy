@@ -38,6 +38,7 @@ public class ClientAttachmentIndex {
     private boolean showMount = true;
     private float idleScopeHeightAdjust = 0;
     private float muzzleFlashOffset = 0;
+    private com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig scopeLens;
     private float[] zoom = new float[]{1.0f};
     private int[] views = new int[]{1};
     private boolean scope;
@@ -70,6 +71,10 @@ public class ClientAttachmentIndex {
         index.attachmentModel = loadAttachmentModel(display.getModel(), assets, index.scope, index.sight);
         checkTextShow(display, index.attachmentModel);
         index.lodModel = loadLodModel(display.getAttachmentLod(), assets, index.scope, index.sight);
+        index.scopeLens = display.getScopeLens();
+        if (index.attachmentModel != null) {
+            index.attachmentModel.setScopeLens(index.scopeLens);
+        }
         return index;
     }
 
@@ -197,6 +202,10 @@ public class ClientAttachmentIndex {
 
     public float getMuzzleFlashOffset() {
         return muzzleFlashOffset;
+    }
+
+    public com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig getScopeLens() {
+        return scopeLens;
     }
 
     public boolean isShowMuzzle() {

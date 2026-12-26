@@ -43,6 +43,9 @@ public class AttachmentDisplay {
     /** 枪口配件：renew 枪口粒子沿枪口方向前移的距离（Blockbench 单位） */
     @SerializedName("muzzle_flash_offset")
     private float muzzleFlashOffset = 0.0f;
+    /** 瞄具镜片效果（畸变、色差、暗角、着色、热成像/夜视），缺省为默认光学镜片 */
+    @SerializedName("scope_lens")
+    private ScopeLensConfig scopeLens = new ScopeLensConfig();
 
     @Nullable
     @SerializedName("zoom")
@@ -110,6 +113,10 @@ public class AttachmentDisplay {
         return muzzleFlashOffset;
     }
 
+    public ScopeLensConfig getScopeLens() {
+        return scopeLens;
+    }
+
     public boolean isShowMuzzle() {
         return showMuzzle;
     }
@@ -162,6 +169,10 @@ public class AttachmentDisplay {
         if (!Float.isFinite(muzzleFlashOffset) || muzzleFlashOffset < 0.0f) {
             muzzleFlashOffset = 0.0f;
         }
+        if (scopeLens == null) {
+            scopeLens = new ScopeLensConfig();
+        }
+        scopeLens.init();
         if (slotTextureLocation != null) {
             slotTextureLocation = expandTexturePath(slotTextureLocation);
         }

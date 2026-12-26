@@ -4,10 +4,15 @@ import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.api.item.IAttachment;
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent;
+import com.tacz.legacy.client.model.bedrock.BedrockCube;
+import com.tacz.legacy.client.model.bedrock.BedrockCubeBox;
+import com.tacz.legacy.client.model.bedrock.BedrockCubePerFace;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
 import com.tacz.legacy.client.model.bedrock.ModelRendererWrapper;
 import com.tacz.legacy.client.model.functional.BeamRenderer;
 import com.tacz.legacy.client.model.functional.TextShowRender;
+import com.tacz.legacy.client.renderer.scope.ScopeLensRenderer;
+import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
 import com.tacz.legacy.client.util.RenderHelper;
 import com.tacz.legacy.client.resource.pojo.display.gun.TextShow;
 import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO;
@@ -22,6 +27,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
@@ -54,6 +60,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
     private static final Pattern LASER_BEAM_PATTERN = Pattern.compile("^laser_beam(_(\\d+))?$");
     private static final Pattern OCULAR_PATTERN = Pattern.compile("^(" + OCULAR_NODE + "|" + OCULAR_SIGHT_NODE + "|" + OCULAR_SCOPE_NODE + ")(_(\\d+))?$");
     private static final FloatBuffer MODEL_VIEW_BUFFER = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer PROJECTION_BUFFER = BufferUtils.createFloatBuffer(16);
     private static final Set<String> LOGGED_FOCUSED_SMOKE_OPTIC_KEYS = new HashSet<>();
 
     protected final List<List<BedrockPart>> scopeViewPaths = new ArrayList<>();
@@ -72,6 +79,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
     private boolean isScope = false;
     private boolean isSight = false;
     private float scopeViewRadiusModifier = 1.0f;
+    private ScopeLensConfig scopeLens = new ScopeLensConfig();
 
     public BedrockAttachmentModel(BedrockModelPOJO pojo, BedrockVersion version) {
         super(pojo, version);
@@ -168,6 +176,10 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             return scopeViewPaths.get(0);
         }
         return scopeViewPaths.get(viewSwitchCount);
+    }
+
+    public void setScopeLens(@Nullable ScopeLensConfig scopeLens) {
+        this.scopeLens = scopeLens;
     }
 
     public void setIsScope(boolean scope) {
@@ -425,8 +437,102 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             renderTempPart(ocularNodePaths.get(i));
             int invertedMask = ~(i + 1) & 0xFF;
             GL11.glStencilFunc(GL11.GL_EQUAL, invertedMask, 0xFF);
+            // 镜片后处理（上游 1.2.0）：只处理已透视的区域，分划随后照常绘制，不受畸变/着色影响
+            if (radius > 0.001f && scopeLens != null) {
+                float[] lensBounds = computeLensBounds(ocularNodePaths.get(i));
+                boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds);
+                logFocusedSmokeLens(i, lensBounds, applied, radius);
+            }
             renderTempPart(divisionNodePaths.get(i));
         }
+    }
+
+    /**
+     * 目镜实际几何体在屏幕上的范围 {minU, minV, maxU, maxV}（与上游 captureLensBounds 相同：
+     * 投影目镜节点及其子节点的所有方块，而不是更大的透视圆盘）。任一顶点在相机后方时返回 null。
+     */
+    @Nullable
+    private float[] computeLensBounds(List<BedrockPart> path) {
+        if (path.isEmpty()) {
+            return null;
+        }
+        GlStateManager.pushMatrix();
+        try {
+            for (int i = 0; i < path.size() - 1; i++) {
+                path.get(i).translateAndRotateAndScale();
+            }
+            PROJECTION_BUFFER.clear();
+            GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, PROJECTION_BUFFER);
+            PROJECTION_BUFFER.rewind();
+            Matrix4f projection = new Matrix4f().set(PROJECTION_BUFFER);
+            float[] bounds = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
+            if (!accumulateLensBounds(path.get(path.size() - 1), projection, bounds, new Vector4f())) {
+                return null;
+            }
+            for (float value : bounds) {
+                if (!Float.isFinite(value)) {
+                    return null;
+                }
+            }
+            return bounds;
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private boolean accumulateLensBounds(BedrockPart part, Matrix4f projection, float[] bounds, Vector4f point) {
+        GlStateManager.pushMatrix();
+        try {
+            part.translateAndRotateAndScale();
+            if (!part.cubes.isEmpty()) {
+                MODEL_VIEW_BUFFER.clear();
+                GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODEL_VIEW_BUFFER);
+                MODEL_VIEW_BUFFER.rewind();
+                Matrix4f transform = new Matrix4f(projection).mul(new Matrix4f().set(MODEL_VIEW_BUFFER));
+                for (BedrockCube cube : part.cubes) {
+                    float[] box = cubeBox(cube);
+                    if (box == null) {
+                        continue;
+                    }
+                    for (int corner = 0; corner < 8; corner++) {
+                        float x = ((corner & 1) == 0 ? box[0] : box[3]) / 16.0f;
+                        float y = ((corner & 2) == 0 ? box[1] : box[4]) / 16.0f;
+                        float z = ((corner & 4) == 0 ? box[2] : box[5]) / 16.0f;
+                        point.set(x, y, z, 1.0f).mul(transform);
+                        if (point.w <= 0.0001f || !Float.isFinite(point.w)) {
+                            return false;
+                        }
+                        float u = point.x / point.w * 0.5f + 0.5f;
+                        float v = point.y / point.w * 0.5f + 0.5f;
+                        bounds[0] = Math.min(bounds[0], u);
+                        bounds[1] = Math.min(bounds[1], v);
+                        bounds[2] = Math.max(bounds[2], u);
+                        bounds[3] = Math.max(bounds[3], v);
+                    }
+                }
+            }
+            for (BedrockPart child : part.children) {
+                if (!accumulateLensBounds(child, projection, bounds, point)) {
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            GlStateManager.popMatrix();
+        }
+    }
+
+    @Nullable
+    private static float[] cubeBox(BedrockCube cube) {
+        if (cube instanceof BedrockCubeBox) {
+            BedrockCubeBox box = (BedrockCubeBox) cube;
+            return new float[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
+        }
+        if (cube instanceof BedrockCubePerFace) {
+            BedrockCubePerFace box = (BedrockCubePerFace) cube;
+            return new float[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
+        }
+        return null;
     }
 
     private Vector3f getBedrockPartCenter(List<BedrockPart> path) {
@@ -490,6 +596,25 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
                 mode,
                 ocularNodePaths.size(),
                 divisionNodePaths.size()
+        );
+    }
+
+    private void logFocusedSmokeLens(int ocular, @Nullable float[] bounds, boolean applied, float radius) {
+        if (radius < 80.0f * scopeViewRadiusModifier * 0.99f
+                || !Boolean.parseBoolean(System.getProperty("tacz.focusedSmoke", "false"))) {
+            return;
+        }
+        String attachmentId = resolveAttachmentDebugId();
+        if (!LOGGED_FOCUSED_SMOKE_OPTIC_KEYS.add(attachmentId + "|lens|" + ocular)) {
+            return;
+        }
+        TACZLegacy.logger.info(
+                "[FocusedSmoke] SCOPE_LENS_APPLIED attachment={} ocular={} applied={} mode={} bounds={}",
+                attachmentId,
+                ocular,
+                applied,
+                scopeLens.getVisionMode(),
+                bounds == null ? "null" : java.util.Arrays.toString(bounds)
         );
     }
 

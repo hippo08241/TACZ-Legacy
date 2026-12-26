@@ -79,6 +79,11 @@ internal object ConfigDefinitions {
             ClientConfigValues::disableMovementAttributeFov,
         ),
         BooleanOption(
+            "EnableExperimentalScopeLens", "render",
+            "Enable scope lens effects configured by each attachment display. Uses the existing scope window and keeps the normal aiming magnification.",
+            ClientConfigValues::enableExperimentalScopeLens,
+        ),
+        BooleanOption(
             "RenderMuzzleSmoke", "render", "Whether or not to render the renew (snowstorm particle) muzzle smoke. Disable this if translucent smoke has issues with shaders.",
             ClientConfigValues::renderMuzzleSmoke,
         ),
