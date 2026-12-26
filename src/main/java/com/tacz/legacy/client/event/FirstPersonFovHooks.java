@@ -7,9 +7,13 @@ import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.item.attachment.AttachmentType;
 import com.tacz.legacy.client.resource.GunDisplayInstance;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
+import com.tacz.legacy.client.gameplay.ClientAimingProgress;
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex;
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsCurve;
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsFov;
 import com.tacz.legacy.common.resource.TACZGunPackPresentation;
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry;
+import com.tacz.legacy.util.math.Easing;
 import com.tacz.legacy.util.math.MathUtil;
 import com.tacz.legacy.util.math.SecondOrderDynamics;
 import net.minecraft.client.Minecraft;
@@ -18,7 +22,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.MathHelper;
 
 import javax.annotation.Nullable;
 
@@ -36,8 +39,8 @@ public final class FirstPersonFovHooks {
 
     public static float applyFovModifier(float originalFov, float partialTicks, boolean useFOVSetting) {
         float resolved = useFOVSetting
-                ? applyScopeMagnification(originalFov)
-                : applyGunModelFovModifying(originalFov);
+                ? applyScopeMagnification(originalFov, partialTicks)
+                : applyGunModelFovModifying(originalFov, partialTicks);
         if (useFOVSetting) {
             lastWorldFov = resolved;
         } else {
@@ -56,31 +59,39 @@ public final class FirstPersonFovHooks {
         return lastItemModelFov;
     }
 
-    public static float computeMagnifiedWorldFov(float originalFov, float zoom, float aimingProgress) {
-        float clampedZoom = Math.max(1.0f, zoom);
-        float clampedProgress = MathHelper.clamp(aimingProgress, 0.0f, 1.0f);
-        return (float) MathUtil.magnificationToFov(1.0f + (clampedZoom - 1.0f) * clampedProgress, originalFov);
+    /** 上游 CameraSetupEvent.getFovProgress：有曲线时按曲线，否则 easeInExpo。 */
+    public static float computeFovProgress(float aimingProgress, @Nullable AdsCurve curve) {
+        if (curve == null) {
+            return (float) Easing.easeInExpo(aimingProgress);
+        }
+        return curve.evaluate(aimingProgress);
     }
 
-    public static float blendItemModelFov(float originalFov, float modifiedFov, float aimingProgress) {
-        float clampedProgress = MathHelper.clamp(aimingProgress, 0.0f, 1.0f);
-        return originalFov + (modifiedFov - originalFov) * clampedProgress;
+    /** 上游：magnificationToFov(1 + (zoom - 1) * fovProgress, fov)。 */
+    public static float computeMagnifiedWorldFov(float originalFov, float zoom, float fovProgress) {
+        return (float) MathUtil.magnificationToFov(1.0f + (zoom - 1.0f) * fovProgress, originalFov);
     }
 
-    public static float resolveItemModelFovTarget(@Nullable float[] viewsFov, int zoomNumber, @Nullable Float zoomModelFov, float originalFov) {
+    /** 上游：Mth.lerp(fovProgress, modelFov, modifiedFov)。 */
+    public static float blendItemModelFov(float modelFov, float modifiedFov, float fovProgress) {
+        return modelFov + (modifiedFov - modelFov) * fovProgress;
+    }
+
+    /** 上游：开镜优先用瞄具 views_fov[zoom % n]，其次枪的 zoom_model_fov，最后 model_fov。 */
+    public static float resolveItemModelFovTarget(@Nullable float[] viewsFov, int zoomNumber, @Nullable Float zoomModelFov, float modelFov) {
         if (viewsFov != null && viewsFov.length > 0) {
             return viewsFov[Math.floorMod(zoomNumber, viewsFov.length)];
         }
         if (zoomModelFov != null && zoomModelFov > 0.0f) {
             return zoomModelFov;
         }
-        return originalFov;
+        return modelFov;
     }
 
-    private static float applyScopeMagnification(float originalFov) {
+    private static float applyScopeMagnification(float originalFov, float partialTicks) {
         EntityLivingBase living = getRenderViewLivingEntity();
         if (living == null) {
-            return WORLD_FOV_DYNAMICS.update(originalFov);
+            return originalFov;
         }
         ItemStack stack = getRenderedMainItem(living);
         IGun iGun = IGun.getIGunOrNull(stack);
@@ -88,26 +99,38 @@ public final class FirstPersonFovHooks {
             return WORLD_FOV_DYNAMICS.update(originalFov);
         }
         float zoom = iGun.getAimingZoom(stack);
-        float aimingProgress = resolveAimingProgress(living);
-        return WORLD_FOV_DYNAMICS.update(computeMagnifiedWorldFov(originalFov, zoom, aimingProgress));
+        GunDisplayInstance display = resolveDisplay(iGun, stack);
+        AdsFov adsFov = display == null ? null : display.getAdsFov();
+        AdsFov.Channel curve = adsFov == null ? null : adsFov.getWorld();
+        float fovProgress = computeFovProgress(resolveAimingProgress(living, partialTicks), curve);
+        float targetFov = computeMagnifiedWorldFov(originalFov, zoom, fovProgress);
+        float smoothedFov = WORLD_FOV_DYNAMICS.update(targetFov);
+        return curve == null || curve.isSmooth() ? smoothedFov : targetFov;
     }
 
-    private static float applyGunModelFovModifying(float originalFov) {
+    private static float applyGunModelFovModifying(float originalFov, float partialTicks) {
         EntityLivingBase living = getRenderViewLivingEntity();
         if (living == null) {
-            return ITEM_MODEL_FOV_DYNAMICS.update(originalFov);
+            return originalFov;
         }
         ItemStack stack = getRenderedMainItem(living);
         IGun iGun = IGun.getIGunOrNull(stack);
         if (iGun == null) {
             return ITEM_MODEL_FOV_DYNAMICS.update(originalFov);
         }
-        float modifiedFov = resolveGunItemModelFovTarget(iGun, stack, originalFov);
-        float aimingProgress = resolveAimingProgress(living);
-        return ITEM_MODEL_FOV_DYNAMICS.update(blendItemModelFov(originalFov, modifiedFov, aimingProgress));
+        GunDisplayInstance display = resolveDisplay(iGun, stack);
+        // 常驻状态使用枪械本身 model_fov；开镜状态优先使用配件 fov，若无则使用枪械本身 zoom_model_fov。
+        float modelFov = display == null ? originalFov : display.getModelFov();
+        float modifiedFov = resolveGunItemModelFovTarget(iGun, stack, display, modelFov);
+        AdsFov adsFov = display == null ? null : display.getAdsFov();
+        AdsFov.Channel curve = adsFov == null ? null : adsFov.getModel();
+        float fovProgress = computeFovProgress(resolveAimingProgress(living, partialTicks), curve);
+        float targetFov = blendItemModelFov(modelFov, modifiedFov, fovProgress);
+        float smoothedFov = ITEM_MODEL_FOV_DYNAMICS.update(targetFov);
+        return curve == null || curve.isSmooth() ? smoothedFov : targetFov;
     }
 
-    private static float resolveGunItemModelFovTarget(IGun iGun, ItemStack stack, float originalFov) {
+    private static float resolveGunItemModelFovTarget(IGun iGun, ItemStack stack, @Nullable GunDisplayInstance display, float modelFov) {
         ItemStack scopeStack = iGun.getAttachment(stack, AttachmentType.SCOPE);
         if (scopeStack.isEmpty()) {
             scopeStack = iGun.getBuiltinAttachment(stack, AttachmentType.SCOPE);
@@ -121,19 +144,22 @@ public final class FirstPersonFovHooks {
                             attachmentIndex.getViewsFov(),
                             iAttachment.getZoomNumber(scopeStack),
                             null,
-                            originalFov
+                            modelFov
                     );
                 }
             }
         }
+        Float zoomModelFov = display == null ? null : display.getZoomModelFov();
+        return resolveItemModelFovTarget(null, 0, zoomModelFov, modelFov);
+    }
 
+    @Nullable
+    private static GunDisplayInstance resolveDisplay(IGun iGun, ItemStack stack) {
         ResourceLocation displayId = TACZGunPackPresentation.INSTANCE.resolveGunDisplayId(
                 TACZGunPackRuntimeRegistry.currentSnapshotForJava(),
                 iGun.getGunId(stack)
         );
-        GunDisplayInstance displayInstance = displayId == null ? null : TACZClientAssetManager.INSTANCE.getGunDisplayInstance(displayId);
-        Float zoomModelFov = displayInstance == null ? null : displayInstance.getZoomModelFov();
-        return resolveItemModelFovTarget(null, 0, zoomModelFov, originalFov);
+        return displayId == null ? null : TACZClientAssetManager.INSTANCE.getGunDisplayInstance(displayId);
     }
 
     @Nullable
@@ -156,15 +182,12 @@ public final class FirstPersonFovHooks {
         return living.getHeldItemMainhand();
     }
 
-    private static float resolveAimingProgress(EntityLivingBase living) {
+    /** 上游：本地玩家用 tick 间插值的客户端开镜进度，其他实体用同步值（均未经渲染平滑）。 */
+    private static float resolveAimingProgress(EntityLivingBase living, float partialTicks) {
         Minecraft minecraft = Minecraft.getMinecraft();
         if (minecraft != null && living == minecraft.player) {
-            Float preparedAiming = FirstPersonRenderGunEvent.getPreparedAimingProgress();
-            if (preparedAiming != null) {
-                return MathHelper.clamp(preparedAiming, 0.0f, 1.0f);
-            }
-            return MathHelper.clamp(FirstPersonRenderGunEvent.getLastPreparedAimingProgress(), 0.0f, 1.0f);
+            return ClientAimingProgress.get(living, partialTicks);
         }
-        return MathHelper.clamp(IGunOperator.fromLivingEntity(living).getSynAimingProgress(), 0.0f, 1.0f);
+        return IGunOperator.fromLivingEntity(living).getSynAimingProgress();
     }
 }
