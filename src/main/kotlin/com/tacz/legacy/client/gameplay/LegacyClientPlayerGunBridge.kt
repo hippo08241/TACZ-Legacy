@@ -219,7 +219,8 @@ internal object LegacyClientPlayerGunBridge {
     internal fun requestUnload(player: EntityPlayerSP, operator: IGunOperator): Boolean {
         val stack = player.heldItemMainhand
         val iGun = stack.item as? IGun ?: return false
-        val busy = operator.getSynReloadState().stateType.isReloading() || operator.getSynIsBolting() ||
+        val busy = LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.hasPendingShoot() ||
+            operator.getSynReloadState().stateType.isReloading() || operator.getSynIsBolting() ||
             operator.getSynShootCoolDown() != 0L || operator.getSynDrawCoolDown() != 0L ||
             operator.getSynMeleeCoolDown() != 0L || operator.getSynSprintTime() > 0f ||
             operator.getSynIsAiming() || operator.getSynAimingProgress() > 0f || player.isSprinting
@@ -257,7 +258,7 @@ internal object LegacyClientPlayerGunBridge {
     /** 本地发起换弹；状态确实发生变化时才通知服务端并播放动画与音效。 */
     private fun requestReload(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Unit {
         // 射击/切枪/拉栓由 operator.reload() 自己判断；近战冷却只在客户端状态锁里
-        if (operator.getSynMeleeCoolDown() > 0L) {
+        if (operator.getSynMeleeCoolDown() > 0L || LegacyClientShootCoordinator.isShotPending()) {
             return
         }
         val noAmmo = iGun.getCurrentAmmoCount(stack) <= 0
@@ -288,11 +289,12 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     /**
-     * 上游 LocalPlayerDataHolder 的客户端状态锁：换弹中、射击/切枪/近战冷却中、拉栓中时
-     * 不能切换射击模式、检视、近战或拉栓。
+     * 上游 LocalPlayerDataHolder 的客户端状态锁：换弹中、射击/切枪/近战冷却中、拉栓中，
+     * 以及已经预约但还没开火的射击期间，不能切换射击模式、检视、近战或拉栓。
      */
     private fun isStateLocked(operator: IGunOperator): Boolean {
-        return operator.getSynReloadState().stateType.isReloading() ||
+        return LegacyClientShootCoordinator.isShotPending() ||
+            operator.getSynReloadState().stateType.isReloading() ||
             operator.getSynShootCoolDown() > 0L ||
             operator.getSynDrawCoolDown() > 0L ||
             operator.getSynIsBolting() ||

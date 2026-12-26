@@ -14,10 +14,12 @@ import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.client.sound.TACZClientGunSoundCoordinator
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
+import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.common.resource.GunDataAccessor
+import com.tacz.legacy.common.resource.GunPropertyCache
 import com.tacz.legacy.common.resource.TACZGunSoundRouting
 import com.tacz.legacy.sound.SoundManager
 import net.minecraft.client.Minecraft
@@ -25,38 +27,58 @@ import net.minecraft.client.entity.EntityPlayerSP
 import net.minecraft.item.ItemStack
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 客户端射击请求协调器。
+ * 客户端射击请求协调器，对齐上游 LocalPlayerShoot。
  *
- * 对齐上游 LocalPlayerShoot：客户端只负责本地门禁、冷却预测、动画与发包，
- * 不在本地真实执行 operator.shoot() 来修改弹药/膛内状态。
+ * 客户端只负责本地门禁、冷却预测、动画与发包，不在本地真实执行 operator.shoot() 来修改弹药/膛内状态。
  *
- * 点射模式 (BURST) 使用定时调度器在客户端播放连续动画/音效，
- * 与上游 doShoot + scheduleAtFixedRate 行为一致。
+ * 与上游一致，射击冷却剩余不足 1 tick（50 ms）时就接受请求，并在冷却恰好结束的时刻由调度线程开火：
+ * 射速不再被客户端 tick 量化成 50 ms 的整数倍。点射的后续几发由同一个定时任务按点射间隔播放，
+ * 次数不超过剩余弹药数。调度线程只负责计时，发包、读取玩家/ItemStack 和播放效果都回到客户端主线程。
  */
 internal object LegacyClientShootCoordinator {
-    private var clientShootTimestampMs: Long = -1L
-    private var clientLastShootTimestampMs: Long = -1L
+    @Volatile private var clientShootTimestampMs: Long = -1L
+    @Volatile private var clientLastShootTimestampMs: Long = -1L
+
+    /** 上一次请求的第一发是否已经执行（上游 isShootRecorded）。未执行前不接受新的射击请求。 */
+    @Volatile private var isShootRecorded: Boolean = true
+
+    /** 切枪、重置时间戳、换世界时递增，旧的定时任务看到不一致就自行停止（上游 GunTime.epoch）。 */
+    private val generation = AtomicLong()
 
     private val scheduledExecutor = Executors.newScheduledThreadPool(1) { runnable ->
         Thread(runnable, "TACZ-ClientShootScheduler").also { it.isDaemon = true }
     }
-    private var activeBurstFuture: ScheduledFuture<*>? = null
+    private val shootFutures: MutableSet<ScheduledFuture<*>> = ConcurrentHashMap.newKeySet()
 
     internal fun resetTiming() {
+        generation.incrementAndGet()
+        cancelShootFutures()
+        isShootRecorded = true
         clientShootTimestampMs = -1L
         clientLastShootTimestampMs = -1L
-        cancelActiveBurst()
     }
 
-    private fun cancelActiveBurst() {
-        activeBurstFuture?.cancel(false)
-        activeBurstFuture = null
+    private fun cancelShootFutures() {
+        shootFutures.forEach { it.cancel(false) }
+        shootFutures.clear()
+    }
+
+    /** 已经接受、但第一发还没有执行的射击请求。期间与上游射击状态锁一样，不允许换弹、检视等操作。 */
+    internal fun isShotPending(): Boolean = !isShootRecorded
+
+    /** 还有没播放完的射击任务（含点射的后续几发），上游用它阻止卸弹。 */
+    internal fun hasPendingShoot(): Boolean {
+        shootFutures.removeIf { it.isDone }
+        return shootFutures.isNotEmpty()
     }
 
     /**
@@ -77,11 +99,15 @@ internal object LegacyClientShootCoordinator {
     @JvmStatic
     public fun getClientLastShootTimestampMs(): Long = clientLastShootTimestampMs
 
+    /**
+     * @param pitch 发给服务端的俯仰角；null 时使用实际开火时刻的玩家视角
+     * @param yaw 发给服务端的偏航角；null 时使用实际开火时刻的玩家视角
+     */
     internal fun attemptShoot(
         player: EntityPlayerSP,
         operator: IGunOperator,
-        pitch: Float = player.rotationPitch,
-        yaw: Float = player.rotationYaw,
+        pitch: Float? = null,
+        yaw: Float? = null,
         triggerAnimation: Boolean = true,
     ): ShootResult {
         val stack = player.heldItemMainhand
@@ -89,9 +115,33 @@ internal object LegacyClientShootCoordinator {
         val gunId = iGun.getGunId(stack)
         val gunData = GunDataAccessor.getGunData(gunId) ?: return ShootResult.ID_NOT_EXIST
         val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
-
         val coolDown = getClientShootCoolDown(stack, iGun, gunData)
-        if (coolDown > 0L) return ShootResult.COOL_DOWN
+
+        // 上一次请求的第一发还没执行，等它执行后再接受新的请求
+        if (!isShootRecorded) return ShootResult.COOL_DOWN
+        // 冷却剩余 1 tick（50 ms）及以上时不接受；不足 1 tick 的部分交给调度线程精确等待
+        if (coolDown >= SCHEDULE_WINDOW_MS) return ShootResult.COOL_DOWN
+
+        preCheck(player, operator, stack, iGun, gunData, display)?.let { return it }
+        if (operator.getSynSprintTime() > 0f) return ShootResult.IS_SPRINTING
+
+        val shootEvent = GunShootEvent(player, stack, Side.CLIENT)
+        if (MinecraftForge.EVENT_BUS.post(shootEvent)) return ShootResult.FORGE_EVENT_CANCEL
+
+        isShootRecorded = false
+        doShoot(player, operator, stack, iGun, gunData, display, coolDown, pitch, yaw, triggerAnimation)
+        return ShootResult.SUCCESS
+    }
+
+    /** 上游 LocalPlayerShoot.preCheck：换弹/切枪/拉栓/近战/弹药/过热/膛内子弹。 */
+    private fun preCheck(
+        player: EntityPlayerSP,
+        operator: IGunOperator,
+        stack: ItemStack,
+        iGun: IGun,
+        gunData: GunCombatData,
+        display: GunDisplayInstance?,
+    ): ShootResult? {
         if (operator.getSynReloadState().stateType.isReloading()) return ShootResult.IS_RELOADING
         if (operator.getSynDrawCoolDown() != 0L) return ShootResult.IS_DRAWING
         if (operator.getSynIsBolting()) return ShootResult.IS_BOLTING
@@ -112,121 +162,164 @@ internal object LegacyClientShootCoordinator {
             return ShootResult.OVERHEATED
         }
         if (boltType == BoltType.MANUAL_ACTION && !hasAmmoInBarrel) return ShootResult.NEED_BOLT
-        if (operator.getSynSprintTime() > 0f) return ShootResult.IS_SPRINTING
-
-        val shootEvent = GunShootEvent(player, stack, Side.CLIENT)
-        if (MinecraftForge.EVENT_BUS.post(shootEvent)) return ShootResult.FORGE_EVENT_CANCEL
-
-        val now = System.currentTimeMillis()
-        val relativeTimestamp = now - operator.getDataHolder().baseTimestamp
-        operator.getDataHolder().lastShootTimestamp = operator.getDataHolder().shootTimestamp
-        operator.getDataHolder().shootTimestamp = relativeTimestamp
-        clientLastShootTimestampMs = clientShootTimestampMs
-        clientShootTimestampMs = now
-
-        TACZNetworkHandler.sendToServer(ClientMessagePlayerShoot(pitch, yaw, relativeTimestamp))
-        val fireEvent = GunFireEvent(player, stack, Side.CLIENT)
-        val fireAccepted = !MinecraftForge.EVENT_BUS.post(fireEvent)
-        if (fireAccepted) {
-            var animationTriggered = false
-            if (triggerAnimation) {
-                animationTriggered = LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_SHOOT)
-            }
-            logFocusedSmokeShootTrigger(gunId.toString(), display, animationTriggered, phase = "attempt")
-            TACZClientGunSoundCoordinator.stopPlayGunSound(display, SoundManager.INSPECT_SOUND)
-            if (TACZGunSoundRouting.resolveNearbyFireSoundProfile(stack).useSilenceSound) {
-                TACZClientGunSoundCoordinator.playSilenceSound(player, display, gunData)
-            } else {
-                TACZClientGunSoundCoordinator.playShootSound(player, display, gunData)
-            }
-            MinecraftForge.EVENT_BUS.post(GunFirePostEvent(player, stack, Side.CLIENT))
-            // Record shoot timestamp for procedural recoil/sway animation
-            FirstPersonRenderGunEvent.onShoot()
-            TACZCameraRecoilHandler.onLocalGunFire(player, stack)
-        }
-
-        // 点射模式：调度后续动画/音效
-        val fireMode = iGun.getFireMode(stack)
-        if (fireMode == FireMode.BURST && gunData.burstCount > 1) {
-            scheduleBurstFollowUp(player, stack, iGun, gunData, display)
-        }
-
-        return ShootResult.SUCCESS
+        return null
     }
 
     /**
-     * 点射模式客户端后续动画/声音调度。
-     * 与上游 doShoot 使用 scheduleAtFixedRate 播放 count>0 的轮次一致。
-     * 服务端通过 BurstFireTaskScheduler 执行实际子弹生成，
-     * 这里只补播客户端动画与声音。
+     * 上游 doShoot：delay 毫秒后执行第一发（记录时间戳并通知服务端），点射时再按点射间隔播放后续几发。
+     * 服务端由 BurstFireTaskScheduler 生成点射的实际子弹，这里只播放客户端效果。
      */
-    private fun scheduleBurstFollowUp(
+    private fun doShoot(
         player: EntityPlayerSP,
+        operator: IGunOperator,
         stack: ItemStack,
         iGun: IGun,
         gunData: GunCombatData,
         display: GunDisplayInstance?,
+        delay: Long,
+        pitch: Float?,
+        yaw: Float?,
+        triggerAnimation: Boolean,
     ) {
-        cancelActiveBurst()
-        val period = gunData.getBurstShootIntervalMs().coerceAtLeast(1L)
-        val maxCount = gunData.burstCount.coerceAtLeast(1)
-        val counter = AtomicInteger(1) // first shot already played
+        val burst = iGun.getFireMode(stack) == FireMode.BURST
+        val hasAmmoInBarrel = iGun.hasBulletInBarrel(stack) && gunData.boltType != BoltType.OPEN_BOLT
+        val barrelAmmo = if (hasAmmoInBarrel) 1 else 0
+        // 余弹数：点射的后续几发不超过剩余弹药（上游 maxCount = min(ammoCount, burstCount)）
+        val ammoCount = when {
+            !operator.consumesAmmoOrNot() -> Int.MAX_VALUE
+            iGun.useInventoryAmmo(stack) -> LegacyRuntimeTooltipSupport.countInventoryAmmo(player, stack) + barrelAmmo
+            else -> iGun.getCurrentAmmoCount(stack) + barrelAmmo
+        }
+        val plan = planShots(burst, gunData.burstCount, gunData.getBurstShootIntervalMs(), ammoCount)
+        val period = plan.periodMs
+        val maxCount = plan.count
         val useSilence = TACZGunSoundRouting.resolveNearbyFireSoundProfile(stack).useSilenceSound
-
-        var future: ScheduledFuture<*>? = null
-        future = scheduledExecutor.scheduleAtFixedRate({
-            // 调度线程只负责计时；读取玩家/ItemStack 状态和播放动画都必须回到客户端主线程执行
-            Minecraft.getMinecraft().addScheduledTask {
-                val self = future ?: return@addScheduledTask
-                if (self.isCancelled) {
-                    return@addScheduledTask
-                }
-                val count = counter.get()
-                if (count >= maxCount || player.isDead) {
-                    self.cancel(false)
-                    return@addScheduledTask
-                }
-                if (gunData.hasHeatData && iGun.isOverheatLocked(stack)) {
-                    self.cancel(false)
-                    return@addScheduledTask
-                }
-                counter.incrementAndGet()
-                val fireEvent = GunFireEvent(player, stack, Side.CLIENT)
-                if (!MinecraftForge.EVENT_BUS.post(fireEvent)) {
-                    val animationTriggered = LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_SHOOT)
-                    logFocusedSmokeShootTrigger(
-                        gunId = iGun.getGunId(stack).toString(),
-                        display = display,
-                        animationTriggered = animationTriggered,
-                        phase = "burst",
-                    )
-                    TACZClientGunSoundCoordinator.stopPlayGunSound(display, SoundManager.INSPECT_SOUND)
-                    if (useSilence) {
-                        TACZClientGunSoundCoordinator.playSilenceSound(player, display, gunData)
-                    } else {
-                        TACZClientGunSoundCoordinator.playShootSound(player, display, gunData)
-                    }
-                    MinecraftForge.EVENT_BUS.post(GunFirePostEvent(player, stack, Side.CLIENT))
-                    FirstPersonRenderGunEvent.onShoot()
-                    TACZCameraRecoilHandler.onLocalGunFire(player, stack)
-                }
+        val gunId = iGun.getGunId(stack).toString()
+        val mc = Minecraft.getMinecraft()
+        val expectedGeneration = generation.get()
+        val count = AtomicInteger(0)
+        val futureRef = AtomicReference<ScheduledFuture<*>>()
+        val stop = {
+            futureRef.get()?.let {
+                it.cancel(false)
+                shootFutures.remove(it)
             }
-        }, period, period, TimeUnit.MILLISECONDS)
-        activeBurstFuture = future
+        }
+        val isStale = { generation.get() != expectedGeneration || mc.player !== player }
+
+        val future = scheduledExecutor.scheduleAtFixedRate({
+            if (isStale()) {
+                stop()
+                return@scheduleAtFixedRate
+            }
+            // 单人游戏暂停时不计时（上游 GunTime.shouldTick）
+            if (mc.isGamePaused) {
+                return@scheduleAtFixedRate
+            }
+            val index = count.get()
+            if (index == 0) {
+                // 允许下一次射击检测
+                isShootRecorded = true
+            }
+            if (index >= maxCount || player.isDead) {
+                stop()
+                return@scheduleAtFixedRate
+            }
+            var timestamp = -1L
+            if (index == 0) {
+                timestamp = System.currentTimeMillis()
+                clientLastShootTimestampMs = clientShootTimestampMs
+                clientShootTimestampMs = timestamp
+            }
+            mc.addScheduledTask {
+                if (isStale()) {
+                    return@addScheduledTask
+                }
+                if (index == 0) {
+                    sendShoot(player, operator, timestamp, pitch, yaw)
+                } else if (gunData.hasHeatData && iGun.isOverheatLocked(stack)) {
+                    // 点射中途过热：停止后续几发
+                    stop()
+                    return@addScheduledTask
+                }
+                playFireEffects(player, stack, gunData, display, gunId, useSilence, triggerAnimation, if (index == 0) "attempt" else "burst")
+            }
+            if (count.incrementAndGet() >= maxCount) {
+                stop()
+            }
+        }, delay, period, TimeUnit.MILLISECONDS)
+        futureRef.set(future)
+        if (!future.isDone) {
+            shootFutures.add(future)
+        }
     }
 
+    private fun sendShoot(player: EntityPlayerSP, operator: IGunOperator, timestamp: Long, pitch: Float?, yaw: Float?) {
+        val holder = operator.getDataHolder()
+        val relativeTimestamp = timestamp - holder.baseTimestamp
+        holder.lastShootTimestamp = holder.shootTimestamp
+        holder.shootTimestamp = relativeTimestamp
+        TACZNetworkHandler.sendToServer(
+            ClientMessagePlayerShoot(pitch ?: player.rotationPitch, yaw ?: player.rotationYaw, relativeTimestamp),
+        )
+    }
+
+    /** 每一发的本地效果：开火事件、动画、声音、开火后事件、后坐力。 */
+    private fun playFireEffects(
+        player: EntityPlayerSP,
+        stack: ItemStack,
+        gunData: GunCombatData,
+        display: GunDisplayInstance?,
+        gunId: String,
+        useSilence: Boolean,
+        triggerAnimation: Boolean,
+        phase: String,
+    ) {
+        if (MinecraftForge.EVENT_BUS.post(GunFireEvent(player, stack, Side.CLIENT))) {
+            return
+        }
+        val animationTriggered = triggerAnimation &&
+            LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_SHOOT)
+        logFocusedSmokeShootTrigger(gunId, display, animationTriggered, phase)
+        // 开火打断检视音效
+        TACZClientGunSoundCoordinator.stopPlayGunSound(display, SoundManager.INSPECT_SOUND)
+        if (useSilence) {
+            TACZClientGunSoundCoordinator.playSilenceSound(player, display, gunData)
+        } else {
+            TACZClientGunSoundCoordinator.playShootSound(player, display, gunData)
+        }
+        MinecraftForge.EVENT_BUS.post(GunFirePostEvent(player, stack, Side.CLIENT))
+        FirstPersonRenderGunEvent.onShoot()
+        TACZCameraRecoilHandler.onLocalGunFire(player, stack)
+    }
+
+    /** 上游 getCoolDown：不含 5 ms 窗口（服务端校验才留窗口）。 */
     private fun getClientShootCoolDown(stack: ItemStack, iGun: IGun, gunData: GunCombatData): Long {
-        if (clientShootTimestampMs < 0L) return 0L
-        val fireMode = iGun.getFireMode(stack)
-        val interval = if (fireMode == FireMode.BURST) {
+        val interval = if (iGun.getFireMode(stack) == FireMode.BURST) {
             (gunData.burstMinInterval * 1000f).toLong()
         } else {
             // 与服务端 LivingEntityShoot 用同一套射速（开火模式调整、配件、过热）
-            com.tacz.legacy.common.resource.GunPropertyCache.shootIntervalMs(stack, iGun, iGun.getGunId(stack), gunData)
+            GunPropertyCache.shootIntervalMs(stack, iGun, iGun.getGunId(stack), gunData)
         }
-        var coolDown = interval - (System.currentTimeMillis() - clientShootTimestampMs)
-        coolDown -= 5L
-        return if (coolDown < 0L) 0L else coolDown
+        return coolDownMs(interval, clientShootTimestampMs, System.currentTimeMillis())
+    }
+
+    /** 距离下一发还要等待的时间；从未开火（lastShotMs < 0）时为 0。 */
+    internal fun coolDownMs(intervalMs: Long, lastShotMs: Long, nowMs: Long): Long {
+        if (lastShotMs < 0L) return 0L
+        return (intervalMs - (nowMs - lastShotMs)).coerceAtLeast(0L)
+    }
+
+    /** 冷却剩余不足这个值时接受射击请求并预约开火（上游固定为 1 tick）。 */
+    internal const val SCHEDULE_WINDOW_MS: Long = 50L
+
+    internal data class ShotPlan(val periodMs: Long, val count: Int)
+
+    /** 一次射击请求要播放的发数与间隔：非点射 1 发；点射为点射发数，但不超过余弹数。 */
+    internal fun planShots(burst: Boolean, burstCount: Int, burstIntervalMs: Long, ammoCount: Int): ShotPlan {
+        val period = if (burst) burstIntervalMs.coerceAtLeast(1L) else 1L
+        val count = minOf(ammoCount, if (burst) burstCount.coerceAtLeast(1) else 1)
+        return ShotPlan(period, count)
     }
 
     private fun logFocusedSmokeShootTrigger(
