@@ -76,6 +76,7 @@ internal object FocusedSmokeClientHooks {
     private const val GHOST_STRESS_CYCLES: Int = 6
     private const val RPM_TEST_DURATION_MS: Long = 1500L
     private const val RELOAD_INTERRUPT_DELAY_MS: Long = 2600L
+    private const val PAUSE_TEST_DURATION_MS: Long = 2000L
     private const val SCRIPTED_RELOAD_TIMEOUT_MS: Long = 15_000L
     private const val GHOST_STRESS_CYCLE_TICKS: Int = 25
     private const val EXPLOSION_WAIT_MS: Long = 15_000L
@@ -1243,6 +1244,47 @@ internal object FocusedSmokeClientHooks {
         TACZLegacy.logger.info("[FocusedSmoke] SPRINT_SPAM_TICK tick={} down={} moveForward={} sprinting={} focus={} reload={}", reloadSprintSpamTick, down, player.movementInput.moveForward, player.isSprinting, mc.inGameHasFocus, IGunOperator.fromLivingEntity(player).getSynReloadState().stateType)
     }
 
+    // ---- 暂停测试：换弹中打开暂停菜单，枪械时间应停住，换弹结束时间顺延暂停的时长 ----
+    private var reloadPauseStartedAtMs: Long = -1L
+    private var reloadPauseDone: Boolean = false
+
+    private fun handleReloadPauseTest(player: EntityPlayerSP, operator: IGunOperator): Boolean {
+        if (reloadPauseDone || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.pauseTest")) {
+            return false
+        }
+        val mc = Minecraft.getMinecraft()
+        val now = System.currentTimeMillis()
+        if (reloadPauseStartedAtMs < 0L) {
+            if (!operator.getSynReloadState().stateType.isReloading() || now - reloadStartedAtMs < 500L) {
+                return false
+            }
+            mc.displayGuiScreen(net.minecraft.client.gui.GuiIngameMenu())
+            reloadPauseStartedAtMs = now
+            TACZLegacy.logger.info("[FocusedSmoke] PAUSE_TEST_BEGIN reloadElapsedMs={}", now - reloadStartedAtMs)
+            return true
+        }
+        if (now - reloadPauseStartedAtMs < PAUSE_TEST_DURATION_MS) {
+            return true
+        }
+        val pausedObserved = mc.isGamePaused
+        val stillReloading = operator.getSynReloadState().stateType.isReloading()
+        val animationPlaying = LegacyClientGunAnimationDriver.isReloadAnimationPlaying(player.heldItemMainhand)
+        mc.displayGuiScreen(null)
+        reloadPauseDone = true
+        val pausedMs = now - reloadPauseStartedAtMs
+        // 暂停期间枪械时间不前进：换弹应顺延同样的时长
+        expectedReloadDurationMs += pausedMs
+        TACZLegacy.logger.info(
+            "[FocusedSmoke] PAUSE_TEST_END pausedMs={} gamePaused={} stillReloading={} reloadAnimationPlaying={}",
+            pausedMs, pausedObserved, stillReloading, animationPlaying,
+        )
+        if (!pausedObserved || !stillReloading || !animationPlaying) {
+            FocusedSmokeRuntime.markFailure("pause_test_time_not_frozen")
+            step = Step.FAILED
+        }
+        return true
+    }
+
     // ---- 换弹打断测试：换弹中按住开火（逐发装填的霰弹枪应在当前这发装完后停下，弹匣不会装满） ----
     private var reloadInterruptSentAtMs: Long = -1L
     private var reloadInterruptDone: Boolean = false
@@ -1433,6 +1475,9 @@ internal object FocusedSmokeClientHooks {
             return
         }
         if (handleReloadInterruptTest(player, operator)) {
+            return
+        }
+        if (handleReloadPauseTest(player, operator)) {
             return
         }
         val sprintSpam = java.lang.Boolean.getBoolean("tacz.focusedSmoke.reloadSprintSpam")
