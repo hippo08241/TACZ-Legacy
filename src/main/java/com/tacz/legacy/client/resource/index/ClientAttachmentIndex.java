@@ -35,6 +35,7 @@ public class ClientAttachmentIndex {
     @Nullable
     private String adapterNodeName;
     private boolean showMuzzle;
+    private boolean showMount = true;
     private float[] zoom = new float[]{1.0f};
     private int[] views = new int[]{1};
     private boolean scope;
@@ -54,6 +55,7 @@ public class ClientAttachmentIndex {
         index.modelTexture = display.getTexture();
         index.adapterNodeName = display.getAdapterNodeName();
         index.showMuzzle = display.isShowMuzzle();
+        index.showMount = display.isShowMount();
         index.zoom = normalizeZoom(display.getZoom());
         index.views = normalizeViews(display.getViews());
         index.scope = display.isScope();
@@ -179,6 +181,10 @@ public class ClientAttachmentIndex {
     @Nullable
     public String getAdapterNodeName() {
         return adapterNodeName;
+    }
+
+    public boolean isShowMount() {
+        return showMount;
     }
 
     public boolean isShowMuzzle() {

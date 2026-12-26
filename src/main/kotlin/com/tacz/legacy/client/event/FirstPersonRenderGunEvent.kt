@@ -13,6 +13,7 @@ import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.animation.statemachine.GunAnimationStateContext
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
+import com.tacz.legacy.client.gameplay.ClientAimingProgress
 import com.tacz.legacy.client.model.BedrockAnimatedModel
 import com.tacz.legacy.client.model.BedrockGunModel
 import com.tacz.legacy.client.model.bedrock.BedrockPart
@@ -193,9 +194,12 @@ internal object FirstPersonRenderGunEvent {
             return
         }
 
+        // 上游 applyItemInHandCameraAnimation：手持物品也跟着摄像机动画旋转（与世界摄像机同一帧的数据），
+        // 用完后清除；之后状态机更新再写入下一帧的数据
+        val handCameraRotation = consumeItemInHandCameraRotation(renderedMainItem)
         val prepared = prepareFirstPersonRenderContext(event.partialTicks) ?: return
         lastRenderedModel = prepared.model
-        renderPreparedFirstPersonModel(prepared, bloomOnly = false, inlineBloom = true)
+        renderPreparedFirstPersonModel(prepared, bloomOnly = false, inlineBloom = true, handCameraRotation = handCameraRotation)
         prepared.model.cleanAnimationTransform()
         preparedRenderContext = null
         event.isCanceled = true
@@ -454,7 +458,8 @@ internal object FirstPersonRenderGunEvent {
         }
 
         val refitScreenOpeningProgress = refitOpeningDynamics.update(RefitTransform.getOpeningProgress())
-        val rawAimingProgress = IGunOperator.fromLivingEntity(player).getSynAimingProgress()
+        // 上游 getClientAimingProgress(partialTicks)：在两个 tick 之间插值
+        val rawAimingProgress = ClientAimingProgress.get(player, partialTicks)
         val aimingProgress = aimingDynamics.update(rawAimingProgress)
         lastPreparedAimingProgress = aimingProgress
         applyGunMovements(model, aimingProgress, partialTicks)
@@ -479,6 +484,7 @@ internal object FirstPersonRenderGunEvent {
         prepared: PreparedFirstPersonRenderContext,
         bloomOnly: Boolean,
         inlineBloom: Boolean = false,
+        handCameraRotation: Quaternionf? = null,
     ) {
         val player = Minecraft.getMinecraft().player ?: return
         val model = prepared.model
@@ -486,6 +492,12 @@ internal object FirstPersonRenderGunEvent {
         val partialTicks = prepared.partialTicks
 
         GlStateManager.pushMatrix()
+        if (handCameraRotation != null) {
+            positioningMatrixBuffer.clear()
+            Matrix4f().rotation(handCameraRotation).get(positioningMatrixBuffer)
+            positioningMatrixBuffer.rewind()
+            GL11.glMultMatrix(positioningMatrixBuffer)
+        }
         val xBob = player.prevRenderArmPitch + (player.renderArmPitch - player.prevRenderArmPitch) * partialTicks
         val yBob = player.prevRenderArmYaw + (player.renderArmYaw - player.prevRenderArmYaw) * partialTicks
         val xRot = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * partialTicks - xBob
@@ -827,11 +839,14 @@ internal object FirstPersonRenderGunEvent {
     @SubscribeEvent
     @JvmStatic
     internal fun onCameraSetup(event: EntityViewRenderEvent.CameraSetup) {
-        val player = Minecraft.getMinecraft().player ?: return
-        val stack = player.heldItemMainhand
+        val mc = Minecraft.getMinecraft()
+        val player = mc.player ?: return
+        // 上游：关闭“视角摇晃”时不应用摄像机动画
+        if (!mc.gameSettings.viewBobbing || mc.gameSettings.thirdPersonView != 0) return
+        val stack = KeepingItemRenderer.getRenderer()?.currentItem ?: player.heldItemMainhand
         if (stack.item !is IGun) return
         val model = lastRenderedModel ?: return
-        val (yaw, pitch, roll) = applyCameraAnimation(model, event.yaw, event.pitch, event.roll)
+        val (yaw, pitch, roll) = applyCameraAnimation(model, event.yaw, event.pitch, event.roll, cameraAnimationMultiplier(stack))
         event.yaw = yaw
         event.pitch = pitch
         event.roll = roll
@@ -843,8 +858,14 @@ internal object FirstPersonRenderGunEvent {
      * Apply camera animation from the state machine to the world camera.
      * Called from an EntityViewRenderEvent hook (e.g. CameraSetup).
      */
-    internal fun applyCameraAnimation(model: BedrockAnimatedModel, yaw: Float, pitch: Float, roll: Float): Triple<Float, Float, Float> {
-        val q: Quaternionf = MathUtil.multiplyQuaternion(model.cameraAnimationObject.rotationQuaternion, 1f)
+    internal fun applyCameraAnimation(
+        model: BedrockAnimatedModel,
+        yaw: Float,
+        pitch: Float,
+        roll: Float,
+        multiplier: Float = 1f,
+    ): Triple<Float, Float, Float> {
+        val q: Quaternionf = MathUtil.multiplyQuaternion(model.cameraAnimationObject.rotationQuaternion, multiplier)
         val yawDelta = Math.toDegrees(Math.asin((2 * (q.w() * q.y() - q.x() * q.z())).toDouble())).toFloat()
         val pitchDelta = Math.toDegrees(
             Math.atan2(
@@ -872,8 +893,32 @@ internal object FirstPersonRenderGunEvent {
                 "%.3f".format(rollDelta),
             )
         }
-        model.cleanCameraAnimationTransform()
         return Triple(yaw + yawDelta, pitch + pitchDelta, roll + rollDelta)
+    }
+
+    /**
+     * 上游 GunItemRendererWrapper：开镜时按倍率减弱摄像机动画，
+     * multiplier = 1 - 瞄准进度 + 瞄准进度 / √倍率
+     */
+    internal fun cameraAnimationMultiplier(stack: net.minecraft.item.ItemStack): Float {
+        val iGun = stack.item as? IGun ?: return 1f
+        val aimingProgress = ClientAimingProgress.getLocal()
+        val zoom = iGun.getAimingZoom(stack).coerceAtLeast(1f)
+        return ClientAimingProgress.cameraAnimationMultiplier(aimingProgress, zoom)
+    }
+
+
+    /** 取出手持物品要跟随的摄像机动画旋转并清除（上游 applyItemInHandCameraAnimation），关闭视角摇晃时为 null */
+    private fun consumeItemInHandCameraRotation(stack: net.minecraft.item.ItemStack): Quaternionf? {
+        val model = lastRenderedModel ?: return null
+        if (stack.item !is IGun) return null
+        if (!Minecraft.getMinecraft().gameSettings.viewBobbing) {
+            model.cleanCameraAnimationTransform()
+            return null
+        }
+        val rotation = MathUtil.multiplyQuaternion(model.cameraAnimationObject.rotationQuaternion, cameraAnimationMultiplier(stack))
+        model.cleanCameraAnimationTransform()
+        return Quaternionf(rotation)
     }
 
     private fun cacheMuzzleRenderOffset(model: BedrockGunModel, partialTicks: Float) {

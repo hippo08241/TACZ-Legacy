@@ -34,6 +34,10 @@ public class AttachmentDisplay {
     @SerializedName("show_muzzle")
     private boolean showMuzzle = false;
 
+    /** 安装此瞄具时是否显示枪上的导轨（mount 组）。自带导轨的瞄具设为 false（上游一致，默认 true） */
+    @SerializedName("show_mount")
+    private boolean showMount = true;
+
     @Nullable
     @SerializedName("zoom")
     private float[] zoom;
@@ -86,6 +90,10 @@ public class AttachmentDisplay {
     @Nullable
     public String getAdapterNodeName() {
         return adapterNodeName;
+    }
+
+    public boolean isShowMount() {
+        return showMount;
     }
 
     public boolean isShowMuzzle() {

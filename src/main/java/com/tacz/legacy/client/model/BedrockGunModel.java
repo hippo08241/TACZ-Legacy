@@ -40,6 +40,9 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.tacz.legacy.client.model.GunModelConstant.ATTACHMENT_ADAPTER_NODE;
+import static com.tacz.legacy.client.model.GunModelConstant.BULLET_CHAIN;
+import static com.tacz.legacy.client.model.GunModelConstant.BULLET_IN_MAG;
+import static com.tacz.legacy.client.model.GunModelConstant.BULLET_IN_BARREL;
 import static com.tacz.legacy.client.model.GunModelConstant.ATTACHMENT_POS_SUFFIX;
 import static com.tacz.legacy.client.model.GunModelConstant.CARRY;
 import static com.tacz.legacy.client.model.GunModelConstant.DEFAULT_ATTACHMENT_SUFFIX;
@@ -135,7 +138,16 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         this.setFunctionalRenderer(LEFTHAND_POS_NODE, bedrockPart -> leftHandRender);
         this.setFunctionalRenderer(RIGHTHAND_POS_NODE, bedrockPart -> rightHandRender);
         this.setFunctionalRenderer(MUZZLE_FLASH_ORIGIN_NODE, bedrockPart -> muzzleFlashRender);
-        this.setFunctionalRenderer(MOUNT, bedrockPart -> scopeVisibilityRender(bedrockPart, true));
+        // 枪膛 / 弹匣内 / 弹链上的子弹模型：没子弹时隐藏（上游 ammoHiddenRender）
+        this.setFunctionalRenderer(BULLET_IN_BARREL, bedrockPart -> ammoHiddenRender(bedrockPart, true));
+        this.setFunctionalRenderer(BULLET_IN_MAG, bedrockPart -> ammoHiddenRender(bedrockPart, false));
+        this.setFunctionalRenderer(BULLET_CHAIN, bedrockPart -> ammoHiddenRender(bedrockPart, false));
+        // 导轨：装了瞄具且该瞄具不自带导轨时显示（上游 renderMount）
+        this.setFunctionalRenderer(MOUNT, bedrockPart -> {
+            ItemStack scopeItem = getAttachmentItem(AttachmentType.SCOPE);
+            bedrockPart.visible = scopeItem != null && !scopeItem.isEmpty() && scopeShowsMount(scopeItem);
+            return null;
+        });
         this.setFunctionalRenderer(CARRY, bedrockPart -> scopeVisibilityRender(bedrockPart, false));
         this.setFunctionalRenderer(SIGHT_FOLDED, bedrockPart -> scopeVisibilityRender(bedrockPart, true));
         this.setFunctionalRenderer(SIGHT, bedrockPart -> scopeVisibilityRender(bedrockPart, false));
@@ -262,6 +274,24 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         boolean hasScope = scopeItem != null && !scopeItem.isEmpty();
         bedrockPart.visible = visibleWhenScopeInstalled ? hasScope : !hasScope;
         return null;
+    }
+
+    @Nullable
+    private IFunctionalRenderer ammoHiddenRender(BedrockPart bedrockPart, boolean barrel) {
+        IGun iGun = IGun.getIGunOrNull(currentGunItem);
+        if (iGun != null) {
+            bedrockPart.visible = barrel ? iGun.hasBulletInBarrel(currentGunItem) : iGun.getCurrentAmmoCount(currentGunItem) > 0;
+        }
+        return null;
+    }
+
+    private static boolean scopeShowsMount(ItemStack scopeItem) {
+        IAttachment iAttachment = IAttachment.getIAttachmentOrNull(scopeItem);
+        if (iAttachment == null) {
+            return true;
+        }
+        ClientAttachmentIndex index = TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(scopeItem));
+        return index == null || index.isShowMount();
     }
 
     @Nullable
