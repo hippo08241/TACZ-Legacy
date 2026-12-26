@@ -60,6 +60,7 @@ internal object ShooterTickHandler {
             if (holder.currentGunItem != null) {
                 operator.holster()
             }
+            syncAimingProgress(entity, holder)
             return
         }
 
@@ -69,5 +70,31 @@ internal object ShooterTickHandler {
         }
 
         operator.tick()
+        syncAimingProgress(entity, holder)
+    }
+
+    /** 开始追踪某个玩家时补发当前瞄准进度（上游实体同步数据在开始追踪时会整体发送） */
+    @SubscribeEvent
+    fun onStartTracking(event: net.minecraftforge.event.entity.player.PlayerEvent.StartTracking) {
+        val target = event.target as? net.minecraft.entity.player.EntityPlayer ?: return
+        val tracker = event.entityPlayer as? net.minecraft.entity.player.EntityPlayerMP ?: return
+        val holder = IGunOperator.fromLivingEntity(target).getDataHolder()
+        if (holder.aimingProgress <= 0f) return
+        TACZNetworkHandler.sendToPlayer(
+            com.tacz.legacy.common.network.message.event.ServerMessageSyncAimingProgress(target.entityId, holder.aimingProgress, holder.isAiming),
+            tracker,
+        )
+    }
+
+    /** 瞄准进度变化时同步给旁观者（上游实体同步数据），用于第三人称举枪姿势 */
+    private fun syncAimingProgress(entity: EntityLivingBase, holder: com.tacz.legacy.common.entity.shooter.ShooterDataHolder) {
+        if (entity !is net.minecraft.entity.player.EntityPlayer) return
+        val progress = holder.aimingProgress
+        if (progress == holder.lastSyncedAimingProgress) return
+        holder.lastSyncedAimingProgress = progress
+        TACZNetworkHandler.sendToTrackingEntity(
+            com.tacz.legacy.common.network.message.event.ServerMessageSyncAimingProgress(entity.entityId, progress, holder.isAiming),
+            entity,
+        )
     }
 }
