@@ -11,7 +11,10 @@ import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.api.modifier.Modifier
 import com.tacz.legacy.api.modifier.ParameterizedCachePair
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.entity.BulletHitboxHelper
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.player.EntityPlayer
+import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import org.apache.commons.math3.analysis.interpolation.SplineInterpolator
@@ -237,7 +240,12 @@ internal object TACZGunPropertyResolver {
         return curveMagnitude(recoilObject.getAsJsonArray("pitch")) to curveMagnitude(recoilObject.getAsJsonArray("yaw"))
     }
 
+    /** 上游 InaccuracyType.getInaccuracyType */
     private fun resolveInaccuracyStateKey(shooter: EntityLivingBase): String {
+        // UseHipFireInaccuracyWhileAirborne：离地时只用移动 / 站立散布
+        if (!shooter.onGround && LegacyConfigManager.server.useHipFireInaccuracyWhileAirborne) {
+            return if (isMoving(shooter)) INACCURACY_MOVE else INACCURACY_STAND
+        }
         val operator = IGunOperator.fromLivingEntity(shooter)
         if (operator.getSynAimingProgress() == 1.0f) {
             return INACCURACY_AIM
@@ -254,9 +262,17 @@ internal object TACZGunPropertyResolver {
         return INACCURACY_STAND
     }
 
+    /**
+     * 上游 isMove：服务端玩家用每 tick 记录的位置差（服务端玩家的 motion 基本是 0，原来走路时也一直按站立散布），
+     * 其他生物用行走距离的变化；客户端的本地玩家 motion 是准确的。
+     */
     private fun isMoving(shooter: EntityLivingBase): Boolean {
-        val velocity = sqrt(shooter.motionX * shooter.motionX + shooter.motionZ * shooter.motionZ)
-        return velocity > 0.05
+        val distance = when (shooter) {
+            is EntityPlayerMP -> BulletHitboxHelper.currentVelocity(shooter).length()
+            is EntityPlayer -> sqrt(shooter.motionX * shooter.motionX + shooter.motionZ * shooter.motionZ)
+            else -> abs(shooter.distanceWalkedModified - shooter.prevDistanceWalkedModified).toDouble()
+        }
+        return distance > 0.05
     }
 
     private fun matchesAttachmentEntries(

@@ -2,6 +2,7 @@ package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.event.GunFireEvent
+import com.tacz.legacy.api.event.GunFirePostEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
@@ -10,6 +11,7 @@ import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.item.ModernKineticGunItem
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageGunFire
+import com.tacz.legacy.common.network.message.event.ServerMessageGunFirePost
 import com.tacz.legacy.common.resource.*
 import com.tacz.legacy.sound.SoundManager
 import net.minecraft.entity.EntityLivingBase
@@ -193,6 +195,9 @@ internal class TACZGunScriptAPI {
                 )
                 shooter.world.spawnEntity(bullet)
             }
+            // 仅成功击发才发布后置事件并通知旁观客户端（上游 GunFirePostEvent）
+            MinecraftForge.EVENT_BUS.post(GunFirePostEvent(shooter, itemStack, Side.SERVER))
+            TACZNetworkHandler.sendToTrackingEntity(ServerMessageGunFirePost(shooter.entityId, itemStack), shooter)
         }
         return true
     }

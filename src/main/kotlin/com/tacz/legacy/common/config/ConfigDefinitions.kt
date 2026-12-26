@@ -157,6 +157,11 @@ internal object ConfigDefinitions {
             "EnableCrawlWithoutGun", "misc", "Allow players to crawl without holding a TACZ gun. EnableCrawl must also be enabled.",
             ServerConfigValues::enableCrawlWithoutGun,
         ),
+        BooleanOption(
+            "UseHipFireInaccuracyWhileAirborne", "misc",
+            "Use only move or stand hip-fire inaccuracy while not on the ground, including jumping and falling. Ignore aiming, prone, and sneaking inaccuracy.",
+            ServerConfigValues::useHipFireInaccuracyWhileAirborne,
+        ),
         ENABLE_TABLE_FILTER,
         SERVER_SHOOT_NETWORK_CHECK,
         SERVER_SHOOT_COOLDOWN_CHECK,

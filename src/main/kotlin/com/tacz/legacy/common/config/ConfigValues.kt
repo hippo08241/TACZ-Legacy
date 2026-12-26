@@ -84,6 +84,7 @@ internal data class ServerConfigValues(
     var headShotAabb: List<String> = emptyList(),
     var ammoBoxStackSize: Int = 3,
     var bulletHitBlockEffectSendDistance: Int = 128,
+    var useHipFireInaccuracyWhileAirborne: Boolean = false,
     var enableCrawl: Boolean = true,
     var enableCrawlWithoutGun: Boolean = true,
 )

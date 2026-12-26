@@ -2,10 +2,12 @@ package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ReloadState
+import com.tacz.legacy.api.event.GunFinishReloadEvent
 import com.tacz.legacy.api.event.GunReloadEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
+import com.tacz.legacy.common.network.message.event.ServerMessageGunFinishReload
 import com.tacz.legacy.common.network.message.event.ServerMessageReload
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunCombatData
@@ -122,9 +124,15 @@ public class LivingEntityReload(
             defaultTickReload(api, gunData)
         }
 
+        val finishedReload = data.reloadStateType.isReloading() && !result.stateType.isReloading() && !held.stack.isEmpty
         data.reloadStateType = result.stateType
         if (!result.stateType.isReloading()) {
             data.reloadTimestamp = -1L
+        }
+        // 状态更新后再通知监听器（上游 GunFinishReloadEvent，默认换弹与脚本换弹共用）；客户端通过同步消息得知
+        if (finishedReload && !shooter.world.isRemote) {
+            MinecraftForge.EVENT_BUS.post(GunFinishReloadEvent(shooter, held.stack, Side.SERVER))
+            TACZNetworkHandler.sendToTrackingEntityAndSelf(ServerMessageGunFinishReload(shooter.entityId, held.stack), shooter)
         }
     }
 

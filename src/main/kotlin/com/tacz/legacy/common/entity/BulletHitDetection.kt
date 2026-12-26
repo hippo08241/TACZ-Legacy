@@ -55,6 +55,9 @@ internal object BulletHitboxHelper {
         velocities.remove(player)
     }
 
+    /** 最近一 tick 的位置差（上游 getPlayerVelocity，也用于判断射手是否在移动） */
+    internal fun currentVelocity(player: EntityPlayer): Vec3d = playerVelocity(player)
+
     private fun playerVelocity(player: EntityPlayer): Vec3d {
         val playerPositions = positions[player] ?: return Vec3d.ZERO
         if (playerPositions.size < 2) {

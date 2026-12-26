@@ -62,6 +62,19 @@ class BulletHitDetectionTest {
     }
 
     @Test
+    fun `player velocity comes from positions recorded every tick`() {
+        val player = TestPlayer(TestWorld())
+        player.setPosition(0.0, 64.0, 0.0)
+        BulletHitboxHelper.onPlayerTick(player)
+        player.setPosition(0.2, 64.0, 0.0)
+        BulletHitboxHelper.onPlayerTick(player)
+        // 服务端玩家的 motion 基本为 0，判断是否在移动要用位置差
+        assertEquals(0.2, BulletHitboxHelper.currentVelocity(player).x, 1e-9)
+        BulletHitboxHelper.onPlayerLoggedOut(player)
+        assertEquals(0.0, BulletHitboxHelper.currentVelocity(player).length(), 0.0)
+    }
+
+    @Test
     fun `headshot is decided by height around the eyes only`() {
         val player = TestPlayer(TestWorld())
         player.setPosition(0.0, 64.0, 0.0)

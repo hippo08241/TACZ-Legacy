@@ -35,6 +35,25 @@ public class GunFireEvent(
 ) : Event()
 
 /**
+ * 每发子弹成功击发（已经生成子弹）后触发，不可取消（上游 GunFirePostEvent）。
+ * 服务端在生成子弹后触发；客户端在本地开火时以及收到其他实体的击发同步时触发。
+ */
+public class GunFirePostEvent(
+    public val shooter: EntityLivingBase,
+    public val gunItemStack: ItemStack,
+    public val logicalSide: Side,
+) : Event()
+
+/**
+ * 换弹完成时触发，不可取消（上游 GunFinishReloadEvent）。默认换弹与脚本换弹共用。
+ */
+public class GunFinishReloadEvent(
+    public val entity: EntityLivingBase,
+    public val gunItemStack: ItemStack,
+    public val logicalSide: Side,
+) : Event()
+
+/**
  * 开始换弹时触发。
  * 与上游 TACZ GunReloadEvent 行为保持一致。
  */
