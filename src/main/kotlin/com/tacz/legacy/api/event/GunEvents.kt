@@ -3,6 +3,7 @@ package com.tacz.legacy.api.event
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.item.ItemStack
+import net.minecraft.util.DamageSource
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.common.eventhandler.Cancelable
 import net.minecraftforge.fml.common.eventhandler.Event
@@ -74,23 +75,74 @@ public class GunDrawEvent(
     public val logicalSide: Side,
 ) : Event()
 
+/** 子弹伤害的两部分：普通伤害与穿甲伤害（上游 GunDamageSourcePart）。 */
+public enum class GunDamageSourcePart {
+    NON_ARMOR_PIERCING,
+    ARMOR_PIERCING,
+}
+
 /**
- * 实体被枪械子弹命中后的事件。
- * 当前 Legacy 迁移以 HUD / 音效反馈为主，暴露 Post 事件供客户端与服务端复用。
+ * 实体被枪械子弹命中的事件，与上游 TACZ EntityHurtByGunEvent 一致：
+ * [Pre] 在造成伤害前触发，可取消，也可以修改受击实体、攻击者、枪械、伤害、伤害源与爆头；
+ * [Post] 在伤害结算后触发（只针对生物，伤害被抵挡时也会触发）。
  */
 public open class EntityHurtByGunEvent(
     public val bullet: Entity?,
-    public val hurtEntity: Entity?,
-    public val attacker: EntityLivingBase?,
-    public val gunId: ResourceLocation,
+    public open val hurtEntity: Entity?,
+    public open val attacker: EntityLivingBase?,
+    public open val gunId: ResourceLocation,
     public val gunDisplayId: ResourceLocation,
-    public val baseAmount: Float,
-    public val isHeadShot: Boolean,
-    public val headShotMultiplier: Float,
+    public open val baseAmount: Float,
+    public open val isHeadShot: Boolean,
+    public open val headShotMultiplier: Float,
     public val logicalSide: Side,
 ) : Event() {
     public val amount: Float
         get() = if (isHeadShot) baseAmount * headShotMultiplier else baseAmount
+
+    @Cancelable
+    public class Pre(
+        bullet: Entity?,
+        hurtEntity: Entity?,
+        attacker: EntityLivingBase?,
+        gunId: ResourceLocation,
+        gunDisplayId: ResourceLocation,
+        baseAmount: Float,
+        normalDamageSource: DamageSource,
+        armorPiercingDamageSource: DamageSource,
+        isHeadShot: Boolean,
+        headShotMultiplier: Float,
+        logicalSide: Side,
+    ) : EntityHurtByGunEvent(
+        bullet = bullet,
+        hurtEntity = hurtEntity,
+        attacker = attacker,
+        gunId = gunId,
+        gunDisplayId = gunDisplayId,
+        baseAmount = baseAmount,
+        isHeadShot = isHeadShot,
+        headShotMultiplier = headShotMultiplier,
+        logicalSide = logicalSide,
+    ) {
+        override var hurtEntity: Entity? = hurtEntity
+        override var attacker: EntityLivingBase? = attacker
+        override var gunId: ResourceLocation = gunId
+        override var baseAmount: Float = baseAmount
+        override var isHeadShot: Boolean = isHeadShot
+        override var headShotMultiplier: Float = headShotMultiplier
+        private val damageSources: MutableMap<GunDamageSourcePart, DamageSource> = java.util.EnumMap(
+            mapOf(
+                GunDamageSourcePart.NON_ARMOR_PIERCING to normalDamageSource,
+                GunDamageSourcePart.ARMOR_PIERCING to armorPiercingDamageSource,
+            ),
+        )
+
+        public fun getDamageSource(part: GunDamageSourcePart): DamageSource = damageSources.getValue(part)
+
+        public fun setDamageSource(part: GunDamageSourcePart, source: DamageSource) {
+            damageSources[part] = source
+        }
+    }
 
     public class Post(
         bullet: Entity?,

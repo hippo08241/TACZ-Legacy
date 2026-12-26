@@ -1,0 +1,62 @@
+package com.tacz.legacy.common.entity
+
+import net.minecraft.entity.Entity
+import net.minecraft.entity.EntityLivingBase
+import net.minecraft.util.DamageSource
+import net.minecraft.util.EntityDamageSource
+import net.minecraft.util.EntityDamageSourceIndirect
+import net.minecraft.util.ResourceLocation
+import net.minecraft.util.text.ITextComponent
+import net.minecraft.util.text.TextComponentTranslation
+
+/**
+ * 子弹伤害源。
+ *
+ * 伤害类型名按弹药区分（`tacz_bullet_<弹药 ID>`），以兼容 SRP 等按伤害类型名做伤害适应的模组；
+ * 死亡信息则统一使用上游的 `death.attack.tacz.bullet`（按类型名拼出的键没有翻译）。
+ * 与上游 tacz:bullet 伤害类型一致：不算作弹射物伤害（弹射物保护不减免），饥饿消耗 0.05。
+ */
+internal object BulletDamageSources {
+    internal const val DEATH_MESSAGE_KEY: String = "death.attack.tacz.bullet"
+    private const val HUNGER_DAMAGE: Float = 0.05f
+
+    internal fun damageTypeFor(ammoId: ResourceLocation): String =
+        "tacz_bullet_${ammoId.namespace}_${ammoId.path}".replace(Regex("[^a-zA-Z0-9_]"), "_")
+
+    /**
+     * @param directFromOwner 为 true 时以射手作为直接伤害来源（给会躲避间接伤害的实体，例如 1.12 的末影人）
+     */
+    internal fun create(ammoId: ResourceLocation, bullet: Entity, owner: Entity?, ignoreArmor: Boolean, directFromOwner: Boolean): DamageSource {
+        val type = damageTypeFor(ammoId)
+        val source: DamageSource = if (directFromOwner && owner != null) {
+            Direct(type, owner)
+        } else {
+            Indirect(type, bullet, owner)
+        }
+        return if (ignoreArmor) source.setDamageBypassesArmor() else source
+    }
+
+    internal fun deathMessage(victim: EntityLivingBase, killer: Entity?): ITextComponent {
+        val killerName = killer?.displayName
+        val held = (killer as? EntityLivingBase)?.heldItemMainhand
+        return if (killerName != null && held != null && !held.isEmpty && held.hasDisplayName()) {
+            TextComponentTranslation("$DEATH_MESSAGE_KEY.item", victim.displayName, killerName, held.textComponent)
+        } else {
+            TextComponentTranslation(DEATH_MESSAGE_KEY, victim.displayName, killerName ?: victim.displayName)
+        }
+    }
+
+    private class Indirect(type: String, bullet: Entity, owner: Entity?) : EntityDamageSourceIndirect(type, bullet, owner) {
+        override fun getHungerDamage(): Float = HUNGER_DAMAGE
+
+        override fun getDeathMessage(entityLivingBaseIn: EntityLivingBase): ITextComponent =
+            deathMessage(entityLivingBaseIn, trueSource ?: immediateSource)
+    }
+
+    private class Direct(type: String, owner: Entity) : EntityDamageSource(type, owner) {
+        override fun getHungerDamage(): Float = HUNGER_DAMAGE
+
+        override fun getDeathMessage(entityLivingBaseIn: EntityLivingBase): ITextComponent =
+            deathMessage(entityLivingBaseIn, trueSource)
+    }
+}

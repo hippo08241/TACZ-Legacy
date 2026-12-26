@@ -1,7 +1,9 @@
 package com.tacz.legacy.common.entity
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.entity.KnockBackModifier
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
+import com.tacz.legacy.api.event.GunDamageSourcePart
 import com.tacz.legacy.api.event.EntityKillByGunEvent
 import com.tacz.legacy.client.particle.LegacyBulletClientEffects
 import com.tacz.legacy.common.block.LegacyTargetBlock
@@ -26,16 +28,15 @@ import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityList
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.item.EntityMinecartEmpty
+import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.entity.projectile.EntityThrowable
-import net.minecraft.entity.SharedMonsterAttributes
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.nbt.NBTTagList
 import net.minecraft.init.Blocks
 import net.minecraft.util.DamageSource
-import net.minecraft.util.EntityDamageSource
-import net.minecraft.util.EntityDamageSourceIndirect
+import net.minecraft.util.EnumParticleTypes
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.SoundCategory
 import net.minecraft.util.math.AxisAlignedBB
@@ -44,6 +45,7 @@ import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.RayTraceResult
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.World
+import net.minecraft.world.WorldServer
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.event.ForgeEventFactory
 import net.minecraftforge.event.world.BlockEvent
@@ -81,13 +83,6 @@ internal object LegacyEntities {
 }
 
 internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData {
-    private data class HitFeedbackResult(
-        val appliedDamage: Boolean,
-        val baseDamage: Float,
-        val headShotMultiplier: Float,
-        val headShot: Boolean,
-    )
-
     internal companion object {
         private const val DEFAULT_FORWARD_COMPONENT = 8.0
         private const val DEFAULT_INACCURACY_SCALE = 0.007499999832361937
@@ -376,14 +371,12 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 if (target == thrower || root == thrower) return
                 // 部件命中不判定爆头：末影龙等实体已由部件自身区分弱点（头部部件全额伤害）
                 val headShot = target === root && target is EntityLivingBase && isHeadShot(target, hitPos)
-                val feedback = applyDirectHitDamage(target, root, hitPos, headShot)
+                onHitEntity(target, hitPos, headShot)
+                // 爆炸弹只结算一个实体（爆炸在 onHitEntity 里触发）
                 if (hasExplosion) {
-                    triggerExplosion(hitPos)
-                    emitHitFeedback(root, feedback)
                     setDead()
                     return
                 }
-                emitHitFeedback(root, feedback)
                 pierce--
                 if (pierce <= 0) setDead()
             }
@@ -724,150 +717,154 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     /**
-     * @param target 实际被命中的实体（可能是多部件实体的部件，伤害仍经由部件结算以保留弱点逻辑）
-     * @param root 伤害的实际承受者，无敌帧在它身上重置
+     * 与上游 EntityKineticBullet.onHitEntity 一致：先发 [EntityHurtByGunEvent.Pre]（可取消/修改），再点燃、
+     * 用子弹击退强度替换原版受伤击退并造成伤害，爆炸弹在命中处爆炸，最后对生物发 Post/击杀事件。
+     *
+     * @param hitEntity 实际被命中的实体（可能是多部件实体的部件，伤害仍经由部件结算以保留弱点逻辑）
      */
-    private fun applyDirectHitDamage(target: Entity, root: Entity, hitPosition: Vec3d, headShot: Boolean): HitFeedbackResult {
-        val totalDamage = resolveEffectiveDamageAt(hitPosition)
-        if (totalDamage <= 0.0f) {
-            return HitFeedbackResult(false, 0.0f, 1.0f, headShot)
+    private fun onHitEntity(hitEntity: Entity, hitPos: Vec3d, headShotHit: Boolean) {
+        val hitRoot = MultiPartTargets.rootOf(hitEntity)
+        if (hitRoot is TargetMinecartEntity) {
+            // 打靶只播放效果、显示伤害，不造成伤害
+            hitRoot.onBulletHit(this, resolveEffectiveDamageAt(hitPos))
+            return
         }
-        val headShotDamage = if (headShot) totalDamage * headShotMultiplier else totalDamage
-        val damageSplit = splitDamage(headShotDamage)
-        if (root is EntityLivingBase) {
-            root.hurtResistantTime = 0
-        }
-        var applied = false
-        if (damageSplit.first > 0.0f) {
-            applied = target.attackEntityFrom(createBulletDamageSource(ignoreArmor = false, target = target), damageSplit.first) || applied
-        }
-        if (damageSplit.second > 0.0f) {
-            if (root is EntityLivingBase) {
-                root.hurtResistantTime = 0
-            }
-            applied = target.attackEntityFrom(createBulletDamageSource(ignoreArmor = true, target = target), damageSplit.second) || applied
-        }
-        applyImpactKnockback(root)
-        if (igniteEntity && !root.world.isRemote && LegacyConfigManager.common.igniteEntity) {
-            root.setFire(igniteEntityTime)
-        }
-        return HitFeedbackResult(
-            appliedDamage = applied,
-            baseDamage = totalDamage,
-            headShotMultiplier = if (headShot) headShotMultiplier else 1.0f,
-            headShot = headShot,
+        val pre = EntityHurtByGunEvent.Pre(
+            bullet = this,
+            hurtEntity = hitEntity,
+            attacker = thrower,
+            gunId = gunId,
+            gunDisplayId = gunDisplayId,
+            baseAmount = resolveEffectiveDamageAt(hitPos),
+            normalDamageSource = createBulletDamageSource(ignoreArmor = false, target = hitEntity),
+            armorPiercingDamageSource = createBulletDamageSource(ignoreArmor = true, target = hitEntity),
+            isHeadShot = headShotHit,
+            headShotMultiplier = max(headShotMultiplier, 0.0f),
+            logicalSide = Side.SERVER,
         )
-    }
-
-    private fun emitHitFeedback(target: Entity, feedback: HitFeedbackResult) {
-        if (world.isRemote) {
+        if (MinecraftForge.EVENT_BUS.post(pre)) {
             return
         }
-        if (!feedback.appliedDamage) {
+        val entity = pre.hurtEntity ?: return
+        val root = MultiPartTargets.rootOf(entity)
+        val attacker = pre.attacker
+        val hitGunId = pre.gunId
+        val baseDamage = pre.baseAmount
+        val headShot = pre.isHeadShot
+        val multiplier = pre.headShotMultiplier
+        // 点燃（在伤害之前，伤害为 0 也会点燃）
+        if (igniteEntity && LegacyConfigManager.common.igniteEntity) {
+            entity.setFire(igniteEntityTime)
+            (world as? WorldServer)?.spawnParticle(
+                EnumParticleTypes.LAVA, entity.posX, entity.posY + entity.eyeHeight, entity.posZ, 1, 0.0, 0.0, 0.0, 0.0,
+            )
+        }
+        val damage = if (headShot) baseDamage * multiplier else baseDamage
+        val normalSource = pre.getDamageSource(GunDamageSourcePart.NON_ARMOR_PIERCING)
+        val piercingSource = pre.getDamageSource(GunDamageSourcePart.ARMOR_PIERCING)
+        val knockbackModifier = root as? KnockBackModifier
+        if (root is EntityLivingBase && knockbackModifier != null) {
+            // 取消原版受伤击退，换成子弹自身的击退强度（BulletKnockbackHandler）
+            knockbackModifier.setKnockBackStrength(knockback.toDouble())
+            try {
+                attackSplit(entity, root, damage, normalSource, piercingSource)
+            } finally {
+                knockbackModifier.resetKnockBackStrength()
+            }
+        } else {
+            attackSplit(entity, root, damage, normalSource, piercingSource)
+        }
+        if (hasExplosion) {
+            // 取消无敌时间，让爆炸伤害也能作用在被直接命中的实体上
+            root.hurtResistantTime = 0
+            triggerExplosion(hitPos)
+        }
+        if (root !is EntityLivingBase) {
             return
         }
-        val attacker = thrower
-        if (target is EntityLivingBase && !target.isEntityAlive) {
+        val attackerId = attacker?.entityId ?: -1
+        if (root.health <= 0.0f || root.isDead) {
             MinecraftForge.EVENT_BUS.post(
                 EntityKillByGunEvent(
                     bullet = this,
-                    killedEntity = target,
+                    killedEntity = root,
                     attacker = attacker,
-                    gunId = gunId,
+                    gunId = hitGunId,
                     gunDisplayId = gunDisplayId,
-                    baseDamage = feedback.baseDamage,
-                    isHeadShot = feedback.headShot,
-                    headShotMultiplier = feedback.headShotMultiplier,
+                    baseDamage = baseDamage,
+                    isHeadShot = headShot,
+                    headShotMultiplier = multiplier,
                     logicalSide = Side.SERVER,
                 ),
             )
             TACZNetworkHandler.sendToDimension(
                 ServerMessageGunKill(
                     bulletId = entityId,
-                    killedEntityId = target.entityId,
-                    attackerId = attacker?.entityId ?: -1,
-                    gunId = gunId,
+                    killedEntityId = root.entityId,
+                    attackerId = attackerId,
+                    gunId = hitGunId,
                     gunDisplayId = gunDisplayId,
-                    baseDamage = feedback.baseDamage,
-                    isHeadShot = feedback.headShot,
-                    headShotMultiplier = feedback.headShotMultiplier,
+                    baseDamage = baseDamage,
+                    isHeadShot = headShot,
+                    headShotMultiplier = multiplier,
                 ),
                 world.provider.dimension,
             )
-            return
-        }
-
-        MinecraftForge.EVENT_BUS.post(
-            EntityHurtByGunEvent.Post(
-                bullet = this,
-                hurtEntity = target,
-                attacker = attacker,
-                gunId = gunId,
-                gunDisplayId = gunDisplayId,
-                baseAmount = feedback.baseDamage,
-                isHeadShot = feedback.headShot,
-                headShotMultiplier = feedback.headShotMultiplier,
-                logicalSide = Side.SERVER,
-            ),
-        )
-        TACZNetworkHandler.sendToDimension(
-            ServerMessageGunHurt(
-                bulletId = entityId,
-                hurtEntityId = target.entityId,
-                attackerId = attacker?.entityId ?: -1,
-                gunId = gunId,
-                gunDisplayId = gunDisplayId,
-                baseAmount = feedback.baseDamage,
-                isHeadShot = feedback.headShot,
-                headShotMultiplier = feedback.headShotMultiplier,
-            ),
-            world.provider.dimension,
-        )
-    }
-
-    private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource {
-        val rawType = "tacz_bullet_${ammoId.namespace}_${ammoId.path}"
-        val damageType = rawType.replace(Regex("[^a-zA-Z0-9_]"), "_")
-
-        val damageSource = if (isTeleportDodgeProne(target)) {
-            EntityDamageSource(damageType, thrower)
         } else {
-            EntityDamageSourceIndirect(damageType, this, thrower)
-        }.setProjectile()
-
-        return if (ignoreArmor) damageSource.setDamageBypassesArmor() else damageSource
+            MinecraftForge.EVENT_BUS.post(
+                EntityHurtByGunEvent.Post(
+                    bullet = this,
+                    hurtEntity = root,
+                    attacker = attacker,
+                    gunId = hitGunId,
+                    gunDisplayId = gunDisplayId,
+                    baseAmount = baseDamage,
+                    isHeadShot = headShot,
+                    headShotMultiplier = multiplier,
+                    logicalSide = Side.SERVER,
+                ),
+            )
+            TACZNetworkHandler.sendToDimension(
+                ServerMessageGunHurt(
+                    bulletId = entityId,
+                    hurtEntityId = root.entityId,
+                    attackerId = attackerId,
+                    gunId = hitGunId,
+                    gunDisplayId = gunDisplayId,
+                    baseAmount = baseDamage,
+                    isHeadShot = headShot,
+                    headShotMultiplier = multiplier,
+                ),
+                world.provider.dimension,
+            )
+        }
     }
+
+    /**
+     * 按穿甲比例拆成普通伤害与穿甲伤害两次结算，每次之前清掉本体的无敌时间（上游 tacAttackEntity）。
+     * 为 0 的那一部分不结算，避免对同一目标多播一次受伤音效与击退。
+     */
+    private fun attackSplit(hitPart: Entity, root: Entity, damage: Float, normal: DamageSource, piercing: DamageSource) {
+        val armorPercent = armorIgnore.coerceIn(0.0f, 1.0f)
+        val normalDamage = damage * (1.0f - armorPercent)
+        val piercingDamage = damage * armorPercent
+        if (normalDamage > 0.0f) {
+            root.hurtResistantTime = 0
+            hitPart.attackEntityFrom(normal, normalDamage)
+        }
+        if (piercingDamage > 0.0f) {
+            root.hurtResistantTime = 0
+            hitPart.attackEntityFrom(piercing, piercingDamage)
+        }
+    }
+
+    private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource =
+        BulletDamageSources.create(ammoId, this, thrower, ignoreArmor, directFromOwner = isTeleportDodgeProne(target))
 
     private fun isTeleportDodgeProne(target: Entity): Boolean {
-        val registryId = EntityList.getKey(target) ?: return false
+        val registryId = EntityList.getKey(MultiPartTargets.rootOf(target)) ?: return false
         val configuredIds = LegacyConfigManager.common.teleportDodgeEntityIds
         return configuredIds.any { it.equals(registryId.toString(), ignoreCase = true) }
-    }
-    
-    private fun applyImpactKnockback(target: Entity) {
-        if (knockback <= 0.0f) {
-            return
-        }
-        // 与上游 TACZ 一致：额外击退只作用于 LivingEntity（上游通过 KnockBackModifier 修改 LivingEntity.knockback）。
-        // 矿车、船等非生物实体几乎没有阻力，直接叠加速度会被打飞。
-        if (target !is EntityLivingBase) {
-            return
-        }
-        val horizontalSpeed = sqrt(motionX * motionX + motionZ * motionZ)
-        if (horizontalSpeed <= 1.0E-6) {
-            return
-        }
-        val normX = motionX / horizontalSpeed
-        val normZ = motionZ / horizontalSpeed
-
-        val resistance = target.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE)?.attributeValue ?: 0.0
-        if (resistance >= 1.0) {
-            return
-        }
-        val effectiveKnockback = (knockback * (1.0 - resistance)).toFloat()
-
-        target.addVelocity(normX * effectiveKnockback * 0.6, 0.1, normZ * effectiveKnockback * 0.6)
-        target.velocityChanged = true
     }
 
     private fun resolveEffectiveDamageAt(hitPosition: Vec3d): Float {
@@ -886,12 +883,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         }
         return (adjustedDamage * LegacyConfigManager.server.damageBaseMultiplier.toFloat() * damageModifier)
             .coerceAtLeast(0.0f)
-    }
-
-    private fun splitDamage(totalDamage: Float): Pair<Float, Float> {
-        val armorPiercingDamage = (totalDamage * armorIgnore.coerceIn(0.0f, 1.0f)).coerceAtLeast(0.0f)
-        val normalDamage = (totalDamage - armorPiercingDamage).coerceAtLeast(0.0f)
-        return normalDamage to armorPiercingDamage
     }
 
     private fun isHeadShot(target: EntityLivingBase, hitPosition: Vec3d): Boolean {
@@ -921,25 +912,51 @@ internal class TargetMinecartEntity : EntityMinecartEmpty {
     constructor(worldIn: World, x: Double, y: Double, z: Double) : super(worldIn, x, y, z)
 
     /**
-     * 被子弹击中时只播放受击效果，不累积矿车损坏值，否则靶车会被几发子弹直接打掉。
-     * 其他伤害（玩家近战等）保持原版矿车行为。
+     * 被子弹击中（上游 TargetMinecart.onProjectileHit）：只有玩家射出的子弹有效，播放晃动与受击音效、
+     * 通知射手显示伤害，不造成伤害（不累积矿车损坏值，否则靶车几发就被打掉）。
      */
-    override fun attackEntityFrom(source: DamageSource, amount: Float): Boolean {
-        if (source.immediateSource !is EntityKineticBullet) {
-            return super.attackEntityFrom(source, amount)
-        }
+    internal fun onBulletHit(bullet: EntityKineticBullet, damage: Float) {
         if (world.isRemote || isDead) {
-            return true
+            return
         }
-        if (isEntityInvulnerable(source)) {
-            return false
-        }
-        rollingDirection = -rollingDirection
+        val player = bullet.thrower as? EntityPlayer ?: return
+        rollingDirection = -1
         rollingAmplitude = 10
+        this.damage = 10.0f
         markVelocityChanged()
-        world.playSound(null, posX, posY, posZ, LegacySoundEvents.TARGET_BLOCK_HIT, SoundCategory.NEUTRAL, 1.0f, 1.0f)
-        return true
+        // 原版声音的传播距离 = 16 × 音量
+        val volume = (LegacyConfigManager.common.targetSoundDistance / 16.0f).coerceAtLeast(0.0f)
+        world.playSound(null, posX, posY, posZ, LegacySoundEvents.TARGET_BLOCK_HIT, SoundCategory.BLOCKS, volume, rand.nextFloat() * 0.1f + 0.9f)
+        MinecraftForge.EVENT_BUS.post(
+            EntityHurtByGunEvent.Post(
+                bullet = bullet,
+                hurtEntity = this,
+                attacker = player,
+                gunId = bullet.gunId,
+                gunDisplayId = bullet.gunDisplayId,
+                baseAmount = damage,
+                isHeadShot = false,
+                headShotMultiplier = 1.0f,
+                logicalSide = Side.SERVER,
+            ),
+        )
+        TACZNetworkHandler.sendToDimension(
+            ServerMessageGunHurt(
+                bulletId = bullet.entityId,
+                hurtEntityId = entityId,
+                attackerId = player.entityId,
+                gunId = bullet.gunId,
+                gunDisplayId = bullet.gunDisplayId,
+                baseAmount = damage,
+                isHeadShot = false,
+                headShotMultiplier = 1.0f,
+            ),
+            world.provider.dimension,
+        )
     }
+
+    /** 靶车不受爆炸伤害（上游 isInvulnerableTo IS_EXPLOSION） */
+    override fun isEntityInvulnerable(source: DamageSource): Boolean = source.isExplosion || super.isEntityInvulnerable(source)
 
     /** 掉落靶车物品而不是原版矿车 */
     override fun killMinecart(source: DamageSource) {
