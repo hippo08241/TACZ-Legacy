@@ -10,7 +10,7 @@
 5. 유닛 테스트, 테스트 하네스, (필요하면) 전용 서버 부팅·실제 접속, 스크린샷으로 검증한다.
 
 파트별 작업 브랜치(`refactor/p*`)는 끝나면 master에 합친다. P1~P3와 기본 팩 1.1.8 교체는 master에
-fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로).
+fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4도 같은 방식으로 합쳤다(`211c16b`).
 
 ## 파트 구분
 
@@ -19,7 +19,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로).
 | P1 | 부트스트랩·설정·등록·네트워크 채널 | `GunMod`, `init`, `config`, `network`, `command` | 완료, master 병합 |
 | P2 | 건팩 데이터 로딩 (공통·클라이언트) + 기본 팩 1.1.8 | `resource`, `client/resource` | 완료, master 병합 |
 | P3 | 아이템·NBT·툴팁 | `item`, `api/item` | 완료, master 병합 |
-| P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료 (`refactor/p4-shooter`) |
+| P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료, master 병합 |
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | |
