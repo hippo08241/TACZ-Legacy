@@ -1,9 +1,21 @@
 package com.tacz.legacy.client.resource.pojo.display.gun;
 
 import com.google.gson.annotations.SerializedName;
+import net.minecraft.util.ResourceLocation;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
+
 public class ShellEjection {
+    /** 上游 1.2.0：枪自己指定的弹壳模型/贴图，优先于弹药的弹壳显示 */
+    @Nullable
+    @SerializedName("model")
+    private ResourceLocation modelLocation;
+
+    @Nullable
+    @SerializedName("texture")
+    private ResourceLocation modelTexture;
+
     @SerializedName("initial_velocity")
     private Vector3f initialVelocity = new Vector3f(8.0f, 5.0f, -0.5f);
 
@@ -37,5 +49,19 @@ public class ShellEjection {
 
     public float getLivingTime() {
         return livingTime;
+    }
+
+    @Nullable
+    public ResourceLocation getModelLocation() {
+        return modelLocation;
+    }
+
+    @Nullable
+    public ResourceLocation getModelTexture() {
+        return modelTexture;
+    }
+
+    public void setModelTexture(@Nullable ResourceLocation modelTexture) {
+        this.modelTexture = modelTexture;
     }
 }

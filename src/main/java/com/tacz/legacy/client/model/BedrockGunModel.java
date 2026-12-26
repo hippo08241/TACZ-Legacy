@@ -584,6 +584,19 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         this.shellEjection = shellEjection;
     }
 
+    /** 枪自己指定的弹壳模型（上游 GunDisplayInstance.getShellModel），null 时用弹药的弹壳 */
+    @Nullable
+    private com.tacz.legacy.client.resource.TACZClientAssetManager.ShellRenderAsset shellRenderAsset;
+
+    @Nullable
+    public com.tacz.legacy.client.resource.TACZClientAssetManager.ShellRenderAsset getShellRenderAsset() {
+        return shellRenderAsset;
+    }
+
+    public void setShellRenderAsset(@Nullable com.tacz.legacy.client.resource.TACZClientAssetManager.ShellRenderAsset shellRenderAsset) {
+        this.shellRenderAsset = shellRenderAsset;
+    }
+
     @Override
     public boolean getRenderHand() {
         return renderHand;

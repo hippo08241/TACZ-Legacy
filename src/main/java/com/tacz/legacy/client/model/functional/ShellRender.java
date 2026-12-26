@@ -73,7 +73,10 @@ public class ShellRender implements IFunctionalRenderer {
             shellQueue.clear();
             return;
         }
-        TACZClientAssetManager.ShellRenderAsset shellAsset = TACZClientAssetManager.INSTANCE.getAmmoShellRenderAsset(gunData.getAmmoId());
+        TACZClientAssetManager.ShellRenderAsset shellAsset = bedrockGunModel.getShellRenderAsset();
+        if (shellAsset == null) {
+            shellAsset = TACZClientAssetManager.INSTANCE.getAmmoShellRenderAsset(gunData.getAmmoId());
+        }
         if (shellAsset == null) {
             return;
         }
@@ -175,8 +178,9 @@ public class ShellRender implements IFunctionalRenderer {
         }
         data.focusedSmokeVisibleLogged = true;
         TACZLegacy.logger.info(
-                "[FocusedSmoke] SHELL_VISIBLE gun={} slot={} active={} ageMs={} lifetimeMs={} initialVelocity={} randomVelocity={} acceleration={} angularVelocity={}",
+                "[FocusedSmoke] SHELL_VISIBLE gun={} gunShellModel={} slot={} active={} ageMs={} lifetimeMs={} initialVelocity={} randomVelocity={} acceleration={} angularVelocity={}",
                 gunId,
+                bedrockGunModel.getShellRenderAsset() != null,
                 slotIndex,
                 shellQueue.size(),
                 Math.max(GunTime.nowMillis() - data.timeStamp, 0L),

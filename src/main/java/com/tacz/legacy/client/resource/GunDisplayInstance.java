@@ -9,6 +9,7 @@ import com.tacz.legacy.api.client.animation.ObjectAnimation;
 import com.tacz.legacy.api.client.animation.statemachine.LuaAnimationStateMachine;
 import com.tacz.legacy.api.client.animation.statemachine.LuaStateMachineFactory;
 import com.tacz.legacy.client.animation.statemachine.GunAnimationStateContext;
+import com.tacz.legacy.client.model.BedrockAmmoModel;
 import com.tacz.legacy.client.model.BedrockAnimatedModel;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.resource.gltf.GltfAnimationData;
@@ -72,7 +73,7 @@ public class GunDisplayInstance {
             instance.checkAnimation(display, assets);
             instance.checkSounds(display);
             instance.checkTransform(display);
-            instance.checkShellEjection(display);
+            instance.checkShellEjection(display, assets);
             instance.checkTextShow(display);
             instance.checkLaserConfig(display);
             instance.ironZoom = Math.max(display.getIronZoom(), 1.0f);
@@ -211,11 +212,25 @@ public class GunDisplayInstance {
         }
     }
 
-    private void checkShellEjection(GunDisplay display) {
+    private void checkShellEjection(GunDisplay display, TACZClientAssetManager assets) {
         shellEjection = display.getShellEjection();
         gunModel.setShellEjection(shellEjection);
         if (lodModel != null) {
             lodModel.getModel().setShellEjection(shellEjection);
+        }
+        // 上游 checkShellModel：枪自己指定的弹壳模型与贴图优先于弹药的弹壳显示
+        TACZClientAssetManager.ShellRenderAsset shellAsset = null;
+        if (shellEjection != null && shellEjection.getModelLocation() != null && shellEjection.getModelTexture() != null) {
+            TACZClientAssetManager.ModelData modelData = assets.getModel(shellEjection.getModelLocation());
+            ResourceLocation texture = assets.getTextureLocation(shellEjection.getModelTexture());
+            if (modelData != null && texture != null) {
+                shellAsset = new TACZClientAssetManager.ShellRenderAsset(
+                        new BedrockAmmoModel(modelData.getPojo(), modelData.getVersion()), texture);
+            }
+        }
+        gunModel.setShellRenderAsset(shellAsset);
+        if (lodModel != null) {
+            lodModel.getModel().setShellRenderAsset(shellAsset);
         }
     }
 

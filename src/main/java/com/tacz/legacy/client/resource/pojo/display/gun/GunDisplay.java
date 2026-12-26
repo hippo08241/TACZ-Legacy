@@ -277,6 +277,9 @@ public class GunDisplay {
         if (muzzleFlash != null && muzzleFlash.texture != null) {
             muzzleFlash.texture = expandTexturePath(muzzleFlash.texture);
         }
+        if (shellEjection != null && shellEjection.getModelTexture() != null) {
+            shellEjection.setModelTexture(expandTexturePath(shellEjection.getModelTexture()));
+        }
     }
 
     /**
