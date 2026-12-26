@@ -988,7 +988,10 @@ internal object FirstPersonRenderGunEvent {
             val poseMatrix = Matrix4f()
             poseMatrix.set(muzzleMatrixBuffer)
             val zFovScale = resolveItemToWorldFovScale(partialTicks)
-            cachedMuzzleRenderOffset = Vector3f(poseMatrix.m30(), poseMatrix.m31(), poseMatrix.m32() * zFovScale)
+            // 上游 1.2.0 cacheMuzzlePosition：横向 (x, y) 乘 tan(world/2)/tan(model/2)，深度 z 保持真实，
+            // 屏幕位置与手部 FOV 下的枪口一致，曳光弹起点不再被搬到更近/更远的深度
+            val lateral = if (zFovScale > 1.0e-6f) 1.0f / zFovScale else 1.0f
+            cachedMuzzleRenderOffset = Vector3f(poseMatrix.m30() * lateral, poseMatrix.m31() * lateral, poseMatrix.m32())
             cachedMuzzleCameraYaw = cachedCameraYaw
             cachedMuzzleCameraPitch = cachedCameraPitch
             cachedMuzzleFrameId = renderFrameId
