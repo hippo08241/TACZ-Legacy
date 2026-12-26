@@ -313,6 +313,14 @@ internal object FocusedSmokeRuntime {
     @Volatile
     private var ghostStressCompleted: Boolean = false
 
+    @Volatile
+    private var rpmTestCompleted: Boolean = false
+
+    internal fun notifyRpmTestCompleted() {
+        rpmTestCompleted = true
+        maybeLogPass()
+    }
+
     /** 客户端完成 ghost shot 压力测试后调用（集成服务端与客户端同一 JVM） */
     internal fun notifyGhostStressCompleted() {
         ghostStressCompleted = true
@@ -493,6 +501,10 @@ internal object FocusedSmokeRuntime {
 
     internal val ghostShotStressEnabled: Boolean
         get() = java.lang.Boolean.getBoolean(GHOST_STRESS_PROPERTY)
+
+    /** 按住开火键一段时间，记录服务端收到的射击时间戳，用来核对实际射速 */
+    internal val rpmTestEnabled: Boolean
+        get() = java.lang.Boolean.getBoolean("tacz.focusedSmoke.rpmTest")
 
     internal val hitFeedbackTargetEnabled: Boolean
         get() = System.getProperty(HIT_FEEDBACK_TARGET_PROPERTY, "false").toBoolean()
@@ -723,6 +735,9 @@ internal object FocusedSmokeRuntime {
             return
         }
         if (ghostShotStressEnabled && !ghostStressCompleted) {
+            return
+        }
+        if (rpmTestEnabled && !rpmTestCompleted) {
             return
         }
         if (craftEnabled && !craftCompleted) {
