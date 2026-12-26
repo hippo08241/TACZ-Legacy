@@ -22,6 +22,7 @@ import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
 import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
 import com.tacz.legacy.client.resource.GunDisplayInstance
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsPath
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -532,6 +533,7 @@ internal object FirstPersonRenderGunEvent {
                 gunId,
                 prepared.aimingProgress,
                 prepared.refitScreenOpeningProgress,
+                prepared.displayInstance.adsPath,
             )
             applyAnimationConstraintTransform(model, prepared.aimingProgress * (1.0f - prepared.refitScreenOpeningProgress))
 
@@ -620,6 +622,7 @@ internal object FirstPersonRenderGunEvent {
         gunId: ResourceLocation,
         aimingProgress: Float,
         refitScreenOpeningProgress: Float,
+        adsPath: AdsPath?,
     ) {
         val rawIdlePath = FirstPersonRenderMatrices.fromBedrockPath(model.idleSightPath)
         val resolvedAimingView = resolveAimingView(model, stack, gunId)
@@ -632,7 +635,7 @@ internal object FirstPersonRenderGunEvent {
         val aimingPath = resolvedPaths.aimingPath
             ?: failFirstPersonPositioning(gunId, "Missing both idle_view and aiming first-person positioning paths")
 
-        val baseBlendWeight = (1.0f - refitScreenOpeningProgress).coerceIn(0.0f, 1.0f)
+        val positioningWeight = (1.0f - refitScreenOpeningProgress).coerceIn(0.0f, 1.0f)
         val clampedAimingProgress = aimingProgress.coerceIn(0.0f, 1.0f)
         val idleViewMatrix = FirstPersonRenderMatrices.buildPositioningNodeInverse(idlePath)
         val aimingViewMatrix = buildScopeAwareAimingMatrix(gunId, aimingPath, resolvedAimingView)
@@ -643,6 +646,11 @@ internal object FirstPersonRenderGunEvent {
         val toRefitMatrix = FirstPersonRenderMatrices.buildPositioningNodeInverse(
             FirstPersonRenderMatrices.fromBedrockPath(model.getRefitAttachmentViewPath(RefitTransform.getCurrentTransformType())),
         )
+        // 上游 1.2.0：旋转按 ads_path.rotation 曲线、位移各轴按各自曲线；无曲线时都用平滑后的开镜进度
+        val pathProgress = clampedAimingProgress
+        val rotationProgress = adsPath?.rotation(pathProgress) ?: pathProgress
+        val heightProgress = adsPath?.y(pathProgress) ?: pathProgress
+        val idleScopeHeightAdjust = resolveIdleScopeHeightAdjust(stack)
 
         fun applyRefitPositioning(matrix: Matrix4f) {
             applyFiniteMatrixLerp(
@@ -663,61 +671,40 @@ internal object FirstPersonRenderGunEvent {
             )
         }
 
-        fun buildStagedFallbackMatrix(): Matrix4f {
-            val fallbackMatrix = Matrix4f().identity()
-            applyFiniteMatrixLerp(
-                gunId = gunId,
-                fromMatrix = fallbackMatrix,
-                toMatrix = idleViewMatrix,
-                resultMatrix = fallbackMatrix,
-                alpha = baseBlendWeight,
-                reason = "staged idle positioning lerp",
-            )
-            applyFiniteMatrixLerp(
-                gunId = gunId,
-                fromMatrix = fallbackMatrix,
-                toMatrix = aimingViewMatrix,
-                resultMatrix = fallbackMatrix,
-                alpha = (baseBlendWeight * clampedAimingProgress).coerceIn(0.0f, 1.0f),
-                reason = "staged aiming positioning lerp",
-            )
-            applyRefitPositioning(fallbackMatrix)
-            return fallbackMatrix
-        }
-
-        val baseAimingMatrix = when {
-            clampedAimingProgress <= 0.0f -> idleViewMatrix
-            clampedAimingProgress >= 1.0f -> aimingViewMatrix
-            else -> FirstPersonRenderMatrices.interpolateMatrix(idleViewMatrix, aimingViewMatrix, clampedAimingProgress)
-        }
+        // 上游顺序：identity → idle(权重 w) → aiming(权重 w·rotation) → 分轴位移 → 改装界面 → 瞄具高度补偿
         val transformMatrix = Matrix4f().identity()
-        if (FirstPersonRenderMatrices.isFinite(baseAimingMatrix)) {
-            applyFiniteMatrixLerp(
-                gunId = gunId,
-                fromMatrix = transformMatrix,
-                toMatrix = baseAimingMatrix,
-                resultMatrix = transformMatrix,
-                alpha = baseBlendWeight,
-                reason = "primary base positioning lerp",
-            )
-            applyRefitPositioning(transformMatrix)
-        } else {
-            logPositioningFallback(
-                gunId,
-                "primary aiming interpolation produced non-finite matrix, falling back to staged lerp",
-            )
-            transformMatrix.set(buildStagedFallbackMatrix())
-        }
+        applyFiniteMatrixLerp(
+            gunId = gunId,
+            fromMatrix = transformMatrix,
+            toMatrix = idleViewMatrix,
+            resultMatrix = transformMatrix,
+            alpha = positioningWeight,
+            reason = "idle positioning lerp",
+        )
+        applyFiniteMatrixLerp(
+            gunId = gunId,
+            fromMatrix = transformMatrix,
+            toMatrix = aimingViewMatrix,
+            resultMatrix = transformMatrix,
+            alpha = (positioningWeight * rotationProgress).coerceIn(0.0f, 1.0f),
+            reason = "aiming positioning lerp",
+        )
+        FirstPersonRenderMatrices.applyAdsPathTranslation(
+            transformMatrix, idleViewMatrix, aimingViewMatrix, adsPath, pathProgress, rotationProgress, positioningWeight,
+        )
+        applyRefitPositioning(transformMatrix)
+        FirstPersonRenderMatrices.applyIdleScopeHeightAdjust(transformMatrix, idleScopeHeightAdjust, heightProgress)
 
         if (!FirstPersonRenderMatrices.isFinite(transformMatrix)) {
-            logPositioningFallback(
-                gunId,
-                "final first-person positioning matrix was non-finite, retrying with staged lerp fallback",
-            )
-            transformMatrix.set(buildStagedFallbackMatrix())
+            // 欧拉角分解在极端姿态下可能失效：退回到平移线性插值 + 四元数球面插值的组合
+            logPositioningFallback(gunId, "first-person positioning matrix was non-finite, falling back to slerp interpolation")
+            val fallback = FirstPersonRenderMatrices.interpolateMatrix(idleViewMatrix, aimingViewMatrix, rotationProgress)
+            transformMatrix.identity()
+            applyFiniteMatrixLerp(gunId, transformMatrix, fallback, transformMatrix, positioningWeight, "fallback base positioning lerp")
+            applyRefitPositioning(transformMatrix)
         }
         if (!FirstPersonRenderMatrices.isFinite(transformMatrix)) {
-            failFirstPersonPositioning(gunId, "Computed non-finite first-person positioning matrix after staged fallback")
+            failFirstPersonPositioning(gunId, "Computed non-finite first-person positioning matrix after fallback")
         }
 
         GlStateManager.translate(0.0f, 1.5f, 0.0f)
@@ -726,6 +713,20 @@ internal object FirstPersonRenderGunEvent {
         positioningMatrixBuffer.rewind()
         GL11.glMultMatrix(positioningMatrixBuffer)
         GlStateManager.translate(0.0f, -1.5f, 0.0f)
+    }
+
+    /** 上游：取已装（或内置）瞄具的 idle_scope_height_adjust，未装瞄具为 0。 */
+    private fun resolveIdleScopeHeightAdjust(stack: net.minecraft.item.ItemStack): Float {
+        val iGun = stack.item as? IGun ?: return 0.0f
+        var scopeItem = iGun.getAttachment(stack, AttachmentType.SCOPE)
+        if (scopeItem.isEmpty) {
+            scopeItem = iGun.getBuiltinAttachment(stack, AttachmentType.SCOPE)
+        }
+        if (scopeItem.isEmpty) {
+            return 0.0f
+        }
+        val iAttachment = IAttachment.getIAttachmentOrNull(scopeItem) ?: return 0.0f
+        return TACZClientAssetManager.getAttachmentIndex(iAttachment.getAttachmentId(scopeItem))?.idleScopeHeightAdjust ?: 0.0f
     }
 
     private fun resolveAimingView(

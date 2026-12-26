@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.event
 
 import com.tacz.legacy.client.model.bedrock.BedrockPart
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsPath
 import org.joml.Matrix4f
 import org.joml.Quaternionf
 import org.joml.Vector3f
@@ -125,6 +126,35 @@ internal object FirstPersonRenderMatrices {
         return Matrix4f()
             .translation(blendedTranslation)
             .rotate(blendedRotation)
+    }
+
+    /**
+     * 上游 1.2.0：旋转按 rotation 曲线插值后，位移各轴再按自己的曲线补到同一瞄准终点。
+     * transform 的位移此时已是 idle + (aim - idle) * rotationProgress * weight。
+     */
+    internal fun applyAdsPathTranslation(
+        transform: Matrix4f,
+        idleMatrix: Matrix4f,
+        aimingMatrix: Matrix4f,
+        adsPath: AdsPath?,
+        pathProgress: Float,
+        rotationProgress: Float,
+        positioningWeight: Float,
+    ) {
+        if (adsPath == null) {
+            return
+        }
+        transform.m30(transform.m30() + (aimingMatrix.m30() - idleMatrix.m30()) * (adsPath.x(pathProgress) - rotationProgress) * positioningWeight)
+        transform.m31(transform.m31() + (aimingMatrix.m31() - idleMatrix.m31()) * (adsPath.y(pathProgress) - rotationProgress) * positioningWeight)
+        transform.m32(transform.m32() + (aimingMatrix.m32() - idleMatrix.m32()) * (adsPath.z(pathProgress) - rotationProgress) * positioningWeight)
+    }
+
+    /** 上游 idle_scope_height_adjust：未开镜时把枪抬高（像素/16），按高度进度逐渐归零。 */
+    internal fun applyIdleScopeHeightAdjust(transform: Matrix4f, adjustPixels: Float, heightProgress: Float) {
+        if (adjustPixels == 0.0f) {
+            return
+        }
+        transform.m31(transform.m31() + adjustPixels / 16.0f * (1.0f - heightProgress))
     }
 
     internal fun isFinite(matrix: Matrix4f): Boolean {
