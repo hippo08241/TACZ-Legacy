@@ -20,7 +20,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4도 같은 방�
 | P2 | 건팩 데이터 로딩 (공통·클라이언트) + 기본 팩 1.1.8 | `resource`, `client/resource` | 완료, master 병합 |
 | P3 | 아이템·NBT·툴팁 | `item`, `api/item` | 완료, master 병합 |
 | P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료, master 병합 |
-| P5 | 탄환·피해·폭발 | `EntityKineticBullet` | |
+| P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료 (`refactor/p5-bullet`) |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | |
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | |
@@ -220,4 +220,51 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4도 같은 방�
   원작 동작, 점검의 빈 탄창 애니메이션(`inspect_empty`)·효과음 비교.
 - **P7/P8**: 1.2.0 부착물 툴팁의 소염/소연, 거리계, 화기관제, 열화상, 탄수 표시(기능과 함께).
 - **낮은 우선순위**: `System.currentTimeMillis` 대신 단조 시계 사용.
+
+## P5 결과
+
+기준: 원작 1.2.0-hotfix. 사용자 결정: 피해 이름은 SRP 적응 호환을 위해 탄약별로 유지, 발사체 피해 표시는 원작처럼 제거,
+유리 파괴의 영역 보호 검사는 유지.
+
+### 수정한 것
+- **넉백**: 총알의 넉백 값으로 바닐라 피격 넉백(0.4)을 교체(원작 `KnockbackChange`). 기본 팩 대부분의 총은 0이라
+  이제 맞아도 밀리지 않음. 포트 전용 추가 밀어내기 제거.
+- **히트박스**: 사방 0.3 확대를 없애고 원작 `HitboxHelper`(실제 크기 + 이동 보정 + PvP 지연 보정). 쓰러지는 중인 생물,
+  관전자, 자기 탈것·동승자는 총알을 막지 않음. 헤드샷은 눈높이 ±0.25 높이만 봄.
+- **폭발**: 피해가 반경에서 0(이전: 반경 두 배까지). 생물은 히트박스 15개 지점 중 보이는 가장 가까운 점 기준,
+  넉백 배율 2배(원작 공식). 직격 후 폭발 전 무적 시간 초기화(RPG 직격 시 폭발 피해가 막히던 문제).
+- **피해 소스**: 사망 메시지 `death.attack.tacz.bullet`(이전: 번역 없는 키), 발사체 피해 아님, 허기 0.05.
+- **블록**: 유리 파괴 목록(`DestroyBlocks`, 기본 `#blockGlass`·`#paneGlass` — 나뭇잎 제외)과 경도 기준,
+  `PassThroughBlocks` 실제 적용, 점화는 불을 놓을 수 있는 자리에만, 탄착 효과 전송 거리 설정.
+- **이벤트**: `EntityHurtByGunEvent.Pre`(취소·수정 가능), `AmmoHitBlockEvent`, 피격/처치 이벤트는 생물에게만·막혀도 발생.
+- **총알 엔티티**: 저장하지 않음, 위치 동기화 5틱, 화염 면역. 표적 수레는 한 발에 한 번 처리·폭발 면역·소리 거리 설정.
+- **설정 연결**: `ServerHitbox*`, `ExplosiveAmmoFire`, `ExplosiveAmmoVisibleDistance`, `PassThroughBlocks`(설정만 있던 것),
+  1.2.0 추가 설정 `IgnoreTeamFriendlyFire`, `BulletDamageIgnoreList`, `DestroyBlocks`, `DestroyBlockHardnessThreshold`,
+  `BulletHitBlockEffectSendDistance`, `UseHipFireInaccuracyWhileAirborne`.
+- **P4에서 빠진 것**: `GunFirePostEvent`, `GunFinishReloadEvent`, 부활 자동 재장전(`AutoReloadWhenRespawn`),
+  서버에서 플레이어가 걸으면서 쏴도 서 있는 탄퍼짐이던 문제(서버 플레이어의 motion이 0).
+
+### 원작과 일부러 다르게 둔 것
+- 피해 이름 `tacz_bullet_<탄약>`(SRP 적응 호환). 사망 메시지만 원작 키.
+- 유리 파괴 시 영역 보호 검사(`BreakEvent`, 스폰 보호, 모험 모드, `mobGriefing`). 원작은 바로 부숨.
+- 엔더맨 순간이동 회피 목록(`TeleportDodgeEntityIds`): 1.12 엔더맨은 간접 피해를 모두 피해서 필요.
+  원작의 피해 유형 태그(`use_magic/void_damage_on`, `pretend_melee_damage_on`)는 1.12에 엔티티 태그가 없어 대응하지 않음.
+- 다중 부위 대상(엔더 드래곤 등)은 한 발·한 폭발에 한 번만, `ProjectileImpactEvent` 발생, 방어 관통 비율 중 0인 부분은
+  피해 처리를 생략(피격음·넉백이 두 번 나는 것 방지).
+- 1.12에는 블록 태그가 없어 블록 목록의 `#이름`은 광석 사전 이름.
+- 플레이어 위치 기록은 지연 보정 설정과 무관하게 항상 함(원작은 끄면 서버가 플레이어를 항상 정지 상태로 봄).
+
+### 확인 결과 문제없음
+- 유닛 테스트 366개 통과(피해 소스, 넉백, 히트박스, 헤드샷, 팀·무시 목록, 폭발 거리, 블록 목록·레이 트레이스).
+- 하네스: 기본 시나리오 + 명중 표적(좀비 피그맨 처치, RPG 폭발), 서바이벌+실탄 재장전 정상.
+- 전용 서버에서 콘솔로 표적과 총알을 소환: 돼지 4 피해·넉백 없음, 좀비 직격+폭발 피해·폭발 넉백, 오류 없음.
+
+### 다른 파트로 넘긴 것
+- **P8**: 탄약·총별 탄흔과 탄착 파티클(원작은 메시지에 탄약·총·디스플레이 ID를 실어 보냄), RPG 연기 궤적(`particle`),
+  물속 거품, 피격 화면 흔들림(`hurt_bob_tweak_multiplier`).
+- **P10**: 표적 수레 피해 표시는 포트 클라이언트가 일정 시간 누적해서 보여 줌(원작은 한 발씩).
+- **P11**: 표적 블록(앞면만 반응, 피해 메시지, 소리 거리), 총기 거치대 목록 설정(`GunPegboard*`).
+- **P6**: 차지 사격 피해·탄속 배율, 포복 시야 각도 설정(`CrawlMaxUp/DownAngle`).
+- **해당 기능 파트**: 총소리 몹 어그로 설정 3종, 클라이언트 건팩 다운로드 URL.
+- **낮은 우선순위(기본 팩 미사용)**: 스크립트 `modify_property` 훅, `/tacz debug`, 공허 피해 대상 설정.
 
