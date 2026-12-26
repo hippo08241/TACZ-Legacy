@@ -9,13 +9,16 @@
 4. 보고 후, 동작을 유지하는 정리와 버그 수정을 커밋을 나눠 진행한다.
 5. 유닛 테스트, 테스트 하네스, (필요하면) 전용 서버 부팅·실제 접속, 스크린샷으로 검증한다.
 
+파트별 작업 브랜치(`refactor/p*`)는 끝나면 master에 합친다. P1~P3와 기본 팩 1.1.8 교체는 master에
+fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로).
+
 ## 파트 구분
 
 | # | 파트 | 원작 대응 | 상태 |
 |---|---|---|---|
-| P1 | 부트스트랩·설정·등록·네트워크 채널 | `GunMod`, `init`, `config`, `network`, `command` | 완료 (`refactor/p1-bootstrap-config-network`) |
-| P2 | 건팩 데이터 로딩 (공통·클라이언트) | `resource`, `client/resource` | 완료 (`refactor/p2-gunpack-resources`) |
-| P3 | 아이템·NBT·툴팁 | `item`, `api/item` | |
+| P1 | 부트스트랩·설정·등록·네트워크 채널 | `GunMod`, `init`, `config`, `network`, `command` | 완료, master 병합 |
+| P2 | 건팩 데이터 로딩 (공통·클라이언트) + 기본 팩 1.1.8 | `resource`, `client/resource` | 완료, master 병합 |
+| P3 | 아이템·NBT·툴팁 | `item`, `api/item` | 완료, master 병합 |
 | P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | |
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | |
@@ -98,7 +101,7 @@
   애니메이션 키프레임이 조각 사운드를 재생하는 구조). 원작이 이 항목을 어떻게 쓰는지 확인 필요.
 - 기본 팩 교체는 아래 "기본 팩 1.1.8 교체" 참고.
 
-## 기본 팩 1.1.8 교체 (`refactor/p2b-default-pack-1.1.8`)
+## 기본 팩 1.1.8 교체
 
 원작 1.2.0-hotfix에 동봉된 팩(1.1.8)으로 교체했다. 기존 팩은 원작 1.1.7-hotfix와 줄바꿈만 달랐다
 (포트에서 고친 팩 파일 없음). 총 47→70정(기존 ID 유지), 부착물 96→128.
@@ -123,7 +126,7 @@
   `tacz_loot_injectors`. 1.1.8에서 라이플용 사이트 4종의 제작법이 빠졌으므로(원작은 어댑터로 대체) 어댑터 구현 전까지
   라이플에 권총 사이트를 달면 높이가 맞지 않을 수 있다.
 
-## P3 결과 (`refactor/p3-items`)
+## P3 결과
 
 기준: 원작 1.2.0-hotfix. 포트에만 있던 기능은 원작과 같게 하기로 결정(사용자).
 
