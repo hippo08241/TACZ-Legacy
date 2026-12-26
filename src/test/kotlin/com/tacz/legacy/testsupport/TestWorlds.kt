@@ -15,7 +15,7 @@ import net.minecraft.world.storage.WorldInfo
 import java.util.UUID
 
 /** 单元测试用的空世界：没有区块，只用来构造实体。 */
-internal class TestWorld(remote: Boolean = false) : World(
+internal open class TestWorld(remote: Boolean = false) : World(
     SaveHandlerMP(),
     WorldInfo(WorldSettings(0L, GameType.SURVIVAL, false, false, WorldType.DEFAULT), "tacz_test"),
     WorldProviderSurface(),

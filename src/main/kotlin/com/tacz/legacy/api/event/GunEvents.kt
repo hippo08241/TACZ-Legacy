@@ -1,10 +1,13 @@
 package com.tacz.legacy.api.event
 
+import net.minecraft.block.state.IBlockState
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.item.ItemStack
 import net.minecraft.util.DamageSource
 import net.minecraft.util.ResourceLocation
+import net.minecraft.util.math.RayTraceResult
+import net.minecraft.world.World
 import net.minecraftforge.fml.common.eventhandler.Cancelable
 import net.minecraftforge.fml.common.eventhandler.Event
 import net.minecraftforge.fml.relauncher.Side
@@ -184,3 +187,16 @@ public class EntityKillByGunEvent(
     public val amount: Float
         get() = if (isHeadShot) baseDamage * headShotMultiplier else baseDamage
 }
+
+/**
+ * 子弹命中方块时、在原版命中处理（靶子等）、爆炸与弹孔之前触发（上游 AmmoHitBlockEvent，仅服务端）。
+ * 取消后子弹不处理这次命中，继续飞行（穿过该方块）。
+ */
+@Cancelable
+public class AmmoHitBlockEvent(
+    public val world: World,
+    public val hitResult: RayTraceResult,
+    public val state: IBlockState,
+    public val ammo: Entity,
+) : Event()
+

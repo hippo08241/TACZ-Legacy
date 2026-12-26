@@ -145,6 +145,10 @@ internal object ConfigDefinitions {
             ServerConfigValues::headShotAabb,
         ),
         IntOption("AmmoBoxStackSize", "misc", "The maximum stack size of ammo that the ammo box can hold.", ServerConfigValues::ammoBoxStackSize, 1, Int.MAX_VALUE),
+        IntOption(
+            "BulletHitBlockEffectSendDistance", "misc", "The farthest distance for the server to send bullet hit block effect packets, 0 means no limit.",
+            ServerConfigValues::bulletHitBlockEffectSendDistance, 0, Int.MAX_VALUE,
+        ),
         BooleanOption(
             "EnableCrawl", "misc", "Whether or not players are allowed to use the crawl feature. Requires the Aqua Acrobatics mod for the crawling pose.",
             ServerConfigValues::enableCrawl,

@@ -83,6 +83,7 @@ internal data class ServerConfigValues(
     var weightSpeedMultiplier: Double = 0.015,
     var headShotAabb: List<String> = emptyList(),
     var ammoBoxStackSize: Int = 3,
+    var bulletHitBlockEffectSendDistance: Int = 128,
     var enableCrawl: Boolean = true,
     var enableCrawlWithoutGun: Boolean = true,
 )

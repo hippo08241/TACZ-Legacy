@@ -2,6 +2,7 @@ package com.tacz.legacy.common.entity
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.KnockBackModifier
+import com.tacz.legacy.api.event.AmmoHitBlockEvent
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.event.GunDamageSourcePart
 import com.tacz.legacy.api.event.EntityKillByGunEvent
@@ -17,11 +18,6 @@ import com.tacz.legacy.common.network.message.event.ServerMessageBulletHitBlock
 import com.tacz.legacy.common.network.message.event.ServerMessageGunHurt
 import com.tacz.legacy.common.network.message.event.ServerMessageGunKill
 import io.netty.buffer.ByteBuf
-import net.minecraft.block.BlockGlass
-import net.minecraft.block.BlockLeaves
-import net.minecraft.block.BlockPane
-import net.minecraft.block.BlockStainedGlass
-import net.minecraft.block.material.Material
 import net.minecraft.block.state.IBlockState
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityList
@@ -85,7 +81,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         private const val DEFAULT_FORWARD_COMPONENT = 8.0
         private const val DEFAULT_INACCURACY_SCALE = 0.007499999832361937
         private const val FOCUSED_SMOKE_BULLET_SPEED_MULTIPLIER_PROPERTY = "tacz.focusedSmoke.bulletSpeedMultiplier"
-        private const val BLOCK_HIT_EFFECT_RANGE = 64.0
 
         internal fun computeShotDirection(pitch: Double, yaw: Double, spreadX: Double, spreadY: Double): Vec3d {
             val direction = Vector3d(spreadX, spreadY, DEFAULT_FORWARD_COMPONENT)
@@ -390,29 +385,36 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 val hitPos = result.hitVec ?: Vec3d(posX, posY, posZ)
                 val blockPos = result.blockPos
                 val state = world.getBlockState(blockPos)
+                // 先发事件，其他模组可以取消这次命中（子弹继续飞行），与上游一致
+                if (MinecraftForge.EVENT_BUS.post(AmmoHitBlockEvent(world, result, state, this))) {
+                    return
+                }
+                // DestroyGlass：击碎 DestroyBlocks 里的方块（不掉落），子弹仍然停在这里
+                val destroyed = tryBreakFragileBlock(blockPos, state)
                 (state.block as? LegacyTargetBlock)?.onBulletHit(world, blockPos, state)
                 if (hasExplosion) {
                     triggerExplosion(hitPos)
+                    // 爆炸直接结束不留弹孔
                     setDead()
                     return
                 }
-                if (tryBreakFragileBlock(blockPos, state)) {
-                    // destroyBlock 已经播放了破碎粒子与音效
-                    setDead()
-                    return
+                // 弹孔与点燃特效；方块已被击碎时客户端也不会显示，干脆不发
+                if (!destroyed) {
+                    sendHitBlockEffect(ServerMessageBulletHitBlock(blockPos, result.sideHit, hitPos.x, hitPos.y, hitPos.z), hitPos)
                 }
-                TACZNetworkHandler.sendToAllAround(
-                    ServerMessageBulletHitBlock(blockPos, result.sideHit, hitPos.x, hitPos.y, hitPos.z),
-                    world.provider.dimension,
-                    hitPos.x,
-                    hitPos.y,
-                    hitPos.z,
-                    BLOCK_HIT_EFFECT_RANGE,
-                )
-                if (igniteBlock && thrower != null) {
-                    val pos = result.blockPos.offset(result.sideHit)
-                    if (world.isAirBlock(pos) && LegacyConfigManager.common.igniteBlock) {
-                        world.setBlockState(pos, Blocks.FIRE.defaultState)
+                val worldServer = world as? WorldServer
+                if (igniteBlock) {
+                    worldServer?.spawnParticle(EnumParticleTypes.LAVA, hitPos.x, hitPos.y, hitPos.z, 1, 0.0, 0.0, 0.0, 0.0)
+                }
+                if (igniteBlock && LegacyConfigManager.common.igniteBlock) {
+                    val firePos = blockPos.offset(result.sideHit)
+                    if (world.isAirBlock(firePos) && Blocks.FIRE.canPlaceBlockAt(world, firePos)) {
+                        world.setBlockState(firePos, Blocks.FIRE.defaultState, 11)
+                        worldServer?.spawnParticle(
+                            EnumParticleTypes.LAVA,
+                            hitPos.x - 1.0 + rand.nextDouble() * 2.0, hitPos.y, hitPos.z - 1.0 + rand.nextDouble() * 2.0,
+                            4, 0.0, 0.0, 0.0, 0.0,
+                        )
                     }
                 }
                 setDead()
@@ -422,17 +424,19 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     /**
-     * 玻璃、玻璃板、树叶等易碎方块被子弹直接击碎（受 DestroyGlass 配置控制）。
-     * 玩家射手会触发 BreakEvent 以兼容领地保护，非玩家射手遵循 mobGriefing。
+     * DestroyGlass：DestroyBlocks 里、硬度不超过 DestroyBlockHardnessThreshold 的方块被子弹直接击碎（不掉落），与上游一致。
+     * 与上游不同的是保留了领地保护检查：玩家射手会触发 BreakEvent（并检查出生点保护、冒险模式），
+     * 非玩家射手遵循 mobGriefing。
      */
     private fun tryBreakFragileBlock(blockPos: BlockPos, state: IBlockState): Boolean {
         if (!LegacyConfigManager.common.destroyGlass) {
             return false
         }
-        if (!isFragileBlock(state)) {
+        val hardness = state.getBlockHardness(world, blockPos)
+        if (hardness < 0.0f || hardness > LegacyConfigManager.common.destroyBlockHardnessThreshold) {
             return false
         }
-        if (state.getBlockHardness(world, blockPos) < 0.0f) {
+        if (!BulletBlockRules.canDestroy(state)) {
             return false
         }
         val shooter = thrower
@@ -449,12 +453,19 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         return world.destroyBlock(blockPos, false)
     }
 
-    private fun isFragileBlock(state: IBlockState): Boolean {
-        val block = state.block
-        return block is BlockGlass ||
-            block is BlockStainedGlass ||
-            (block is BlockPane && state.material == Material.GLASS) ||
-            block is BlockLeaves
+    /** 弹孔效果发给 BulletHitBlockEffectSendDistance 范围内的玩家，射手本人总是能收到（上游 sendBulletHitBlockEffect） */
+    private fun sendHitBlockEffect(message: ServerMessageBulletHitBlock, hitPos: Vec3d) {
+        val worldServer = world as? WorldServer ?: return
+        val maxDistance = LegacyConfigManager.server.bulletHitBlockEffectSendDistance
+        val maxDistanceSq = maxDistance.toDouble() * maxDistance.toDouble()
+        val owner = thrower
+        for (player in worldServer.playerEntities) {
+            val playerMP = player as? EntityPlayerMP ?: continue
+            if (maxDistance > 0 && playerMP !== owner && playerMP.getDistanceSq(hitPos.x, hitPos.y, hitPos.z) > maxDistanceSq) {
+                continue
+            }
+            TACZNetworkHandler.sendToPlayer(message, playerMP)
+        }
     }
 
     override fun writeEntityToNBT(compound: NBTTagCompound) {
@@ -611,7 +622,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             var endVec = Vec3d(posX + motionX, posY + motionY, posZ + motionZ)
 
             // 方块碰撞
-            val blockResult = world.rayTraceBlocks(startVec, endVec, false, true, false)
+            // 方块碰撞（跳过 PassThroughBlocks，上游 BlockRayTrace）
+            val blockResult = BulletBlockRayTrace.rayTraceBlocks(world, startVec, endVec)
             if (blockResult != null && blockResult.typeOfHit == RayTraceResult.Type.BLOCK) {
                 endVec = blockResult.hitVec
             }
