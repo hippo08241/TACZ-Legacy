@@ -4,6 +4,7 @@ import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.client.other.KeepingItemRenderer;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.client.gameplay.AimSensitivityHooks;
+import com.tacz.legacy.client.renderer.other.GunHurtBobTweak;
 import com.tacz.legacy.client.event.FirstPersonFovHooks;
 import com.tacz.legacy.common.config.LegacyConfigManager;
 import net.minecraft.client.Minecraft;
@@ -16,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -50,6 +52,20 @@ public abstract class EntityRendererMixin {
     private void tacz$applyGunScopeFov(float partialTicks, boolean useFOVSetting, CallbackInfoReturnable<Float> cir) {
         float resolved = FirstPersonFovHooks.applyFovModifier(cir.getReturnValue(), partialTicks, useFOVSetting);
         cir.setReturnValue(resolved);
+    }
+
+    /**
+     * 被子弹击中时按开枪那把枪的 hurt_bob_tweak_multiplier 代替原版受伤晃动（上游 GameRendererMixin#onBobHurt）。
+     */
+    @Inject(method = "hurtCameraEffect", at = @At("HEAD"), cancellable = true)
+    private void tacz$gunHurtBobTweak(float partialTicks, CallbackInfo ci) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.getRenderViewEntity() instanceof EntityPlayerSP) {
+            EntityPlayerSP player = (EntityPlayerSP) mc.getRenderViewEntity();
+            if (player.getHealth() > 0.0F && GunHurtBobTweak.apply(player, partialTicks)) {
+                ci.cancel();
+            }
+        }
     }
 
     /**

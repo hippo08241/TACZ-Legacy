@@ -81,6 +81,7 @@ internal class ClientProxy : CommonProxy() {
         // Forge 1.12 only scans static subscribers when registering the class itself.
         MinecraftForge.EVENT_BUS.register(FirstPersonRenderGunEvent::class.java)
         MinecraftForge.EVENT_BUS.register(TACZCameraRecoilHandler::class.java)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.renderer.other.GunHurtBobTweak::class.java)
     }
 
     override fun preInit(): Unit {

@@ -101,6 +101,8 @@ public class GunCombatData private constructor(
     public val bulletData: BulletCombatData,
     /** 各开火模式的蓄力配置（上游 1.2.0 `charging`），没有的模式不蓄力 */
     public val chargeData: Map<com.tacz.legacy.api.item.gun.FireMode, GunChargeData> = emptyMap(),
+    /** 被这把枪击中时受伤晃动的倍率（上游 hurt_bob_tweak_multiplier，1 为原版，0 不晃动，默认 0.05） */
+    public val hurtBobTweakMultiplier: Float = 0.05f,
 ) {
     /** 当前开火模式的蓄力配置（上游 GunData.getChargeData），没有时为 null */
     public fun getChargeData(fireMode: com.tacz.legacy.api.item.gun.FireMode): GunChargeData? = chargeData[fireMode]
@@ -347,6 +349,7 @@ public class GunCombatData private constructor(
                 meleeData = meleeData,
                 bulletData = bulletCombatData,
                 chargeData = GunChargeData.parseMap(raw.get("charging")?.takeIf { it.isJsonObject }?.asJsonObject),
+                hurtBobTweakMultiplier = raw.getAsJsonPrimitive("hurt_bob_tweak_multiplier")?.asFloat ?: 0.05f,
             )
         }
     }
