@@ -1957,6 +1957,20 @@ internal object FocusedSmokeClientHooks {
         pitch: Float = player.rotationPitch,
         yaw: Float = player.rotationYaw,
     ): ShootResult {
+        // 有蓄力配置的开火模式（如 1.2.0 的左轮）要先蓄力：相当于一直按住扳机直到允许开火
+        var charged = false
+        for (i in 0 until 40) {
+            if (LegacyClientShootCoordinator.chargeShoot(player, operator, true)) {
+                charged = true
+                break
+            }
+        }
+        if (!charged) {
+            return ShootResult.COOL_DOWN
+        }
+        if (LegacyClientShootCoordinator.chargeProgress > 0f) {
+            TACZLegacy.logger.info("[FocusedSmoke] CHARGE_READY progress={}", LegacyClientShootCoordinator.chargeProgress)
+        }
         return LegacyClientShootCoordinator.attemptShoot(player, operator, pitch, yaw, triggerAnimation = true)
     }
 
