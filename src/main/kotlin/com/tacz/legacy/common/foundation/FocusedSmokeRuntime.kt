@@ -257,6 +257,7 @@ internal object FocusedSmokeRuntime {
     private const val EXPLOSIVE_GUN_PROPERTY: String = "tacz.focusedSmoke.explosiveGun"
     private const val DISABLE_EXPLOSIVE_PROPERTY: String = "tacz.focusedSmoke.disableExplosive"
     private const val DISABLE_ATTACHMENTS_PROPERTY: String = "tacz.focusedSmoke.disableAttachments"
+    private const val ATTACHMENTS_PROPERTY: String = "tacz.focusedSmoke.attachments"
     private const val REFIT_PREVIEW_PROPERTY: String = "tacz.focusedSmoke.refitPreview"
     private const val REFIT_ATTACHMENT_PROPERTY: String = "tacz.focusedSmoke.refitAttachment"
     private const val AUTO_AIM_PROPERTY: String = "tacz.focusedSmoke.autoAim"
@@ -394,6 +395,12 @@ internal object FocusedSmokeRuntime {
 
     internal val disableAttachments: Boolean
         get() = System.getProperty(DISABLE_ATTACHMENTS_PROPERTY, "false").toBoolean()
+
+    /** 逗号分隔的部件 ID，替换自动选择的部件（例如热成像瞄具）。 */
+    internal val forcedAttachmentIds: List<ResourceLocation>
+        get() = System.getProperty(ATTACHMENTS_PROPERTY, "")
+            .split(',')
+            .mapNotNull { parseResourceLocation(it.trim()) }
 
     internal val refitPreviewEnabled: Boolean
         get() = System.getProperty(REFIT_PREVIEW_PROPERTY, "false").toBoolean()
@@ -582,6 +589,12 @@ internal object FocusedSmokeRuntime {
                     regularDisplay = FocusedSmokePlanner.describeGunDisplay(snapshot, forcedRegular),
                 )
             }
+        }
+
+        val forcedAttachments = forcedAttachmentIds
+        if (forcedAttachments.isNotEmpty()) {
+            logOnce("forced-attachments", "ATTACHMENTS_OVERRIDE ids=${forcedAttachments.joinToString(",")}")
+            updatedPlan = updatedPlan.copy(attachmentIds = forcedAttachments)
         }
 
         if (disableExplosive) {

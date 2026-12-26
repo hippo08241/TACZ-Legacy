@@ -330,6 +330,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.holdAimAfterPass=${FOCUSED_SMOKE_HOLD_AIM_AFTER_PASS:-false}"
   "-Dtacz.focusedSmoke.particleTimeScale=${FOCUSED_SMOKE_PARTICLE_TIME_SCALE:-1}"
   "-Dtacz.focusedSmoke.lookPitch=${FOCUSED_SMOKE_LOOK_PITCH:-}"
+  "-Dtacz.focusedSmoke.attachments=${FOCUSED_SMOKE_ATTACHMENTS:-}"
   "-Dtacz.focusedSmoke.passAfterRefit=${PASS_AFTER_REFIT}"
   "-Dtacz.focusedSmoke.skipInspect=${SKIP_INSPECT}"
   "-Dtacz.focusedSmoke.skipReload=${SKIP_RELOAD}"
