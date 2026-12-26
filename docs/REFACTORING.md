@@ -21,7 +21,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P3 | 아이템·NBT·툴팁 | `item`, `api/item` | 완료, master 병합 |
 | P4 | 사격자 상태(서버 권위) + 패킷 | `entity/shooter`, `network` | 완료, master 병합 |
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료, master 병합 |
-| P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, 병합 대기 (`refactor/p6-client-input`) |
+| P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, master 병합 |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | |
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | |
 | P9 | 사운드 | `client/sound` | |
