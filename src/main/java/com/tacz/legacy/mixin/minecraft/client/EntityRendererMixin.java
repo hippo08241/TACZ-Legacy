@@ -3,6 +3,7 @@ package com.tacz.legacy.mixin.minecraft.client;
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.client.other.KeepingItemRenderer;
 import com.tacz.legacy.api.item.IGun;
+import com.tacz.legacy.client.gameplay.AimSensitivityHooks;
 import com.tacz.legacy.client.event.FirstPersonFovHooks;
 import com.tacz.legacy.common.config.LegacyConfigManager;
 import net.minecraft.client.Minecraft;
@@ -79,6 +80,30 @@ public abstract class EntityRendererMixin {
             TACZLegacy.logger.info("[FocusedSmoke] HURT_TILT_SCALED angle={} scaled={}", angle, scaled);
         }
         return scaled;
+    }
+
+    /**
+     * 持枪时按开镜倍率修正鼠标灵敏度、趴下时限制俯仰角（上游 MouseHandlerMixin#reduceSensitivity）。
+     * updateCameraAndRender 中普通与平滑镜头两处 EntityPlayerSP#turn 调用都会修改。
+     */
+    @ModifyArg(
+            method = "updateCameraAndRender",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;turn(FF)V"),
+            index = 0
+    )
+    private float tacz$scaleTurnYaw(float yaw) {
+        EntityPlayerSP player = Minecraft.getMinecraft().player;
+        return player == null ? yaw : AimSensitivityHooks.modifyYaw(player, yaw);
+    }
+
+    @ModifyArg(
+            method = "updateCameraAndRender",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/EntityPlayerSP;turn(FF)V"),
+            index = 1
+    )
+    private float tacz$scaleTurnPitch(float pitch) {
+        EntityPlayerSP player = Minecraft.getMinecraft().player;
+        return player == null ? pitch : AimSensitivityHooks.modifyPitch(player, pitch);
     }
 
     private static final boolean tacz$focusedSmoke = Boolean.getBoolean("tacz.focusedSmoke");

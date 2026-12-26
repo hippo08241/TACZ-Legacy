@@ -157,6 +157,15 @@ internal object ConfigDefinitions {
             "EnableCrawlWithoutGun", "misc", "Allow players to crawl without holding a TACZ gun. EnableCrawl must also be enabled.",
             ServerConfigValues::enableCrawlWithoutGun,
         ),
+        FloatOption(
+            "CrawlMaxUpAngle", "misc",
+            "Maximum upward look angle in degrees while crawling with a gun. Set both crawl angle limits to 90 for the full vanilla pitch range.",
+            ServerConfigValues::crawlMaxUpAngle, 0.0f, 90.0f,
+        ),
+        FloatOption(
+            "CrawlMaxDownAngle", "misc", "Maximum downward look angle in degrees while crawling with a gun.",
+            ServerConfigValues::crawlMaxDownAngle, 0.0f, 90.0f,
+        ),
         BooleanOption(
             "UseHipFireInaccuracyWhileAirborne", "misc",
             "Use only move or stand hip-fire inaccuracy while not on the ground, including jumping and falling. Ignore aiming, prone, and sneaking inaccuracy.",

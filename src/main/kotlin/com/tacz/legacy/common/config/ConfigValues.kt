@@ -87,4 +87,6 @@ internal data class ServerConfigValues(
     var useHipFireInaccuracyWhileAirborne: Boolean = false,
     var enableCrawl: Boolean = true,
     var enableCrawlWithoutGun: Boolean = true,
+    var crawlMaxUpAngle: Double = 45.0,
+    var crawlMaxDownAngle: Double = 30.0,
 )
