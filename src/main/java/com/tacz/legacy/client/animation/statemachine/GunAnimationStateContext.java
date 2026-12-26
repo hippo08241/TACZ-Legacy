@@ -6,6 +6,10 @@ import com.tacz.legacy.api.entity.ReloadState;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.item.attachment.AttachmentType;
 import com.tacz.legacy.api.item.gun.FireMode;
+import com.tacz.legacy.api.util.LuaNbtAccessor;
+import com.tacz.legacy.client.gameplay.ClientAmmoCount;
+import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator;
+import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.model.functional.ShellRender;
 import com.tacz.legacy.client.resource.GunDisplayInstance;
@@ -19,6 +23,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.MathHelper;
 import org.joml.Vector3f;
@@ -41,6 +46,7 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
     private @Nullable GunDisplayInstance display;
     private @Nullable GunCombatData gunData;
     private float walkDistAnchor = 0f;
+    private @Nullable LuaNbtAccessor nbtUtil;
 
     private <T> Optional<T> processGunData(java.util.function.BiFunction<IGun, GunDisplayInstance, T> processor) {
         if (iGun != null && display != null) {
@@ -101,7 +107,13 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator.INSTANCE.getClientLastShootTimestampMs();
     }
 
+    /** 当前枪械时间（毫秒），单人游戏暂停时不前进。不是 Unix 时间戳，需要真实时间用 {@link #getRealSystemTimestamp()} */
     public long getCurrentTimestamp() {
+        return System.currentTimeMillis();
+    }
+
+    /** 真实系统时间（Unix 毫秒时间戳），不受游戏暂停影响 */
+    public long getRealSystemTimestamp() {
         return System.currentTimeMillis();
     }
 
@@ -109,20 +121,25 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator.INSTANCE.adjustClientShootTimestamp(alpha);
     }
 
+    /** 弹匣中的弹药数（不含膛内）；背包直读的枪返回背包弹药数（上游一致） */
     public int getAmmoCount() {
-        return processGunData((iGun, display) -> iGun.getCurrentAmmoCount(currentGunItem)).orElse(0);
+        return processGunData((iGun, display) -> {
+            EntityPlayerSP player = Minecraft.getMinecraft().player;
+            if (iGun.useInventoryAmmo(currentGunItem) && player != null && player.getHeldItemMainhand() == currentGunItem) {
+                return ClientAmmoCount.getCached(player, currentGunItem);
+            }
+            return iGun.getCurrentAmmoCount(currentGunItem);
+        }).orElse(0);
     }
 
+    /** 弹匣容量（含扩容弹匣，不含膛内）。逐发装填的状态机用它计算要装几发 */
     public int getMaxAmmoCount() {
-        if (gunData != null) {
-            return gunData.getAmmoAmount();
-        }
-        return 0;
+        return processGunData((iGun, display) -> LegacyGunRefitRuntime.INSTANCE.computeAmmoCapacity(currentGunItem)).orElse(0);
     }
 
+    /** 持枪实体（或虚拟备弹）是否还有可消耗的弹药，创造模式恒为 true（上游读摄像机实体） */
     public boolean hasAmmoToConsume() {
-        // Simplified: check if player has any ammo
-        Boolean needCheck = processGunOperator(IGunOperator::needCheckAmmo).orElse(true);
+        Boolean needCheck = processCameraEntity(entity -> entity instanceof IGunOperator ? ((IGunOperator) entity).needCheckAmmo() : null).orElse(true);
         if (!needCheck) return true;
         if (iGun != null && iGun.useDummyAmmo(currentGunItem)) {
             return iGun.getDummyAmmoAmount(currentGunItem) > 0;
@@ -147,8 +164,13 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return processGunData((iGun, display) -> iGun.getFireMode(currentGunItem).ordinal()).orElse(0);
     }
 
+    /** 本地玩家的瞄准进度（0~1），在两个 tick 之间按 partialTicks 插值（上游 getClientAimingProgress） */
     public float getAimingProgress() {
-        return processGunOperator(op -> op.getSynAimingProgress()).orElse(0f);
+        return processGunOperator(op -> {
+            float prev = op.getDataHolder().prevAimingProgress;
+            float current = op.getSynAimingProgress();
+            return prev + (current - prev) * MathHelper.clamp(partialTicks, 0f, 1f);
+        }).orElse(0f);
     }
 
     public boolean isAiming() {
@@ -185,8 +207,10 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return processGunOperator(op -> com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator.isCharging()).orElse(false);
     }
 
+    /** 本地玩家的客户端射击冷却（毫秒），手里不是枪时为 -1 */
     public long getShootCoolDown() {
-        return processGunOperator(op -> op.getSynShootCoolDown()).orElse(0L);
+        EntityPlayerSP player = Minecraft.getMinecraft().player;
+        return player == null ? 0L : LegacyClientShootCoordinator.getClientShootCoolDownMs(player);
     }
 
     public int getReloadStateType() {
@@ -303,6 +327,15 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         return new LuaTable();
     }
 
+    /**
+     * 当前枪械物品的 NBT 访问器（上游 1.2.0）。只应读取：客户端改写 NBT 会与服务端不一致。
+     * 物品没有 NBT 时为 null。
+     */
+    @Nullable
+    public LuaNbtAccessor getNbtAccessor() {
+        return nbtUtil;
+    }
+
     public String getAttachment(String type) {
         try {
             AttachmentType t = AttachmentType.valueOf(type);
@@ -337,6 +370,10 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
             gunData = GunDataAccessor.getGunData(gunId);
         } else {
             gunData = null;
+        }
+        NBTTagCompound tag = currentGunItem.getTagCompound();
+        if (nbtUtil == null || tag == null || nbtUtil.nbt() != tag) {
+            nbtUtil = tag == null ? null : new LuaNbtAccessor(tag);
         }
     }
 

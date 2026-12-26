@@ -71,11 +71,15 @@ internal object LegacyClientGunAnimationDriver {
         return resolveMeleeAnimationInput(muzzleMelee, stockMelee, defaultAnimationType)
     }
 
+    /**
+     * @param partialTicks 渲染时传入当前帧的 partialTicks；客户端 tick 中的输入（开火、换弹等）传 null，
+     * 保留上一帧的值（上游这些输入不更新上下文），否则瞄准进度等插值会跳回 tick 起点
+     */
     internal fun prepareContext(
         stateMachine: AnimationStateMachine<GunAnimationStateContext>,
         stack: ItemStack,
         display: GunDisplayInstance?,
-        partialTicks: Float,
+        partialTicks: Float?,
     ): GunAnimationStateContext {
         var context = stateMachine.context
         if (context == null) {
@@ -84,7 +88,9 @@ internal object LegacyClientGunAnimationDriver {
         }
         context.setCurrentGunItem(stack)
         context.setDisplay(display)
-        context.setPartialTicks(partialTicks)
+        if (partialTicks != null) {
+            context.setPartialTicks(partialTicks)
+        }
         return context
     }
 
@@ -93,7 +99,7 @@ internal object LegacyClientGunAnimationDriver {
         input: String,
         stack: ItemStack,
         display: GunDisplayInstance?,
-        partialTicks: Float = 0f,
+        partialTicks: Float? = null,
     ): Boolean {
         if (!stateMachine.isInitialized) {
             return false
@@ -103,13 +109,13 @@ internal object LegacyClientGunAnimationDriver {
         return true
     }
 
-    internal fun triggerIfInitialized(stack: ItemStack, input: String, partialTicks: Float = 0f): Boolean {
+    internal fun triggerIfInitialized(stack: ItemStack, input: String, partialTicks: Float? = null): Boolean {
         val display = resolveDisplayInstance(stack) ?: return false
         val stateMachine = display.animationStateMachine ?: return false
         return trigger(stateMachine, input, stack, display, partialTicks)
     }
 
-    internal fun beginPutAway(stack: ItemStack, partialTicks: Float = 0f): Boolean {
+    internal fun beginPutAway(stack: ItemStack, partialTicks: Float? = null): Boolean {
         val display = resolveDisplayInstance(stack) ?: return false
         val stateMachine = display.animationStateMachine ?: return false
         if (!stateMachine.isInitialized) {

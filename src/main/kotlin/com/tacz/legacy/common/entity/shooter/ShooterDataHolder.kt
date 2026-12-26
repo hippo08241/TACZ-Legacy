@@ -18,6 +18,8 @@ public class ShooterDataHolder {
     @JvmField public var boltTimestamp: Long = -1L
     @JvmField public var isBolting: Boolean = false
     @JvmField public var aimingProgress: Float = 0f
+    /** 上一 tick 的瞄准进度（客户端插值用） */
+    @JvmField public var prevAimingProgress: Float = 0f
     @JvmField public var aimingTimestamp: Long = -1L
     @JvmField public var isAiming: Boolean = false
     @JvmField public var reloadTimestamp: Long = -1L
@@ -47,6 +49,7 @@ public class ShooterDataHolder {
         boltTimestamp = -1L
         isBolting = false
         aimingProgress = 0f
+        prevAimingProgress = 0f
         isAiming = false
         reloadTimestamp = -1L
         reloadStateType = ReloadState.StateType.NOT_RELOADING

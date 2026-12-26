@@ -50,9 +50,12 @@ public class LivingEntityAim(
      * 每 tick 更新瞄准进度（0.0 ~ 1.0）。
      */
     public fun tickAimingProgress() {
+        // 上一 tick 的进度，供客户端在两个 tick 之间插值（上游 LocalPlayerDataHolder.oldAimingProgress）
+        data.prevAimingProgress = data.aimingProgress
         val held = data.heldGun()
         if (held == null) {
             data.aimingProgress = 0f
+            data.prevAimingProgress = 0f
             return
         }
         // 上游客户端每 tick 检查：换弹/拉栓中且枪械要求退出瞄准时取消瞄准

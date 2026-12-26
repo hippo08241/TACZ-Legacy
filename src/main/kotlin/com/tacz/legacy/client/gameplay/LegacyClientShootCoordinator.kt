@@ -424,6 +424,15 @@ internal object LegacyClientShootCoordinator {
 
     private const val BUTTON_CLICK_GUARD_MS: Long = 50L
 
+    /** 客户端射击冷却（上游 IClientPlayerGunOperator.getClientShootCoolDown），手里不是枪时为 -1 */
+    @JvmStatic
+    fun getClientShootCoolDownMs(player: EntityPlayerSP): Long {
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: return -1L
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack)) ?: return -1L
+        return getClientShootCoolDown(stack, iGun, gunData)
+    }
+
     /** 冷却剩余不足这个值时接受射击请求并预约开火（上游固定为 1 tick）。 */
     internal const val SCHEDULE_WINDOW_MS: Long = 50L
 
