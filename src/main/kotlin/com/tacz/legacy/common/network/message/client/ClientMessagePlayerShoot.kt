@@ -6,6 +6,7 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import io.netty.buffer.ByteBuf
 import net.minecraft.entity.player.EntityPlayerMP
+import net.minecraft.network.play.server.SPacketSetSlot
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext
@@ -54,9 +55,10 @@ public class ClientMessagePlayerShoot() : IMessage, IMessageHandler<ClientMessag
                 )
             }
             if (result != com.tacz.legacy.api.entity.ShootResult.SUCCESS) {
-                // If shoot fails on server but client thought it succeeded (e.g. NETWORK_FAIL), 
-                // we must force sync the mainhand item to revert the client's local ammo deduction.
-                player.sendAllContents(player.openContainer, player.openContainer.inventory)
+                // 服务端拒绝射击时只重发主手那一格（窗口 -2 = 直接写玩家背包槽位），
+                // 把客户端可能已经预测改动的枪械 NBT 拉回服务端状态。原来每次失败都重发整个容器。
+                val slot = player.inventory.currentItem
+                player.connection.sendPacket(SPacketSetSlot(-2, slot, player.inventory.getStackInSlot(slot)))
             }
         }
         return null
