@@ -37,6 +37,9 @@ public class AttachmentDisplay {
     /** 安装此瞄具时是否显示枪上的导轨（mount 组）。自带导轨的瞄具设为 false（上游一致，默认 true） */
     @SerializedName("show_mount")
     private boolean showMount = true;
+    /** 未开镜时瞄具的高度补偿（模型像素单位，开镜过程中按 ads_path.y 逐渐归零）。 */
+    @SerializedName("idle_scope_height_adjust")
+    private float idleScopeHeightAdjust = 0;
 
     @Nullable
     @SerializedName("zoom")
@@ -94,6 +97,10 @@ public class AttachmentDisplay {
 
     public boolean isShowMount() {
         return showMount;
+    }
+
+    public float getIdleScopeHeightAdjust() {
+        return idleScopeHeightAdjust;
     }
 
     public boolean isShowMuzzle() {

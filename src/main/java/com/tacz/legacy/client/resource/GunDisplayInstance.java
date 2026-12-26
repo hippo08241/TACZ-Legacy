@@ -13,6 +13,9 @@ import com.tacz.legacy.client.model.BedrockAnimatedModel;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.resource.gltf.GltfAnimationData;
 import com.tacz.legacy.client.resource.pojo.animation.bedrock.BedrockAnimationFile;
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsFov;
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsPath;
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsPreset;
 import com.tacz.legacy.client.resource.pojo.display.gun.DefaultAnimationType;
 import com.tacz.legacy.client.resource.pojo.display.gun.AmmoCountStyle;
 import com.tacz.legacy.client.resource.pojo.display.gun.GunDisplay;
@@ -50,7 +53,10 @@ public class GunDisplayInstance {
     private @Nullable ShellEjection shellEjection;
     private ResourceLocation modelTexture;
     private float ironZoom = 1.2f;
+    private float modelFov = 70f;
     private float zoomModelFov = 70f;
+    private @Nullable AdsPath adsPath;
+    private @Nullable AdsFov adsFov;
     private boolean showCrosshair = false;
     private AmmoCountStyle ammoCountStyle = AmmoCountStyle.NORMAL;
     private @Nullable LaserConfig laserConfig;
@@ -70,7 +76,9 @@ public class GunDisplayInstance {
             instance.checkTextShow(display);
             instance.checkLaserConfig(display);
             instance.ironZoom = Math.max(display.getIronZoom(), 1.0f);
-            instance.zoomModelFov = Math.min(display.getZoomModelFov(), 70f);
+            instance.modelFov = display.getModelFov() <= 0 ? 70f : display.getModelFov();
+            instance.zoomModelFov = display.getZoomModelFov() <= 0 ? 70f : display.getZoomModelFov();
+            instance.checkAds(display, assets);
             instance.showCrosshair = display.isShowCrosshair();
             instance.ammoCountStyle = display.getAmmoCountStyle();
             return instance;
@@ -289,8 +297,41 @@ public class GunDisplayInstance {
         return ironZoom;
     }
 
+    public float getModelFov() {
+        return modelFov;
+    }
+
     public float getZoomModelFov() {
         return zoomModelFov;
+    }
+
+    /** 枪自身的 ads_path 优先，其次为预设；四条曲线都有效时才返回。 */
+    @Nullable
+    public AdsPath getAdsPath() {
+        return adsPath;
+    }
+
+    /** 枪自身的 ads_fov 优先，其次为预设。 */
+    @Nullable
+    public AdsFov getAdsFov() {
+        return adsFov;
+    }
+
+    private void checkAds(GunDisplay display, TACZClientAssetManager assets) {
+        ResourceLocation presetId = display.getAdsPreset();
+        ResourceLocation legacyId = TACZClientAssetManager.LEGACY_ADS_PRESET_ID;
+        AdsPreset preset = assets.getAdsPreset(presetId == null ? legacyId : presetId);
+        if (preset == null && presetId != null) {
+            TACZLegacy.logger.warn("Missing ADS preset {} referenced by gun display; falling back to {}", presetId, legacyId);
+            preset = assets.getAdsPreset(legacyId);
+        }
+        AdsPath path = display.getAdsPath();
+        if (path == null && preset != null) {
+            path = preset.getPath();
+        }
+        adsPath = path != null && path.isValid() ? path : null;
+        AdsFov fov = display.getAdsFov();
+        adsFov = fov != null ? fov : (preset == null ? null : preset.getFov());
     }
 
     public boolean isShowCrosshair() {

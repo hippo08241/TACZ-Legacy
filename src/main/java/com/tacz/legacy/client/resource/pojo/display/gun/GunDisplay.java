@@ -24,8 +24,19 @@ public class GunDisplay {
     private ResourceLocation modelTexture;
     @SerializedName("iron_zoom")
     private float ironZoom = 1.2f;
+    @SerializedName("model_fov")
+    private float modelFov = 70f;
     @SerializedName("zoom_model_fov")
     private float zoomModelFov = 70f;
+    @Nullable
+    @SerializedName("ads_path")
+    private AdsPath adsPath;
+    @Nullable
+    @SerializedName("ads_fov")
+    private AdsFov adsFov;
+    @Nullable
+    @SerializedName("ads_preset")
+    private ResourceLocation adsPreset;
     @Nullable
     @SerializedName("lod")
     private GunLod gunLod;
@@ -201,8 +212,27 @@ public class GunDisplay {
         return ironZoom;
     }
 
+    public float getModelFov() {
+        return modelFov;
+    }
+
     public float getZoomModelFov() {
         return zoomModelFov;
+    }
+
+    @Nullable
+    public AdsPath getAdsPath() {
+        return adsPath;
+    }
+
+    @Nullable
+    public AdsFov getAdsFov() {
+        return adsFov;
+    }
+
+    @Nullable
+    public ResourceLocation getAdsPreset() {
+        return adsPreset;
     }
 
     public boolean isShowCrosshair() {

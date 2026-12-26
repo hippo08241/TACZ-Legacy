@@ -20,6 +20,7 @@ import com.tacz.legacy.client.resource.pojo.animation.bedrock.SoundEffectKeyfram
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay
 import com.tacz.legacy.client.resource.pojo.display.block.BlockDisplay
+import com.tacz.legacy.client.resource.pojo.display.gun.AdsPreset
 import com.tacz.legacy.client.resource.pojo.display.gun.DefaultAnimationType
 import com.tacz.legacy.client.resource.pojo.display.gun.GunDisplay
 import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO
@@ -66,6 +67,11 @@ import javax.imageio.ImageIO
  */
 internal object TACZClientAssetManager {
     private val MARKER = MarkerManager.getMarker("TACZClientAssets")
+
+    /** 上游 GunDisplayInstance 在未指定 ads_preset 时使用的预设。 */
+    @JvmField
+    val LEGACY_ADS_PRESET_ID = ResourceLocation("tacz", "legacy")
+    private const val DEFAULT_PACK_CLASSPATH_ROOT = "assets/tacz/custom/tacz_default_gun"
     private val DEFAULT_RIFLE_ANIMATION_ID = ResourceLocation(TACZLegacy.MOD_ID, "rifle_default")
     private val DEFAULT_PISTOL_ANIMATION_ID = ResourceLocation(TACZLegacy.MOD_ID, "pistol_default")
 
@@ -138,6 +144,9 @@ internal object TACZClientAssetManager {
     /** Cached GunDisplayInstance objects, keyed by display ResourceLocation. */
     private val gunDisplayInstances = LinkedHashMap<ResourceLocation, GunDisplayInstance>()
 
+    /** ADS presets (assets/<ns>/ads_presets/<path>.json) keyed by preset id, e.g. tacz:renew. */
+    private val adsPresets = LinkedHashMap<ResourceLocation, AdsPreset>()
+
     /** Cached ClientAttachmentIndex objects, keyed by attachment ResourceLocation. */
     private val attachmentIndices = LinkedHashMap<ResourceLocation, ClientAttachmentIndex>()
 
@@ -162,6 +171,7 @@ internal object TACZClientAssetManager {
     fun getScript(id: ResourceLocation): LuaTable? = scripts[id]
     fun getGunDisplayInstance(displayId: ResourceLocation): GunDisplayInstance? = gunDisplayInstances[displayId]
     fun getAttachmentIndex(attachmentId: ResourceLocation): ClientAttachmentIndex? = attachmentIndices[attachmentId]
+    fun getAdsPreset(id: ResourceLocation): AdsPreset? = adsPresets[id]
     fun getAmmoShellRenderAsset(ammoId: ResourceLocation): ShellRenderAsset? {
         if (ammoShellRenderAssets.containsKey(ammoId)) {
             return ammoShellRenderAssets[ammoId]
@@ -283,6 +293,7 @@ internal object TACZClientAssetManager {
         GunPackSoundResourcePack.synchronize(soundResources, TACZAudioRuntime.shouldUseLegacyMinecraftBridge())
 
         buildAttachmentIndices(snapshot)
+        loadAdsPresets()
 
         val totalDisplays = gunDisplays.size + ammoDisplays.size + attachmentDisplays.size + blockDisplays.size
         TACZLegacy.logger.info(MARKER,
@@ -358,6 +369,7 @@ internal object TACZClientAssetManager {
         scripts.clear()
         pendingScriptSources.clear()
         attachmentIndices.clear()
+        adsPresets.clear()
         gunDisplayInstances.clear()
         ammoShellRenderAssets.clear()
         TACZAudioRuntime.clear()
@@ -403,6 +415,31 @@ internal object TACZClientAssetManager {
                 }
             } catch (e: Exception) {
                 TACZLegacy.logger.warn(MARKER, "Failed to parse gun display: {}", id, e)
+            }
+        }
+    }
+
+    /**
+     * 上游以 JsonDataManager 读取 assets/<ns>/ads_presets 下的全部预设；这里按枪显示引用的预设 ID
+     * （缺省为 tacz:legacy）从枪包和内置默认枪包读取，先找到的生效。
+     */
+    private fun loadAdsPresets() {
+        val needed = LinkedHashSet<ResourceLocation>()
+        needed.add(LEGACY_ADS_PRESET_ID)
+        gunDisplays.values.mapNotNullTo(needed) { it.adsPreset }
+        for (presetId in needed) {
+            if (adsPresets.containsKey(presetId)) continue
+            val assetId = ResourceLocation(presetId.namespace, "ads_presets/${presetId.path}.json")
+            val stream = openPackAsset(assetId)
+                ?: openClasspathResource("assets/${presetId.namespace}/ads_presets/${presetId.path}.json")
+                ?: openClasspathResource("$DEFAULT_PACK_CLASSPATH_ROOT/assets/${presetId.namespace}/ads_presets/${presetId.path}.json")
+                ?: continue
+            try {
+                stream.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+                    DISPLAY_GSON.fromJson(reader, AdsPreset::class.java)?.let { adsPresets[presetId] = it }
+                }
+            } catch (e: Exception) {
+                TACZLegacy.logger.warn(MARKER, "Failed to parse ADS preset: {}", presetId, e)
             }
         }
     }
