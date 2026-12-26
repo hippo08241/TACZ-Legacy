@@ -3,6 +3,7 @@ package com.tacz.legacy.client.event
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.client.gameplay.ClientAimingProgress
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPropertyResolver
 import net.minecraft.client.Minecraft
@@ -33,7 +34,7 @@ internal object TACZCameraRecoilHandler {
             stack = stack,
             iGun = iGun,
             gunData = gunData,
-            aimingProgress = operator.getSynAimingProgress(),
+            aimingProgress = ClientAimingProgress.getLocal(),
             isCrawling = operator.getDataHolder().isCrawling,
         ) ?: return
         pitchSplineFunction = recoil.pitch
@@ -43,6 +44,11 @@ internal object TACZCameraRecoilHandler {
         previousYawOffset = 0.0
     }
 
+    /**
+     * 上游 CameraSetupEvent.applyCameraRecoil：按后坐力曲线直接改变玩家的视角（rotationPitch / rotationYaw），
+     * 所以连射时准星会真的上抬，需要玩家自己往下压。每帧只加上曲线相对上一帧的增量。
+     * 与上游一样只改当前角度、不改上一 tick 的角度，下一帧插值时自然过渡。
+     */
     @SubscribeEvent(priority = EventPriority.LOW)
     @JvmStatic
     internal fun onCameraSetup(event: EntityViewRenderEvent.CameraSetup) {
@@ -52,41 +58,39 @@ internal object TACZCameraRecoilHandler {
             return
         }
         val elapsed = GunTime.nowMillis() - shootTimestamp
+        if (shootTimestamp < 0L || elapsed < 0L) {
+            return
+        }
         val elapsedMs = elapsed.toDouble()
 
-        var pitch = event.pitch
         var appliedPitchDelta = 0.0
         pitchSplineFunction?.takeIf { it.isValidPoint(elapsedMs) }?.let { spline ->
             val value = spline.value(elapsedMs)
             appliedPitchDelta = value - previousPitchOffset
-            pitch -= appliedPitchDelta.toFloat()
+            player.rotationPitch = (player.rotationPitch - appliedPitchDelta.toFloat()).coerceIn(-90f, 90f)
             previousPitchOffset = value
         }
 
-        var yaw = event.yaw
         var appliedYawDelta = 0.0
         yawSplineFunction?.takeIf { it.isValidPoint(elapsedMs) }?.let { spline ->
             val value = spline.value(elapsedMs)
             appliedYawDelta = value - previousYawOffset
-            yaw -= appliedYawDelta.toFloat()
+            player.rotationYaw -= appliedYawDelta.toFloat()
             previousYawOffset = value
         }
 
         if (System.getProperty("tacz.focusedSmoke", "false").toBoolean()
-            && shootTimestamp > 0L
             && lastLoggedShootTimestamp != shootTimestamp
             && (kotlin.math.abs(appliedPitchDelta) > 1.0E-4 || kotlin.math.abs(appliedYawDelta) > 1.0E-4)
         ) {
             lastLoggedShootTimestamp = shootTimestamp
             com.tacz.legacy.TACZLegacy.logger.info(
-                "[FocusedSmoke] CAMERA_RECOIL_APPLIED shootTimestamp={} pitchDelta={} yawDelta={}",
+                "[FocusedSmoke] CAMERA_RECOIL_APPLIED shootTimestamp={} pitchDelta={} yawDelta={} playerPitch={}",
                 shootTimestamp,
                 "%.3f".format(appliedPitchDelta),
                 "%.3f".format(appliedYawDelta),
+                "%.3f".format(player.rotationPitch),
             )
         }
-
-        event.pitch = pitch
-        event.yaw = yaw
     }
 }
