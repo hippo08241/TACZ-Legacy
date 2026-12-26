@@ -335,6 +335,7 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.survival=${SURVIVAL}"
   "-Dtacz.focusedSmoke.ghostShotStress=${GHOST_STRESS}"
   "-Dtacz.focusedSmoke.rpmTest=${RPM_TEST}"
+  "-Dtacz.focusedSmoke.reloadInterrupt=${FOCUSED_SMOKE_RELOAD_INTERRUPT:-false}"
   "-Dtacz.focusedSmoke.realAmmo=${REAL_AMMO}"
   "-Dtacz.focusedSmoke.emptyStart=${EMPTY_START}"
   "-Dtacz.focusedSmoke.craft=${CRAFT}"

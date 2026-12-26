@@ -16,6 +16,7 @@ import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
+import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.client.model.BedrockGunModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.mixin.minecraft.client.MinecraftInvoker
@@ -74,6 +75,7 @@ internal object FocusedSmokeClientHooks {
     private const val REGULAR_PROJECTILE_WAIT_MS: Long = 8_000L
     private const val GHOST_STRESS_CYCLES: Int = 6
     private const val RPM_TEST_DURATION_MS: Long = 1500L
+    private const val RELOAD_INTERRUPT_DELAY_MS: Long = 2600L
     private const val SCRIPTED_RELOAD_TIMEOUT_MS: Long = 15_000L
     private const val GHOST_STRESS_CYCLE_TICKS: Int = 25
     private const val EXPLOSION_WAIT_MS: Long = 15_000L
@@ -1241,6 +1243,59 @@ internal object FocusedSmokeClientHooks {
         TACZLegacy.logger.info("[FocusedSmoke] SPRINT_SPAM_TICK tick={} down={} moveForward={} sprinting={} focus={} reload={}", reloadSprintSpamTick, down, player.movementInput.moveForward, player.isSprinting, mc.inGameHasFocus, IGunOperator.fromLivingEntity(player).getSynReloadState().stateType)
     }
 
+    // ---- 换弹打断测试：换弹中按住开火（逐发装填的霰弹枪应在当前这发装完后停下，弹匣不会装满） ----
+    private var reloadInterruptSentAtMs: Long = -1L
+    private var reloadInterruptDone: Boolean = false
+    private var reloadInterruptEndedAtMs: Long = -1L
+
+    private fun handleReloadInterruptTest(player: EntityPlayerSP, operator: IGunOperator): Boolean {
+        if (reloadInterruptDone || !java.lang.Boolean.getBoolean("tacz.focusedSmoke.reloadInterrupt")) {
+            return false
+        }
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: return false
+        if (operator.getSynReloadState().stateType.isReloading()) {
+            if (System.currentTimeMillis() - reloadStartedAtMs < RELOAD_INTERRUPT_DELAY_MS) {
+                return true
+            }
+            if (reloadInterruptSentAtMs < 0L) {
+                reloadInterruptSentAtMs = System.currentTimeMillis()
+                TACZLegacy.logger.info("[FocusedSmoke] RELOAD_INTERRUPT_SENT ammo={}", iGun.getCurrentAmmoCount(stack))
+            }
+            // 与按住开火键相同：每 tick 请求一次打断
+            LegacyClientPlayerGunBridge.interruptReload(player)
+            if (System.currentTimeMillis() - reloadInterruptSentAtMs > 5_000L) {
+                FocusedSmokeRuntime.markFailure("reload_interrupt_never_finished")
+                step = Step.FAILED
+            }
+            return true
+        }
+        if (reloadInterruptSentAtMs < 0L) {
+            return false
+        }
+        if (reloadInterruptEndedAtMs < 0L) {
+            reloadInterruptEndedAtMs = System.currentTimeMillis()
+        }
+        // 弹药数由服务端同步回来，稍等再比较
+        if (System.currentTimeMillis() - reloadInterruptSentAtMs < 1_500L) {
+            return true
+        }
+        reloadInterruptDone = true
+        val ammoAfter = iGun.getCurrentAmmoCount(stack)
+        val capacity = com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime.computeAmmoCapacity(stack)
+        TACZLegacy.logger.info(
+            "[FocusedSmoke] RELOAD_INTERRUPT_RESULT ammo={}->{} barrel={} capacity={} afterStartMs={} endedAfterInterruptMs={}",
+            reloadStartAmmo, ammoAfter, iGun.hasBulletInBarrel(stack), capacity,
+            reloadInterruptSentAtMs - reloadStartedAtMs, reloadInterruptEndedAtMs - reloadInterruptSentAtMs,
+        )
+        if (ammoAfter >= capacity || reloadInterruptEndedAtMs - reloadInterruptSentAtMs > 1_000L) {
+            FocusedSmokeRuntime.markFailure("reload_interrupt_ignored")
+            step = Step.FAILED
+            return true
+        }
+        return false
+    }
+
     // ---- 换弹取消测试：换弹进行到一半时由服务端拒绝，客户端应取消换弹并停止换弹动画 ----
     private var reloadCompletedAtMs: Long = -1L
     private var reloadCancelDone: Boolean = false
@@ -1270,7 +1325,7 @@ internal object FocusedSmokeClientHooks {
             val playerId = player.uniqueID
             server.addScheduledTask {
                 val serverPlayer = server.playerList.getPlayerByUUID(playerId) ?: return@addScheduledTask
-                IGunOperator.fromLivingEntity(serverPlayer).cancelReload()
+                IGunOperator.fromLivingEntity(serverPlayer).forceCancelReload()
                 TACZNetworkHandler.sendToPlayer(com.tacz.legacy.common.network.message.event.ServerMessageReloadRejected(), serverPlayer)
             }
             reloadCancelSentAtMs = System.currentTimeMillis()
@@ -1375,6 +1430,9 @@ internal object FocusedSmokeClientHooks {
             return
         }
         if (handleReloadCancelTest(player, operator)) {
+            return
+        }
+        if (handleReloadInterruptTest(player, operator)) {
             return
         }
         val sprintSpam = java.lang.Boolean.getBoolean("tacz.focusedSmoke.reloadSprintSpam")
