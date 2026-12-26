@@ -1,26 +1,16 @@
 package com.tacz.legacy.common.entity.shooter
 
-import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.ShootResult
-import com.tacz.legacy.api.event.GunFireEvent
 import com.tacz.legacy.api.event.GunShootEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
-import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.item.ModernKineticGunItem
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.network.TACZNetworkHandler
-import com.tacz.legacy.common.network.message.event.ServerMessageGunFire
 import com.tacz.legacy.common.network.message.event.ServerMessageGunShoot
 import com.tacz.legacy.common.network.message.event.ServerMessageSyncBaseTimestamp
 import com.tacz.legacy.common.resource.BoltType
-import com.tacz.legacy.common.resource.BulletCombatData
-import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.common.resource.GunDataAccessor
-import com.tacz.legacy.common.resource.TACZGunSoundRouting
-import com.tacz.legacy.common.resource.TACZGunPackPresentation
-import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import com.tacz.legacy.sound.SoundManager
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
@@ -28,7 +18,6 @@ import net.minecraftforge.common.MinecraftForge
 import com.tacz.legacy.api.entity.IGunOperator
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.items.CapabilityItemHandler
-import java.util.function.BooleanSupplier
 import java.util.function.Supplier
 
 /**
@@ -118,18 +107,17 @@ public class LivingEntityShoot(
         data.heatTimestamp = System.currentTimeMillis()
         data.shootTimestamp = timestamp
 
-        // 检查是否有数据脚本
+        // 与上游 ModernKineticGunItem.shoot 相同：有 shoot 脚本时交给脚本，否则执行默认的 shootOnce。
+        // 默认路径和脚本路径共用同一份 shootOnce（点射每一发都单独计热量、扣弹药）
+        val api = TACZGunScriptAPI.create(shooter, data, currentGunItem, pitch, yaw)
         val shootFunc = GunScriptHooks.find(gunData, "shoot")
         if (shootFunc != null) {
-            // 脚本接管射击逻辑；脚本出错时不再继续射击，只记录日志，避免服务端崩溃
-            val api = TACZGunScriptAPI.create(shooter, data, currentGunItem, pitch, yaw)
+            // 脚本出错时不再继续射击，只记录日志，避免服务端崩溃
             GunScriptHooks.run(gunData, "shoot", {}) {
                 shootFunc.call(org.luaj.vm2.lib.jse.CoerceJavaToLua.coerce(api))
             }
         } else {
-            // 默认射击路径
-            executeShoot(currentGunItem, iGun, gunData, pitch, yaw)
-            handleShootHeat(currentGunItem, iGun, gunData)
+            api.shootOnce(api.isShootingNeedConsumeAmmo())
         }
 
         return ShootResult.SUCCESS
@@ -141,164 +129,6 @@ public class LivingEntityShoot(
          * 再加上网络抖动，取两个 tick。
          */
         public const val SYNC_GRACE_MS: Long = 100L
-    }
-
-    /**
-     * 每次射击后累积热量。与上游 TACZ ModernKineticGunScriptAPI.handleShootHeat 行为一致。
-     */
-    private fun handleShootHeat(gunItem: ItemStack, iGun: IGun, gunData: GunCombatData) {
-        if (!gunData.hasHeatData) return
-        val current = iGun.getHeatAmount(gunItem)
-        val newHeat = (current + gunData.heatPerShot).coerceAtMost(gunData.heatMax)
-        iGun.setHeatAmount(gunItem, newHeat)
-        if (newHeat >= gunData.heatMax) {
-            iGun.setOverheatLocked(gunItem, true)
-        }
-    }
-
-    private fun executeShoot(
-        gunItem: ItemStack,
-        iGun: IGun,
-        gunData: GunCombatData,
-        pitch: Supplier<Float>,
-        yaw: Supplier<Float>,
-    ) {
-        val fireMode = iGun.getFireMode(gunItem)
-        if (fireMode == FireMode.BURST) {
-            BurstFireTaskScheduler.addCycleTask(
-                BooleanSupplier { performSingleFire(gunItem, iGun, gunData, pitch, yaw) },
-                gunData.getBurstShootIntervalMs(),
-                gunData.burstCount.coerceAtLeast(1),
-            )
-            return
-        }
-
-        performSingleFire(gunItem, iGun, gunData, pitch, yaw)
-    }
-
-    private fun performSingleFire(
-        gunItem: ItemStack,
-        iGun: IGun,
-        gunData: GunCombatData,
-        pitch: Supplier<Float>,
-        yaw: Supplier<Float>,
-    ): Boolean {
-        if (shooter.isDead || shooter.heldItemMainhand !== gunItem || shooter.heldItemMainhand.isEmpty) {
-            return false
-        }
-
-        val logicalSide = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
-        val fireEvent = GunFireEvent(shooter, gunItem, logicalSide)
-        if (MinecraftForge.EVENT_BUS.post(fireEvent)) {
-            return true
-        }
-
-        if (!shooter.world.isRemote) {
-            TACZNetworkHandler.sendToTrackingEntity(ServerMessageGunFire(shooter.entityId, gunItem), shooter)
-        }
-
-        // 弹药消耗（bolt-type-aware）
-        if (!reduceAmmoOnce(gunItem, iGun, gunData)) {
-            return false
-        }
-
-        // 生成子弹实体
-        if (!shooter.world.isRemote) {
-            val bulletData = gunData.bulletData
-            val gunId = iGun.getGunId(gunItem)
-            val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-            val gunDisplayId = TACZGunPackPresentation.resolveGunDisplayId(snapshot, gunId) ?: DefaultAssets.DEFAULT_GUN_DISPLAY_ID
-            val nearbySoundProfile = TACZGunSoundRouting.resolveNearbyFireSoundProfile(gunItem)
-            val ammoId = gunData.ammoId ?: DefaultAssets.EMPTY_AMMO_ID
-
-            if (nearbySoundProfile.soundDistance > 0) {
-                val soundKey = if (nearbySoundProfile.useSilenceSound) {
-                    SoundManager.SILENCE_3P_SOUND
-                } else {
-                    SoundManager.SHOOT_3P_SOUND
-                }
-                SoundManager.sendSoundToNearby(
-                    shooter,
-                    nearbySoundProfile.soundDistance,
-                    gunId,
-                    gunDisplayId,
-                    soundKey,
-                    0.8f,
-                    0.9f + shooter.world.rand.nextFloat() * 0.125f,
-                )
-            }
-
-            val processedSpeed = bulletData.getProcessedSpeed()
-            val bulletAmount = TACZBulletSpreadResolver.resolveBulletAmount(gunItem, iGun, gunData)
-            val pitchVal = pitch.get()
-            val yawVal = yaw.get()
-
-            for (i in 0 until bulletAmount) {
-                val isTracer = bulletData.hasTracerAmmo() && nextBulletIsTracer(bulletData.tracerCountInterval)
-                val bullet = EntityKineticBullet(
-                    shooter.world, shooter, bulletData,
-                    gunId, gunDisplayId, ammoId, isTracer,
-                )
-                bullet.applyShotgunDamageSpread(bulletAmount)
-                TACZBulletSpreadResolver.applySpread(
-                    shooter = shooter,
-                    dataHolder = data,
-                    gunItem = gunItem,
-                    iGun = iGun,
-                    gunData = gunData,
-                    bullet = bullet,
-                    bulletIndex = i,
-                    processedSpeed = processedSpeed,
-                    pitch = pitchVal,
-                    yaw = yawVal,
-                )
-                shooter.world.spawnEntity(bullet)
-            }
-        }
-
-        return true
-    }
-
-    /**
-     * 消耗一发弹药。根据 bolt 类型决定消耗膛内还是弹匣内弹药。
-     * 与上游 TACZ ModernKineticGunScriptAPI.reduceAmmoOnce 行为一致。
-     * @return 是否成功消耗弹药
-     */
-    private fun reduceAmmoOnce(gunItem: ItemStack, iGun: IGun, gunData: GunCombatData): Boolean {
-        val needCheckAmmo = IGunOperator.fromLivingEntity(shooter).needCheckAmmo()
-        val boltType = gunData.boltType
-        val hasAmmoInBarrel = iGun.hasBulletInBarrel(gunItem) && boltType != BoltType.OPEN_BOLT
-        val useInventoryAmmo = iGun.useInventoryAmmo(gunItem)
-        val hasInventoryAmmo = if (useInventoryAmmo) iGun.hasInventoryAmmo(shooter, gunItem, needCheckAmmo) else false
-        val noAmmo = if (useInventoryAmmo) !hasInventoryAmmo else iGun.getCurrentAmmoCount(gunItem) < 1
-
-        when (boltType) {
-            BoltType.MANUAL_ACTION -> {
-                if (!hasAmmoInBarrel) return false
-                iGun.setBulletInBarrel(gunItem, false)
-                return true
-            }
-            BoltType.CLOSED_BOLT -> {
-                if (!noAmmo) {
-                    if (useInventoryAmmo) {
-                        return consumeAmmoFromPlayer(gunItem, 1, needCheckAmmo) == 1
-                    }
-                    iGun.reduceCurrentAmmoCount(gunItem)
-                    return true
-                }
-                if (!hasAmmoInBarrel) return false
-                iGun.setBulletInBarrel(gunItem, false)
-                return true
-            }
-            BoltType.OPEN_BOLT -> {
-                if (noAmmo) return false
-                if (useInventoryAmmo) {
-                    return consumeAmmoFromPlayer(gunItem, 1, needCheckAmmo) == 1
-                }
-                iGun.reduceCurrentAmmoCount(gunItem)
-                return true
-            }
-        }
     }
 
     /**
@@ -318,15 +148,6 @@ public class LivingEntityShoot(
         }
         val handler = shooter.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null) ?: return 0
         return gunItemObj.findAndExtractInventoryAmmo(handler, gunItem, neededAmount)
-    }
-
-    /**
-     * 曳光弹判定。与上游 nextBulletIsTracer 行为一致。
-     */
-    private fun nextBulletIsTracer(tracerCountInterval: Int): Boolean {
-        data.shootCount++
-        if (tracerCountInterval == -1) return false
-        return data.shootCount % (tracerCountInterval + 1) == 0
     }
 
     /**
