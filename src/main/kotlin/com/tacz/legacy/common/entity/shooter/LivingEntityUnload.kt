@@ -13,6 +13,7 @@ import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.items.ItemHandlerHelper
+import org.luaj.vm2.lib.jse.CoerceJavaToLua
 
 /**
  * 服务端卸弹（把弹匣与膛内的子弹退回背包）。与上游 TACZ LivingEntityUnload + GunAmmoUnloadHelper 一致。
@@ -40,13 +41,23 @@ public class LivingEntityUnload(
         if (held.stack !== shooter.heldItemMainhand || !canUnloadAmmo(held.iGun, held.stack, held.gunData)) {
             return
         }
+        // 枪械脚本导出了 unload_ammo 时交给脚本处理（上游 ModernKineticGunItem.unloadAmmo）
+        val scriptFunc = GunScriptHooks.find(held.gunData, "unload_ammo")
+        if (scriptFunc != null) {
+            val api = TACZGunScriptAPI.create(shooter, data, held.stack)
+            GunScriptHooks.run(held.gunData, "unload_ammo", { unloadAmmo(shooter, held.stack, held.iGun, held.gunData); Unit }) {
+                scriptFunc.call(CoerceJavaToLua.coerce(api))
+                Unit
+            }
+            return
+        }
         unloadAmmo(shooter, held.stack, held.iGun, held.gunData)
     }
 
     public companion object {
         /**
          * 这把枪是否支持卸弹：无限弹药、燃料、背包直读的枪不支持；
-         * 带数据脚本的枪（如逐发装填的霰弹枪）需要在枪械数据里写明 allow_ammo_unload。
+         * 带数据脚本的枪（如逐发装填的霰弹枪）需要在枪械数据里写明 allow_ammo_unload，或由脚本导出 unload_ammo。
          */
         @JvmStatic
         public fun canUnloadAmmo(iGun: IGun, stack: ItemStack, gunData: GunCombatData): Boolean {
@@ -57,7 +68,7 @@ public class LivingEntityUnload(
             if (type == "fuel" || type == "inventory") {
                 return false
             }
-            return gunData.scriptId == null || gunData.allowAmmoUnload
+            return gunData.scriptId == null || gunData.allowAmmoUnload || GunScriptHooks.find(gunData, "unload_ammo") != null
         }
 
         /** 当前装填的子弹数（弹匣 + 闭膛枪的膛内一发） */
@@ -68,23 +79,37 @@ public class LivingEntityUnload(
         }
 
         /**
-         * 清空弹匣与膛内子弹，并把子弹退回：创造模式/无需检查弹药时直接丢弃，
+         * 卸出弹匣与膛内子弹并退回（上游 GunAmmoUnloadHelper）：创造模式、无限弹药、燃料不生成退回物品，
          * 使用虚拟弹药的枪退回虚拟弹药，否则优先放回同种弹药的弹药盒，剩下的给到背包（放不下就掉在脚下）。
          *
-         * @return 实际卸出的子弹数
+         * @param unloadBarrel 是否同时卸出闭膛枪的膛内一发
+         * @param amount 弹匣卸出数量；0 保留弹匣，-1 清空弹匣
+         * @param needCheckAmmo 为 false（创造模式）时不生成退回物品
+         * @return 实际卸出的子弹数（含膛内）；无效取值、背包直读或客户端调用返回 0
          */
         @JvmStatic
-        public fun unloadAmmo(shooter: EntityLivingBase, stack: ItemStack, iGun: IGun, gunData: GunCombatData): Int {
-            if (shooter.world.isRemote) {
+        @JvmOverloads
+        public fun unloadAmmo(
+            shooter: EntityLivingBase,
+            stack: ItemStack,
+            iGun: IGun,
+            gunData: GunCombatData,
+            unloadBarrel: Boolean = true,
+            amount: Int = -1,
+            needCheckAmmo: Boolean = IGunOperator.fromLivingEntity(shooter).needCheckAmmo(),
+        ): Int {
+            if (amount < -1 || shooter.world.isRemote || iGun.useInventoryAmmo(stack)) {
                 return 0
             }
-            val magazineAmmo = iGun.getCurrentAmmoCount(stack).coerceAtLeast(0)
-            val chambered = gunData.boltType != BoltType.OPEN_BOLT && iGun.hasBulletInBarrel(stack)
+            val currentAmmo = iGun.getCurrentAmmoCount(stack).coerceAtLeast(0)
+            val magazineAmmo = if (amount == -1) currentAmmo else minOf(currentAmmo, amount)
+            val chambered = unloadBarrel && gunData.boltType != BoltType.OPEN_BOLT && iGun.hasBulletInBarrel(stack)
             val unloaded = magazineAmmo + if (chambered) 1 else 0
             if (unloaded == 0) {
                 return 0
             }
-            val returnAmmo = IGunOperator.fromLivingEntity(shooter).needCheckAmmo()
+            val returnAmmo = needCheckAmmo &&
+                !gunData.isReloadInfinite && !gunData.reloadType.equals("fuel", ignoreCase = true)
             val dummyAmmo = iGun.useDummyAmmo(stack)
             val ammoId = gunData.ammoId
             val stackSize = ammoId?.let { TACZGunPackRuntimeRegistry.getSnapshot().ammos[it]?.stackSize } ?: 0
@@ -93,7 +118,9 @@ public class LivingEntityUnload(
                 return 0
             }
 
-            iGun.setCurrentAmmoCount(stack, 0)
+            if (magazineAmmo > 0) {
+                iGun.setCurrentAmmoCount(stack, currentAmmo - magazineAmmo)
+            }
             if (chambered) {
                 iGun.setBulletInBarrel(stack, false)
             }

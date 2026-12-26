@@ -46,8 +46,52 @@ internal data class GunPropertyCache(
     val useSilenceSound: Boolean,
     val weight: Float,
     val moveSpeed: MoveSpeedValues,
+    /** 开火时推动射手的力度，null 表示不推动，上游 RecoilPushModifier（配件的值直接替换） */
+    val recoilPush: RecoilPushData? = null,
 ) {
     internal data class MoveSpeedValues(val base: Float, val aim: Float, val reload: Float)
+
+    /** 上游 GunRecoilPushData */
+    internal data class RecoilPushData(
+        val groundStrength: Double = 0.0,
+        val airStrength: Double = 0.0,
+        val sneakStrength: Double? = null,
+        val crawlStrength: Double? = null,
+        val perProjectile: Boolean = false,
+        val projectileMultiplier: Double = 1.0,
+    ) {
+        fun finalStrength(onGround: Boolean, sneaking: Boolean, crawling: Boolean, bulletAmount: Int): Double {
+            var strength = when {
+                !onGround -> clamp(airStrength)
+                crawling -> clamp(crawlStrength ?: groundStrength)
+                sneaking -> clamp(sneakStrength ?: groundStrength)
+                else -> clamp(groundStrength)
+            }
+            if (perProjectile) {
+                strength *= bulletAmount.coerceAtLeast(1) * projectileMultiplier.coerceAtLeast(0.0)
+            }
+            return clamp(strength)
+        }
+
+        companion object {
+            private const val MAX_STRENGTH = 4.0
+
+            private fun clamp(value: Double): Double = value.coerceIn(0.0, MAX_STRENGTH)
+
+            fun fromJson(element: JsonElement?): RecoilPushData? {
+                val obj = element?.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return null
+                fun double(key: String): Double? = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asDouble
+                return RecoilPushData(
+                    groundStrength = double("ground_strength") ?: 0.0,
+                    airStrength = double("air_strength") ?: 0.0,
+                    sneakStrength = double("sneak_strength"),
+                    crawlStrength = double("crawl_strength"),
+                    perProjectile = obj.get("per_projectile")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
+                    projectileMultiplier = double("projectile_multiplier") ?: 1.0,
+                )
+            }
+        }
+    }
 
     /** 射击间隔（毫秒），与上游 GunData.getShootInterval 一致：射速限制在 1..1200，再乘过热射速系数。 */
     fun shootIntervalMs(heatRpmModifier: Float): Long {
@@ -185,6 +229,8 @@ internal data class GunPropertyCache(
                 useSilenceSound = useSilenceSound,
                 weight = weight,
                 moveSpeed = resolveMoveSpeed(raw, modifiers),
+                recoilPush = modifiers.mapNotNull { RecoilPushData.fromJson(it["recoil_push"]?.getValue() as? JsonElement) }
+                    .lastOrNull() ?: RecoilPushData.fromJson(raw.get("recoil_push")),
             )
         }
 

@@ -13,7 +13,11 @@ import com.tacz.legacy.common.network.message.event.ServerMessageGunFire
 import com.tacz.legacy.common.resource.*
 import com.tacz.legacy.sound.SoundManager
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.player.EntityPlayer
+import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
+import net.minecraft.network.play.server.SPacketEntityVelocity
+import net.minecraft.util.math.Vec3d
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.items.CapabilityItemHandler
@@ -91,6 +95,22 @@ internal class TACZGunScriptAPI {
         }, period, cycles)
     }
 
+    /** 上游 applyRecoilPush：沿射击方向的反方向推动玩家（骑乘时不推动） */
+    private fun applyRecoilPush(props: GunPropertyCache, bulletAmount: Int, pitch: Float, yaw: Float) {
+        val recoilPush = props.recoilPush ?: return
+        val player = shooter as? EntityPlayer ?: return
+        if (player.isRiding) return
+        val crawling = dataHolder.isCrawling
+        val onGround = player.onGround || crawling
+        val strength = recoilPush.finalStrength(onGround, player.isSneaking, crawling, bulletAmount)
+        if (strength <= 0.0) return
+        val push = Vec3d.fromPitchYaw(pitch, yaw).scale(-strength)
+        player.motionX += push.x
+        player.motionY += push.y
+        player.motionZ += push.z
+        (player as? EntityPlayerMP)?.connection?.sendPacket(SPacketEntityVelocity(player))
+    }
+
     private fun performSingleFire(
         consumeAmmo: Boolean,
         props: GunPropertyCache,
@@ -149,6 +169,7 @@ internal class TACZGunScriptAPI {
 
             val pitchVal = pitchSupplier?.get() ?: shooter.rotationPitch
             val yawVal = yawSupplier?.get() ?: shooter.rotationYaw
+            applyRecoilPush(props, bulletAmount, pitchVal, yawVal)
 
             for (i in 0 until bulletAmount) {
                 val isTracer = bulletData.hasTracerAmmo() && nextBulletIsTracer(bulletData.tracerCountInterval)
@@ -289,6 +310,21 @@ internal class TACZGunScriptAPI {
     }
 
     fun getAmmoCountInMagazine(): Int = iGun?.getCurrentAmmoCount(itemStack) ?: 0
+
+    /**
+     * 按数量卸弹（上游 unloadAmmo(barrel, amount)）：优先放回同种弹药的弹药盒，再放回背包，剩下的掉落。
+     * 仅在服务端结算，不会再次触发 unload_ammo 回调。
+     *
+     * @param barrel 0 保留膛内，1 卸出膛内
+     * @param amount 弹匣卸出数量（不含膛内）；0 保留弹匣，-1 清空弹匣
+     * @return 实际卸出的总数（含膛内）；无效取值、背包直读或客户端调用返回 0
+     */
+    fun unloadAmmo(barrel: Int, amount: Int): Int {
+        if ((barrel != 0 && barrel != 1) || amount < -1) return 0
+        val gun = iGun ?: return 0
+        val data = gunData ?: return 0
+        return LivingEntityUnload.unloadAmmo(shooter, itemStack, gun, data, barrel == 1, amount)
+    }
 
     fun hasAmmoInBarrel(): Boolean {
         val data = gunData ?: return false

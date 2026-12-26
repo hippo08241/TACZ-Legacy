@@ -56,6 +56,9 @@ public class LivingEntityBolt(
         } else {
             data.isBolting = true
         }
+        if (data.isBolting && gunData.forceAimExitOnBolt) {
+            data.isAiming = false
+        }
     }
 
     private fun noAmmo(iGun: IGun, stack: ItemStack): Boolean {

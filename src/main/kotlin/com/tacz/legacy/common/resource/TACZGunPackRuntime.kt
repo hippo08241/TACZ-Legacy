@@ -890,6 +890,7 @@ internal object TACZAttachmentModifierRegistry {
         "silence" to TACZRawJsonModifierReader(id = "silence"),
         "weight_modifier" to TACZNumericModifierReader(id = "weight_modifier", optionalField = "weight"),
         "movement_speed" to TACZRawJsonModifierReader(id = "movement_speed"),
+        "recoil_push" to TACZRawJsonModifierReader(id = "recoil_push"),
     )
 
     internal fun readModifiers(rawJson: String, jsonObject: JsonObject): Map<String, JsonProperty<*>> {

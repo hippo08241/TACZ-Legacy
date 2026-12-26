@@ -561,6 +561,10 @@ internal object LegacyClientPlayerGunBridge {
             return
         }
         operator.aim(aiming)
+        // 换弹/拉栓中被 force_aim_exit 拦下时不发包（按住瞄准键时否则每 tick 都会发一次）
+        if (operator.getSynIsAiming() != aiming) {
+            return
+        }
         TACZNetworkHandler.sendToServer(ClientMessagePlayerAim(aiming))
     }
 

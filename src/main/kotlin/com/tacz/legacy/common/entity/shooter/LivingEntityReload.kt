@@ -79,9 +79,13 @@ public class LivingEntityReload(
             if (!shouldProceed) {
                 data.reloadStateType = ReloadState.StateType.NOT_RELOADING
                 data.reloadTimestamp = -1L
+                return
             }
         }
         // 无脚本时，默认允许换弹（startReload 等价 return true）
+        if (gunData.forceAimExitOnReload) {
+            data.isAiming = false
+        }
     }
 
     /** 与上游 AbstractGunItem.canReload 一致：只比较弹匣弹药数，不看膛内弹 */

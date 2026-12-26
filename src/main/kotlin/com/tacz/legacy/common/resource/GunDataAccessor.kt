@@ -94,6 +94,9 @@ public class GunCombatData private constructor(
     public val allowAmmoUnload: Boolean = false,
     /** 持这把枪时能否趴下（上游 can_crawl，默认 true） */
     public val canCrawl: Boolean = true,
+    /** 开始换弹/拉栓时强制退出瞄准，换弹/拉栓期间不能瞄准（上游 force_aim_exit_on_reload / _bolt） */
+    public val forceAimExitOnReload: Boolean = false,
+    public val forceAimExitOnBolt: Boolean = false,
     public val meleeData: GunMeleeCombatData?,
     public val bulletData: BulletCombatData,
 ) {
@@ -333,6 +336,8 @@ public class GunCombatData private constructor(
                 scriptId = scriptId,
                 allowAmmoUnload = raw.getAsJsonPrimitive("allow_ammo_unload")?.asBoolean ?: false,
                 canCrawl = raw.getAsJsonPrimitive("can_crawl")?.asBoolean ?: true,
+                forceAimExitOnReload = raw.getAsJsonPrimitive("force_aim_exit_on_reload")?.asBoolean ?: false,
+                forceAimExitOnBolt = raw.getAsJsonPrimitive("force_aim_exit_on_bolt")?.asBoolean ?: false,
                 scriptParams = scriptParams,
                 meleeData = meleeData,
                 bulletData = bulletCombatData,

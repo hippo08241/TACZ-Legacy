@@ -18,9 +18,18 @@ public class LivingEntityAim(
      * 切换瞄准状态。
      */
     public fun aim(isAiming: Boolean) {
-        if (data.heldGun() == null) return
-        // 与上游一致：切枪、拉栓中也可以瞄准（只有枪械数据要求时才强制退出瞄准）
+        val held = data.heldGun() ?: return
+        // 与上游一致：切枪、拉栓中也可以瞄准，只有枪械数据要求时才在换弹/拉栓中禁止瞄准
+        if (isAiming && shouldBlockAim(held.gunData)) {
+            data.isAiming = false
+            return
+        }
         data.isAiming = isAiming
+    }
+
+    private fun shouldBlockAim(gunData: com.tacz.legacy.common.resource.GunCombatData): Boolean {
+        return (gunData.forceAimExitOnReload && data.reloadStateType.isReloading()) ||
+            (gunData.forceAimExitOnBolt && data.isBolting)
     }
 
     /**
@@ -45,6 +54,10 @@ public class LivingEntityAim(
         if (held == null) {
             data.aimingProgress = 0f
             return
+        }
+        // 上游客户端每 tick 检查：换弹/拉栓中且枪械要求退出瞄准时取消瞄准
+        if (data.isAiming && shouldBlockAim(held.gunData)) {
+            data.isAiming = false
         }
 
         // 开镜时间经配件修正（上游 AdsModifier）
