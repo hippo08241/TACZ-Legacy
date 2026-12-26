@@ -84,6 +84,11 @@ internal object ConfigDefinitions {
             ClientConfigValues::enableExperimentalScopeLens,
         ),
         BooleanOption(
+            "EnableScopeThermal", "render",
+            "Allow thermal imaging for attachments whose display selects a thermal vision mode. Disabling this uses their normal optical lens. Requires EnableExperimentalScopeLens.",
+            ClientConfigValues::enableScopeThermal,
+        ),
+        BooleanOption(
             "RenderMuzzleSmoke", "render", "Whether or not to render the renew (snowstorm particle) muzzle smoke. Disable this if translucent smoke has issues with shaders.",
             ClientConfigValues::renderMuzzleSmoke,
         ),

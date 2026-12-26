@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
  * 上游在整帧手部渲染后统一处理并重绘分划；这里在画完目镜遮罩、画分划之前，
  * 在已经设好的模板（镜片透视区域）内就地处理：先把当前画面拷到纹理，再用镜片着色器画一张全屏四边形，
  * 最后照常画分划，所以分划不会被畸变/着色，效果与上游一致。
- * 1.12 版不生成镜片轮廓距离场（使用上游的椭圆近似），热成像的目标遮罩也未实现（与上游关闭热成像时相同，按普通镜片处理）。
+ * 1.12 版不生成镜片轮廓距离场（使用上游的椭圆近似）。热成像目标遮罩见 {@link ScopeThermalRenderer}。
  */
 public final class ScopeLensRenderer {
     private static final String SHADER_ROOT = "/assets/tacz/shaders/legacy/";
@@ -92,6 +92,7 @@ public final class ScopeLensRenderer {
         int previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int previousMaskUnitTexture = -1;
         try {
             ensureScreenTexture(width, height);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, screenTexture);
@@ -113,7 +114,14 @@ public final class ScopeLensRenderer {
 
             GL20.glUseProgram(program);
             GL20.glUniform1i(uSampler0, 0);
-            GL20.glUniform1i(uSampler1, 0);
+            boolean thermal = config.getVisionMode().isThermal() && ScopeThermalRenderer.isReady();
+            if (thermal) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1);
+                previousMaskUnitTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, ScopeThermalRenderer.getMaskTexture());
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            }
+            GL20.glUniform1i(uSampler1, thermal ? 1 : 0);
             GL20.glUniform2f(uScreenSize, width, height);
             GL20.glUniform2f(uLensCenter, (bounds[0] + bounds[2]) * 0.5f, (bounds[1] + bounds[3]) * 0.5f);
             GL20.glUniform2f(uLensRadius, (bounds[2] - bounds[0]) * 0.5f, (bounds[3] - bounds[1]) * 0.5f);
@@ -124,9 +132,9 @@ public final class ScopeLensRenderer {
             GL20.glUniform1f(uVignetteWidth, config.getVignetteWidth());
             float[] tint = config.getLensTint();
             GL20.glUniform3f(uLensTint, tint[0], tint[1], tint[2]);
-            // 热成像模式在没有目标遮罩时（ThermalReady = 0）由着色器按普通镜片处理，与上游相同
+            // 热成像模式在本帧没有目标遮罩时（ThermalReady = 0）由着色器按普通镜片处理，与上游相同
             GL20.glUniform1i(uVisionMode, config.getVisionMode().ordinal());
-            GL20.glUniform1i(uThermalReady, 0);
+            GL20.glUniform1i(uThermalReady, thermal ? 1 : 0);
             GL20.glUniform1f(uVisionGain, config.getVisionGain());
             GL20.glUniform1f(uVisionNoise, config.getVisionNoise());
             GL20.glUniform1f(uSensorTime, (System.currentTimeMillis() % 60000L) / 1000f);
@@ -140,6 +148,11 @@ public final class ScopeLensRenderer {
             return true;
         } finally {
             GL20.glUseProgram(previousProgram);
+            if (previousMaskUnitTexture >= 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousMaskUnitTexture);
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            }
             GlStateManager.matrixMode(GL11.GL_PROJECTION);
             GlStateManager.popMatrix();
             GlStateManager.matrixMode(GL11.GL_MODELVIEW);
@@ -186,19 +199,7 @@ public final class ScopeLensRenderer {
             return false;
         }
         try {
-            int vertex = compile(GL20.GL_VERTEX_SHADER, read("scope_lens.vsh"));
-            int fragment = compile(GL20.GL_FRAGMENT_SHADER, read("scope_lens.fsh"));
-            int created = GL20.glCreateProgram();
-            GL20.glAttachShader(created, vertex);
-            GL20.glAttachShader(created, fragment);
-            GL20.glLinkProgram(created);
-            if (GL20.glGetProgrami(created, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
-                String log = GL20.glGetProgramInfoLog(created, 4096);
-                GL20.glDeleteProgram(created);
-                throw new IllegalStateException("link failed: " + log);
-            }
-            GL20.glDeleteShader(vertex);
-            GL20.glDeleteShader(fragment);
+            int created = createProgram(SHADER_ROOT + "scope_lens.vsh", SHADER_ROOT + "scope_lens.fsh");
             uScreenSize = GL20.glGetUniformLocation(created, "ScreenSize");
             uLensCenter = GL20.glGetUniformLocation(created, "LensCenter");
             uLensRadius = GL20.glGetUniformLocation(created, "LensRadius");
@@ -225,6 +226,30 @@ public final class ScopeLensRenderer {
         }
     }
 
+    /** 编译并链接一个着色器程序（类路径资源）。 */
+    static int createProgram(String vertexPath, String fragmentPath) throws java.io.IOException {
+        int vertex = compile(GL20.GL_VERTEX_SHADER, read(vertexPath));
+        int fragment;
+        try {
+            fragment = compile(GL20.GL_FRAGMENT_SHADER, read(fragmentPath));
+        } catch (RuntimeException | java.io.IOException e) {
+            GL20.glDeleteShader(vertex);
+            throw e;
+        }
+        int created = GL20.glCreateProgram();
+        GL20.glAttachShader(created, vertex);
+        GL20.glAttachShader(created, fragment);
+        GL20.glLinkProgram(created);
+        GL20.glDeleteShader(vertex);
+        GL20.glDeleteShader(fragment);
+        if (GL20.glGetProgrami(created, GL20.GL_LINK_STATUS) == GL11.GL_FALSE) {
+            String log = GL20.glGetProgramInfoLog(created, 4096);
+            GL20.glDeleteProgram(created);
+            throw new IllegalStateException("link failed: " + log);
+        }
+        return created;
+    }
+
     private static int compile(int type, String source) {
         int shader = GL20.glCreateShader(type);
         GL20.glShaderSource(shader, source);
@@ -237,10 +262,10 @@ public final class ScopeLensRenderer {
         return shader;
     }
 
-    private static String read(String name) throws java.io.IOException {
-        try (InputStream stream = ScopeLensRenderer.class.getResourceAsStream(SHADER_ROOT + name)) {
+    private static String read(String path) throws java.io.IOException {
+        try (InputStream stream = ScopeLensRenderer.class.getResourceAsStream(path)) {
             if (stream == null) {
-                throw new java.io.FileNotFoundException(SHADER_ROOT + name);
+                throw new java.io.FileNotFoundException(path);
             }
             // LWJGL2 按字符逐字节传给驱动，非 ASCII 注释会变成乱码甚至 NUL，提前替换为空格
             return IOUtils.toString(stream, StandardCharsets.UTF_8).replaceAll("[^\\x00-\\x7F]", " ");

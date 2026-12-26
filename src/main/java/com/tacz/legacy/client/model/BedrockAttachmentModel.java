@@ -609,11 +609,13 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             return;
         }
         TACZLegacy.logger.info(
-                "[FocusedSmoke] SCOPE_LENS_APPLIED attachment={} ocular={} applied={} mode={} bounds={}",
+                "[FocusedSmoke] SCOPE_LENS_APPLIED attachment={} ocular={} applied={} mode={} thermalMask={} heatSources={} bounds={}",
                 attachmentId,
                 ocular,
                 applied,
                 scopeLens.getVisionMode(),
+                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.isReady(),
+                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatSources(),
                 bounds == null ? "null" : java.util.Arrays.toString(bounds)
         );
     }

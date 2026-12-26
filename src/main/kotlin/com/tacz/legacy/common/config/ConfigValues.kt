@@ -66,6 +66,7 @@ internal data class ClientConfigValues(
     var disableMovementAttributeFov: Boolean = true,
     var renderMuzzleSmoke: Boolean = true,
     var enableExperimentalScopeLens: Boolean = true,
+    var enableScopeThermal: Boolean = true,
     var gunHurtBobMultiplier: Double = 0.1,
     var disableThirdPersonOffhandAndHotbarGunRender: Boolean = false,
     var enableTaczIdInTooltip: Boolean = true,

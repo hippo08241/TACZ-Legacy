@@ -193,6 +193,9 @@ internal object LegacyConfigManager {
     @JvmStatic
     fun isScopeLensEnabledForJava(): Boolean = client.enableExperimentalScopeLens
 
+    @JvmStatic
+    fun isScopeThermalEnabledForJava(): Boolean = client.enableScopeThermal
+
     private fun loadCommonConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
         commonConfig = cfg
         loadFile(cfg, "common", fromDisk) { ConfigDefinitions.COMMON.forEach { it.load(cfg, common, DEFAULT_COMMON) } }
