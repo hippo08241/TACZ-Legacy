@@ -19,14 +19,8 @@ public class LivingEntityAim(
      */
     public fun aim(isAiming: Boolean) {
         if (data.heldGun() == null) return
-
-        // 切枪中不允许瞄准
-        if (draw.getDrawCoolDown() != 0L) return
-        // 在拉栓中不允许瞄准
-        if (data.isBolting) return
-
+        // 与上游一致：切枪、拉栓中也可以瞄准（只有枪械数据要求时才强制退出瞄准）
         data.isAiming = isAiming
-        data.aimingTimestamp = System.currentTimeMillis()
     }
 
     /**

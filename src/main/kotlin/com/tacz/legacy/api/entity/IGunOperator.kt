@@ -21,6 +21,8 @@ public interface IGunOperator {
 
     public fun initialData()
     public fun draw(itemStackSupplier: Supplier<ItemStack>)
+    /** 切到非枪物品：重置状态并计入上一把枪的收枪时间 */
+    public fun holster()
     public fun bolt()
     public fun reload()
     public fun cancelReload()

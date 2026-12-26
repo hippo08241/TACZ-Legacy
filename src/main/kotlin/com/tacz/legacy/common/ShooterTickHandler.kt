@@ -58,9 +58,7 @@ internal object ShooterTickHandler {
         if (mainHand.isEmpty || mainHand.item !is IGun) {
             // 非持枪：如果之前有持枪状态需要清理
             if (holder.currentGunItem != null) {
-                operator.initialData()
-                holder.currentGunItem = null
-                holder.drawnGunSignature = null
+                operator.holster()
             }
             return
         }

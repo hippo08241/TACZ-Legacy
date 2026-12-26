@@ -97,8 +97,7 @@ internal object LegacyClientPlayerGunBridge {
         if (!IGun.mainHandHoldGun(player)) {
             if (lastHeldGunSignature != null) {
                 lastHeldGunStack?.let(::beginPutAwayAndKeep)
-                operator.initialData()
-                operator.getDataHolder().currentGunItem = null
+                operator.holster()
                 LegacyClientShootCoordinator.resetTiming()
                 lastHeldGunSignature = null
                 lastHeldGunStack = null
@@ -462,6 +461,8 @@ internal object LegacyClientPlayerGunBridge {
             if (noAmmo) return
             if (operator.getSynReloadState().stateType.isReloading()) return
             if (operator.getSynDrawCoolDown() != 0L) return
+            // 上游客户端在射击冷却结束前保持状态锁，拉栓要等冷却结束后才开始
+            if (operator.getSynShootCoolDown() != 0L) return
 
             requestBolt(player, operator, stack)
         }

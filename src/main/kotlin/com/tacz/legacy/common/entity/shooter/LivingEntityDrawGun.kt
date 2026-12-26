@@ -20,37 +20,55 @@ public class LivingEntityDrawGun(
     private val data: ShooterDataHolder,
 ) {
     public fun draw(gunItemSupplier: Supplier<ItemStack>) {
-        val previousGunItem = data.currentGunItem?.get() ?: ItemStack.EMPTY
         val newGunItem = gunItemSupplier.get()
-        val logicalSide = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
-
-        MinecraftForge.EVENT_BUS.post(GunDrawEvent(shooter, previousGunItem, newGunItem, logicalSide))
-        if (!shooter.world.isRemote) {
-            TACZNetworkHandler.sendToTrackingEntity(
-                ServerMessageGunDraw(shooter.entityId, previousGunItem, newGunItem), shooter
-            )
-        }
-
+        postDrawEvent(newGunItem)
         data.initialData()
-
-        if (data.drawTimestamp == -1L) {
-            data.drawTimestamp = System.currentTimeMillis()
-        }
-
-        data.heatTimestamp = System.currentTimeMillis()
-
-        val drawTime = System.currentTimeMillis() - data.drawTimestamp
-        if (drawTime >= 0) {
-            if (drawTime < data.currentPutAwayTimeS * 1000) {
-                data.drawTimestamp = System.currentTimeMillis() + drawTime
-            } else {
-                data.drawTimestamp = System.currentTimeMillis() + (data.currentPutAwayTimeS * 1000).toLong()
-            }
-        }
-
+        applyPutAwayTime()
         data.currentGunItem = gunItemSupplier
         data.drawnGunSignature = gunSignature(shooter, newGunItem)
         updatePutAwayTime()
+    }
+
+    /**
+     * 切到非枪物品（上游对非枪物品同样调用 draw）：重置状态，并把上一把枪的收枪时间计入 drawTimestamp，
+     * 这样在收枪动画结束前切回枪械时，抬枪会等收枪完成后才开始。
+     */
+    public fun holster() {
+        if (data.currentGunItem == null) return
+        postDrawEvent(shooter.heldItemMainhand)
+        data.initialData()
+        applyPutAwayTime()
+        data.currentGunItem = null
+        data.drawnGunSignature = null
+        data.currentPutAwayTimeS = 0f
+    }
+
+    private fun postDrawEvent(newItem: ItemStack) {
+        val previousGunItem = data.currentGunItem?.get() ?: ItemStack.EMPTY
+        val logicalSide = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
+        MinecraftForge.EVENT_BUS.post(GunDrawEvent(shooter, previousGunItem, newItem, logicalSide))
+        if (!shooter.world.isRemote) {
+            TACZNetworkHandler.sendToTrackingEntity(
+                ServerMessageGunDraw(shooter.entityId, previousGunItem, newItem), shooter
+            )
+        }
+    }
+
+    /**
+     * 与上游 draw 的时间戳计算一致：drawTimestamp 可能在未来（仍在收上一把枪），
+     * 否则把上一把枪的收枪时长（不超过它已抬枪的时长）加到当前时间上。
+     */
+    private fun applyPutAwayTime() {
+        val now = System.currentTimeMillis()
+        if (data.drawTimestamp == -1L) {
+            data.drawTimestamp = now
+        }
+        data.heatTimestamp = now
+        val drawTime = now - data.drawTimestamp
+        if (drawTime >= 0) {
+            val putAwayMs = (data.currentPutAwayTimeS * 1000).toLong()
+            data.drawTimestamp = now + if (drawTime < putAwayMs) drawTime else putAwayMs
+        }
     }
 
     public fun getDrawCoolDown(): Long {

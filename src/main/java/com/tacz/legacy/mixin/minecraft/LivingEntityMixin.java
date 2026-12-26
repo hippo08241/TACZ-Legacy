@@ -68,9 +68,9 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
         tacz$dataHolder = new ShooterDataHolder();
         tacz$drawGun = new LivingEntityDrawGun(self, tacz$dataHolder);
         tacz$shoot = new LivingEntityShoot(self, tacz$dataHolder, tacz$drawGun);
-        tacz$reload = new LivingEntityReload(self, tacz$dataHolder, tacz$drawGun);
+        tacz$reload = new LivingEntityReload(self, tacz$dataHolder, tacz$drawGun, tacz$shoot);
         tacz$aim = new LivingEntityAim(self, tacz$dataHolder, tacz$drawGun);
-        tacz$bolt = new LivingEntityBolt(self, tacz$dataHolder, tacz$drawGun);
+        tacz$bolt = new LivingEntityBolt(self, tacz$dataHolder, tacz$drawGun, tacz$shoot);
         tacz$fireSelect = new LivingEntityFireSelect(self, tacz$dataHolder);
         tacz$melee = new LivingEntityMelee(self, tacz$dataHolder, tacz$drawGun);
         tacz$sprint = new LivingEntitySprint(self, tacz$dataHolder);
@@ -141,6 +141,11 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     @Override
     public void draw(Supplier<ItemStack> gunItemSupplier) {
         tacz$drawGun.draw(gunItemSupplier);
+    }
+
+    @Override
+    public void holster() {
+        tacz$drawGun.holster();
     }
 
     @Override

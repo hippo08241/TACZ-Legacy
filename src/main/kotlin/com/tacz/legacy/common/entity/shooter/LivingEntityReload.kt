@@ -3,12 +3,14 @@ package com.tacz.legacy.common.entity.shooter
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ReloadState
 import com.tacz.legacy.api.event.GunReloadEvent
+import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageReload
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunCombatData
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.item.ItemStack
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
 import org.luaj.vm2.lib.jse.CoerceJavaToLua
@@ -22,6 +24,7 @@ public class LivingEntityReload(
     private val shooter: EntityLivingBase,
     private val data: ShooterDataHolder,
     private val draw: LivingEntityDrawGun,
+    private val shoot: LivingEntityShoot,
 ) {
     /**
      * 发起换弹操作。
@@ -32,37 +35,33 @@ public class LivingEntityReload(
         val iGun = held.iGun
         val gunData = held.gunData
 
+        // 背包直读的枪不换弹
+        if (iGun.useInventoryAmmo(currentGunItem)) return
         // 已经在换弹中
         if (data.reloadStateType.isReloading()) return
-        // 还没有完成切枪。服务端与射击相同，给出 SYNC_GRACE_MS 的宽限：客户端按本地计时判定切枪完成后发出请求，
-        // 服务端的切枪计时晚于客户端开始，否则会拒绝客户端已经开始的换弹
-        val drawGrace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
-        if (draw.getDrawCoolDown() > drawGrace) return
+        // 服务端与射击相同，给出 SYNC_GRACE_MS 的宽限：客户端按本地计时判定冷却/切枪完成后发出请求，
+        // 服务端的计时晚于客户端开始，否则会拒绝客户端已经开始的换弹
+        val grace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
+        // 正在射击冷却
+        if (shoot.getShootCoolDown() > grace) return
+        // 还没有完成切枪
+        if (draw.getDrawCoolDown() > grace) return
         // 在拉栓
         if (data.isBolting) return
-
-        val currentAmmo = iGun.getCurrentAmmoCount(currentGunItem)
-        val hasBulletInBarrel = iGun.hasBulletInBarrel(currentGunItem)
-
-        // 满弹判定
-        val maxAmmo = LegacyGunRefitRuntime.computeAmmoCapacity(currentGunItem)
-        val isBarrelFull = hasBulletInBarrel || gunData.boltType == BoltType.OPEN_BOLT
-        if (currentAmmo >= maxAmmo && isBarrelFull) return
+        // 弹药检查（上游 needCheckAmmo && !canReload）：创造模式不检查，因此满弹也能换弹
+        if (IGunOperator.fromLivingEntity(shooter).needCheckAmmo() && !canReload(iGun, currentGunItem, gunData)) return
 
         val logicalSide = if (shooter.world.isRemote) Side.CLIENT else Side.SERVER
         val reloadEvent = GunReloadEvent(shooter, currentGunItem, logicalSide)
         if (MinecraftForge.EVENT_BUS.post(reloadEvent)) return
-
-        // 弹药来源检查
-        val needCheck = !gunData.isReloadInfinite && IGunOperator.fromLivingEntity(shooter).needCheckAmmo()
-        if (needCheck && !iGun.hasInventoryAmmo(shooter, currentGunItem, needCheck)) return
 
         if (!shooter.world.isRemote) {
             TACZNetworkHandler.sendToTrackingEntity(ServerMessageReload(shooter.entityId, currentGunItem), shooter)
         }
 
         // 判定空仓换弹 vs 战术换弹
-        val ammoCount = currentAmmo + if (hasBulletInBarrel && gunData.boltType != BoltType.OPEN_BOLT) 1 else 0
+        val hasBulletInBarrel = iGun.hasBulletInBarrel(currentGunItem) && gunData.boltType != BoltType.OPEN_BOLT
+        val ammoCount = iGun.getCurrentAmmoCount(currentGunItem) + if (hasBulletInBarrel) 1 else 0
         if (ammoCount <= 0) {
             data.reloadStateType = ReloadState.StateType.EMPTY_RELOAD_FEEDING
         } else {
@@ -83,6 +82,15 @@ public class LivingEntityReload(
             }
         }
         // 无脚本时，默认允许换弹（startReload 等价 return true）
+    }
+
+    /** 与上游 AbstractGunItem.canReload 一致：只比较弹匣弹药数，不看膛内弹 */
+    private fun canReload(iGun: IGun, stack: ItemStack, gunData: GunCombatData): Boolean {
+        if (iGun.getCurrentAmmoCount(stack) >= LegacyGunRefitRuntime.computeAmmoCapacity(stack)) return false
+        if (iGun.useInventoryAmmo(stack)) return false
+        if (gunData.isReloadInfinite) return true
+        if (iGun.useDummyAmmo(stack)) return iGun.getDummyAmmoAmount(stack) > 0
+        return iGun.hasInventoryAmmo(shooter, stack, true)
     }
 
     /**

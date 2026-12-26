@@ -34,16 +34,17 @@ public class ShooterDataHolder {
     @JvmField public var heatTimestamp: Long = -1L
     @JvmField public var scriptData: Any? = null
 
+    /**
+     * 重置各个状态（与上游一致）。drawTimestamp / lastShootTimestamp / aimingTimestamp 不重置：
+     * 切枪时要用上一次 drawTimestamp 计算上一把枪的收枪时间。
+     */
     public fun initialData() {
         shootTimestamp = -1L
-        lastShootTimestamp = -1L
         meleeTimestamp = -1L
         meleePrepTickCount = -1
-        drawTimestamp = -1L
         boltTimestamp = -1L
         isBolting = false
         aimingProgress = 0f
-        aimingTimestamp = -1L
         isAiming = false
         reloadTimestamp = -1L
         reloadStateType = ReloadState.StateType.NOT_RELOADING

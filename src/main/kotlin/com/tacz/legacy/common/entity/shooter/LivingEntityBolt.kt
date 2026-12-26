@@ -1,8 +1,11 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.api.entity.IGunOperator
+import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunCombatData
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.item.ItemStack
 import org.luaj.vm2.lib.jse.CoerceJavaToLua
 
 /**
@@ -13,6 +16,7 @@ public class LivingEntityBolt(
     private val shooter: EntityLivingBase,
     private val data: ShooterDataHolder,
     private val draw: LivingEntityDrawGun,
+    private val shoot: LivingEntityShoot,
 ) {
     /**
      * 执行拉栓操作。
@@ -23,18 +27,22 @@ public class LivingEntityBolt(
         val iGun = held.iGun
         val gunData = held.gunData
 
-        // 过滤：开膛/闭膛枪不需要手动拉栓
-        if (gunData.boltType != BoltType.MANUAL_ACTION) return
-        // 已有膛内弹
-        if (iGun.hasBulletInBarrel(currentGunItem)) return
-        // 没弹药可上
-        if (iGun.getCurrentAmmoCount(currentGunItem) <= 0) return
+        // 射击冷却中不能拉栓（上游 bolt 的第一个检查）。服务端与切枪相同给出 SYNC_GRACE_MS 的宽限，
+        // 避免客户端按本地计时开始拉栓、服务端因时间基准误差拒绝而导致客户端一直停在拉栓状态
+        val grace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
+        if (shoot.getShootCoolDown() > grace) return
         // 正在换弹
         if (data.reloadStateType.isReloading()) return
         // 正在切枪
-        if (draw.getDrawCoolDown() != 0L) return
+        if (draw.getDrawCoolDown() > grace) return
         // 已在拉栓
         if (data.isBolting) return
+        // 只有手动拉栓的枪需要拉栓
+        if (gunData.boltType != BoltType.MANUAL_ACTION) return
+        // 已有膛内弹
+        if (iGun.hasBulletInBarrel(currentGunItem)) return
+        // 没弹药可上：背包直读看背包，否则看弹匣
+        if (noAmmo(iGun, currentGunItem)) return
 
         data.boltTimestamp = System.currentTimeMillis()
 
@@ -47,6 +55,14 @@ public class LivingEntityBolt(
             }
         } else {
             data.isBolting = true
+        }
+    }
+
+    private fun noAmmo(iGun: IGun, stack: ItemStack): Boolean {
+        return if (iGun.useInventoryAmmo(stack)) {
+            !iGun.hasInventoryAmmo(shooter, stack, IGunOperator.fromLivingEntity(shooter).needCheckAmmo())
+        } else {
+            iGun.getCurrentAmmoCount(stack) < 1
         }
     }
 

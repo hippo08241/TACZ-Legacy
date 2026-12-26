@@ -44,6 +44,7 @@ class ShooterDataHolderTest {
     fun `initialData resets all combat state`() {
         holder.shootTimestamp = 100L
         holder.lastShootTimestamp = 50L
+        holder.drawTimestamp = 1234L
         holder.isAiming = true
         holder.aimingProgress = 0.5f
         holder.reloadStateType = ReloadState.StateType.TACTICAL_RELOAD_FEEDING
@@ -53,7 +54,9 @@ class ShooterDataHolderTest {
         holder.initialData()
 
         assertEquals(-1L, holder.shootTimestamp)
-        assertEquals(-1L, holder.lastShootTimestamp)
+        // 与上游一致：上一次的抬枪/射击时间保留，切枪时用来计算收枪时间
+        assertEquals(50L, holder.lastShootTimestamp)
+        assertEquals(1234L, holder.drawTimestamp)
         assertFalse(holder.isAiming)
         assertEquals(0f, holder.aimingProgress, 0.001f)
         assertEquals(ReloadState.StateType.NOT_RELOADING, holder.reloadStateType)
