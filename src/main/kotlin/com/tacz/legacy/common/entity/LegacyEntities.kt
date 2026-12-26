@@ -9,7 +9,6 @@ import com.tacz.legacy.client.particle.LegacyBulletClientEffects
 import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.resource.BulletCombatData
 import com.tacz.legacy.common.resource.DistanceDamagePoint
-import com.tacz.legacy.common.config.HeadShotAabbConfigRead
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.registry.LegacySoundEvents
@@ -39,7 +38,6 @@ import net.minecraft.util.DamageSource
 import net.minecraft.util.EnumParticleTypes
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.SoundCategory
-import net.minecraft.util.math.AxisAlignedBB
 import net.minecraft.util.math.BlockPos
 import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.RayTraceResult
@@ -622,11 +620,15 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             )
             val hitEntities = mutableListOf<Pair<Entity, Vec3d>>()
             val candidates: List<Entity> = entitiesInRange
+            val owner = thrower
             for (entity in entitiesInRange) {
-                if (!entity.canBeCollidedWith()) continue
-                if (entity === thrower && ticksExisted < 5) continue
-                val aabb = entity.entityBoundingBox.grow(0.3)
-                val intercept = aabb.calculateIntercept(startVec, endVec)
+                // 上游 PROJECTILE_TARGETS + EntityUtil：可被选中、非旁观者、仍然活着（倒地动画中的生物不再挡子弹）
+                if (!entity.canBeCollidedWith() || (entity is EntityPlayer && entity.isSpectator) || !entity.isEntityAlive) continue
+                // 不打自己、自己的坐骑与同乘的乘客
+                if (entity === owner || BulletHitRules.isOwnerVehicleOrPassenger(owner, entity)) continue
+                if (BulletHitRules.isDamageIgnored(entity) || BulletHitRules.isFriendlyFirePassThrough(owner, entity)) continue
+                // 上游命中箱：实际大小，按位移修正并做延迟补偿（原来四周各放大 0.3）
+                val intercept = BulletHitboxHelper.fixedBoundingBox(entity, owner).calculateIntercept(startVec, endVec)
                 if (intercept != null) {
                     hitEntities += entity to intercept.hitVec
                 }
@@ -885,25 +887,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             .coerceAtLeast(0.0f)
     }
 
-    private fun isHeadShot(target: EntityLivingBase, hitPosition: Vec3d): Boolean {
-        return resolveHeadShotBox(target).contains(hitPosition)
-    }
-
-    private fun resolveHeadShotBox(target: EntityLivingBase): AxisAlignedBB {
-        val configured = EntityList.getKey(target)?.let(HeadShotAabbConfigRead::getAabb)
-        if (configured != null) {
-            return configured.offset(target.posX, target.posY, target.posZ).grow(0.01)
-        }
-        val halfWidth = target.width / 2.0
-        return AxisAlignedBB(
-            target.posX - halfWidth,
-            target.posY + target.eyeHeight - 0.25,
-            target.posZ - halfWidth,
-            target.posX + halfWidth,
-            target.posY + target.eyeHeight + 0.25,
-            target.posZ + halfWidth,
-        ).grow(0.01)
-    }
+    private fun isHeadShot(target: EntityLivingBase, hitPosition: Vec3d): Boolean = BulletHitRules.isHeadShot(target, hitPosition)
 }
 
 internal class TargetMinecartEntity : EntityMinecartEmpty {

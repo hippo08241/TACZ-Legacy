@@ -18,6 +18,9 @@ internal data class CommonConfigValues(
     var explosiveAmmoVisibleDistance: Int = 192,
     var passThroughBlocks: List<String> = emptyList(),
     var destroyGlass: Boolean = true,
+    /** 原版没有方块标签，用矿物词典代替上游的 #forge:glass / #forge:glass_panes */
+    var destroyBlocks: List<String> = listOf("#blockGlass", "#paneGlass"),
+    var destroyBlockHardnessThreshold: Double = 1.0,
     var teleportDodgeEntityIds: List<String> = listOf(
         "minecraft:enderman",
         "srparasites:sim_enderman",
@@ -29,6 +32,9 @@ internal data class CommonConfigValues(
     var igniteBlock: Boolean = true,
     var igniteEntity: Boolean = true,
     var globalBulletSpeedModifier: Double = 2.0,
+    var ignoreTeamFriendlyFire: Boolean = false,
+    var enableBulletDamageIgnoreList: Boolean = false,
+    var bulletDamageIgnoreList: List<String> = listOf("minecraft:painting", "minecraft:item_frame"),
     var legacyDefaultPackDebug: Boolean = false,
     var targetSoundDistance: Int = 128,
     var serverHitboxOffset: Double = 3.0,

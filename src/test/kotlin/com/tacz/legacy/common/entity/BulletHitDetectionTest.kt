@@ -1,0 +1,114 @@
+package com.tacz.legacy.common.entity
+
+import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.testsupport.TestPlayer
+import com.tacz.legacy.testsupport.TestWorld
+import net.minecraft.entity.item.EntityItemFrame
+import net.minecraft.entity.passive.EntityPig
+import net.minecraft.init.Bootstrap
+import net.minecraft.util.math.Vec3d
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
+import org.junit.Test
+
+/** 命中箱、爆头与命中过滤，与上游 HitboxHelper / EntityUtil 一致。 */
+class BulletHitDetectionTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setup() {
+            Bootstrap.register()
+        }
+    }
+
+    @Test
+    fun `stationary entities use their real bounding box`() {
+        val pig = EntityPig(TestWorld())
+        pig.setPosition(10.0, 64.0, 10.0)
+        pig.lastTickPosX = pig.posX
+        pig.lastTickPosY = pig.posY
+        pig.lastTickPosZ = pig.posZ
+        val box = BulletHitboxHelper.fixedBoundingBox(pig, null)
+        // 原来四周各放大 0.3
+        assertEquals(pig.entityBoundingBox, box)
+    }
+
+    @Test
+    fun `moving entities are expanded by their motion and shifted back five ticks`() {
+        val pig = EntityPig(TestWorld())
+        pig.setPosition(10.0, 64.0, 10.0)
+        pig.lastTickPosX = 9.8
+        pig.lastTickPosY = 64.0
+        pig.lastTickPosZ = 10.0
+        val real = pig.entityBoundingBox
+        val box = BulletHitboxHelper.fixedBoundingBox(pig, null)
+        // 位移 0.2：先向 +x 扩展 0.2，再整体向 -x 偏移 1.0
+        assertEquals(real.minX - 1.0, box.minX, 1e-9)
+        assertEquals(real.maxX + 0.2 - 1.0, box.maxX, 1e-9)
+        assertEquals(real.minY, box.minY, 1e-9)
+    }
+
+    @Test
+    fun `standing players are a little taller`() {
+        val player = TestPlayer(TestWorld())
+        player.setPosition(0.0, 64.0, 0.0)
+        player.lastTickPosX = player.posX
+        player.lastTickPosY = player.posY
+        player.lastTickPosZ = player.posZ
+        val box = BulletHitboxHelper.fixedBoundingBox(player, null)
+        assertEquals(player.entityBoundingBox.maxY + 0.0625, box.maxY, 1e-9)
+    }
+
+    @Test
+    fun `headshot is decided by height around the eyes only`() {
+        val player = TestPlayer(TestWorld())
+        player.setPosition(0.0, 64.0, 0.0)
+        val eye = 64.0 + player.eyeHeight
+        assertTrue(BulletHitRules.isHeadShot(player, Vec3d(0.3, eye + 0.2, -0.3)))
+        assertTrue(BulletHitRules.isHeadShot(player, Vec3d(5.0, eye - 0.2, 5.0)))
+        assertFalse(BulletHitRules.isHeadShot(player, Vec3d(0.0, eye - 0.3, 0.0)))
+        assertFalse(BulletHitRules.isHeadShot(player, Vec3d(0.0, 65.0, 0.0)))
+    }
+
+    @Test
+    fun `damage ignore list protects listed entities only when enabled`() {
+        val frame = EntityItemFrame(TestWorld())
+        val config = LegacyConfigManager.common
+        val previous = config.enableBulletDamageIgnoreList
+        try {
+            config.enableBulletDamageIgnoreList = false
+            assertFalse(BulletHitRules.isDamageIgnored(frame))
+            config.enableBulletDamageIgnoreList = true
+            assertTrue(BulletHitRules.isDamageIgnored(frame))
+            assertFalse(BulletHitRules.isDamageIgnored(EntityPig(TestWorld())))
+        } finally {
+            config.enableBulletDamageIgnoreList = previous
+        }
+    }
+
+    @Test
+    fun `bullets pass through team mates when friendly fire is off and the option is on`() {
+        val world = TestWorld()
+        val shooter = TestPlayer(world)
+        val mate = TestPlayer(world)
+        val scoreboard = world.scoreboard
+        val team = scoreboard.createTeam("tacz_test_team")
+        team.allowFriendlyFire = false
+        scoreboard.addPlayerToTeam(shooter.name, team.name)
+        val config = LegacyConfigManager.common
+        val previous = config.ignoreTeamFriendlyFire
+        try {
+            config.ignoreTeamFriendlyFire = false
+            assertFalse(BulletHitRules.isFriendlyFirePassThrough(shooter, mate))
+            config.ignoreTeamFriendlyFire = true
+            assertTrue("同名测试玩家在同一队伍", BulletHitRules.isFriendlyFirePassThrough(shooter, mate))
+            team.allowFriendlyFire = true
+            assertFalse(BulletHitRules.isFriendlyFirePassThrough(shooter, mate))
+            assertFalse(BulletHitRules.isFriendlyFirePassThrough(shooter, EntityPig(world)))
+        } finally {
+            config.ignoreTeamFriendlyFire = previous
+        }
+    }
+}
