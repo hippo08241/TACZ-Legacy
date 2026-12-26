@@ -68,13 +68,19 @@ public class LivingEntityShoot(
             var alpha = now - data.baseTimestamp - timestamp
             // 上游窗口：-300 ms ~ 300 ms + 2 个服务端 tick 时间
             val server = shooter.server
-            val lastTickMs = if (server != null) server.tickTimeArray[server.tickCounter % 100] * 1.0E-6 else 50.0
+            // 最近一个已完成 tick 的耗时（tickTimeArray 在 tick 结束时写入，当前下标还是 100 tick 前的值）
+            val lastTickMs = if (server != null) server.tickTimeArray[(server.tickCounter + 99) % 100] * 1.0E-6 else 50.0
             val isFirstTimedShoot = data.shootTimestamp < 0L && data.lastShootTimestamp < 0L
             if (isFirstTimedShoot && !ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
-                data.baseTimestamp = now - timestamp
+                data.rebaseTimestamp(now - timestamp)
                 alpha = now - data.baseTimestamp - timestamp
             }
             if (!ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
+                if (com.tacz.legacy.common.foundation.FocusedSmokeRuntime.enabled) {
+                    com.tacz.legacy.TACZLegacy.logger.info(
+                        "[FocusedSmoke] SHOOT_NETWORK_REJECT alphaMs={} lastTickMs={} timestamp={}", alpha, lastTickMs, timestamp,
+                    )
+                }
                 // 时间戳偏移过大——发起双向同步握手，而不是单方面重置
                 TACZNetworkHandler.sendToPlayer(ServerMessageSyncBaseTimestamp(), shooter)
                 return ShootResult.NETWORK_FAIL

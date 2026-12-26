@@ -42,3 +42,21 @@ class ShotRequestValidationTest {
         assertFalse(ShotRequestValidation.isTimestampAcceptable(401L, 50.0))
     }
 }
+
+class ShooterRebaseTimestampTest {
+    @Test
+    fun rebaseKeepsAbsoluteShootTimes() {
+        val data = ShooterDataHolder()
+        data.baseTimestamp = 10_000L
+        data.shootTimestamp = 8_650L   // 实际时刻 18_650
+        data.lastShootTimestamp = 8_575L
+        data.rebaseTimestamp(18_700L)
+        assertEquals(18_700L, data.baseTimestamp)
+        assertEquals(18_650L, data.baseTimestamp + data.shootTimestamp)
+        assertEquals(18_575L, data.baseTimestamp + data.lastShootTimestamp)
+        // 未射击过的 -1 保持不变
+        val fresh = ShooterDataHolder()
+        fresh.rebaseTimestamp(5L)
+        assertEquals(-1L, fresh.shootTimestamp)
+    }
+}

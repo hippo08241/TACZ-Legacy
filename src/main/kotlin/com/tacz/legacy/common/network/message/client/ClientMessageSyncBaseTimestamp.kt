@@ -22,7 +22,7 @@ public class ClientMessageSyncBaseTimestamp() : IMessage, IMessageHandler<Client
         val receiveTimestamp = GunTime.nowMillis()
         player.serverWorld.addScheduledTask {
             val dataHolder = IGunOperator.fromLivingEntity(player).getDataHolder()
-            dataHolder.baseTimestamp = receiveTimestamp
+            dataHolder.rebaseTimestamp(receiveTimestamp)
             TACZLegacy.logger.debug("Sync server baseTimestamp: {}", receiveTimestamp)
         }
         return null

@@ -21,6 +21,8 @@ public class ShooterDataHolder {
     @JvmField public var aimingProgress: Float = 0f
     /** 上一 tick 的瞄准进度（客户端插值用） */
     @JvmField public var prevAimingProgress: Float = 0f
+    /** 服务端最后一次同步给旁观者的瞄准进度，-1 表示从未同步 */
+    @JvmField public var lastSyncedAimingProgress: Float = -1f
     @JvmField public var aimingTimestamp: Long = -1L
     @JvmField public var isAiming: Boolean = false
     @JvmField public var reloadTimestamp: Long = -1L
@@ -38,6 +40,18 @@ public class ShooterDataHolder {
     @JvmField public var scriptData: Any? = null
     /** 本次射击的蓄力进度（服务端由射击请求校验后写入，上游 1.2.0） */
     @JvmField public var chargeProgress: Float = 0f
+
+    /**
+     * 更换基准时间（时间戳同步握手），同时平移以基准为原点的相对时间戳，保持它们对应的实际时刻不变。
+     * 上游只改 baseTimestamp：重新同步后新的射击时间戳从 0 附近开始，而旧的 shootTimestamp 仍是很大的相对值，
+     * 射击冷却会一直判定为未结束，直到新时间追上旧值。
+     */
+    public fun rebaseTimestamp(newBase: Long) {
+        val shift = baseTimestamp - newBase
+        if (shootTimestamp >= 0L) shootTimestamp += shift
+        if (lastShootTimestamp >= 0L) lastShootTimestamp += shift
+        baseTimestamp = newBase
+    }
 
     /**
      * 重置各个状态（与上游一致）。drawTimestamp / lastShootTimestamp / aimingTimestamp 不重置：
