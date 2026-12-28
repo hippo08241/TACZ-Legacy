@@ -1,5 +1,7 @@
 package com.tacz.legacy.client.gui
 
+import com.tacz.legacy.sound.SoundManager
+import com.tacz.legacy.client.sound.TACZClientGunSoundCoordinator
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAttachment
@@ -863,6 +865,7 @@ internal class GunRefitScreen : GuiScreen() {
 			slotIndex != null -> ClientMessageRefitGun(slotIndex, player.inventory.currentItem, selectedType)
 			else -> ClientMessageRefitGunCreative(attachmentId, player.inventory.currentItem, selectedType)
 		}
+		TACZClientGunSoundCoordinator.playRefitSound(candidate.stack, player, SoundManager.INSTALL_SOUND)
 		TACZNetworkHandler.sendToServer(message)
 		return attachmentId
 	}
@@ -886,6 +889,7 @@ internal class GunRefitScreen : GuiScreen() {
 			player.sendMessage(TextComponentTranslation("gui.tacz.gun_refit.unload.no_space"))
 			return
 		}
+		TACZClientGunSoundCoordinator.playRefitSound(attachment, player, SoundManager.UNINSTALL_SOUND)
 		TACZNetworkHandler.sendToServer(ClientMessageUnloadAttachment(player.inventory.currentItem, selectedType))
 	}
 

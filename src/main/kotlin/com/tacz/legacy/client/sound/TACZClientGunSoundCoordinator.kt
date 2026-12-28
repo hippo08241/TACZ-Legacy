@@ -1,12 +1,15 @@
 package com.tacz.legacy.client.sound
 
 import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
+import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.client.resource.GunDisplayInstance
+import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.SoundData
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.sound.SoundManager
 import net.minecraft.entity.Entity
+import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import kotlin.math.roundToInt
 
@@ -132,6 +135,19 @@ internal object TACZClientGunSoundCoordinator {
             display?.getSoundData(key),
             1.0f,
             randomizedPitch(entity),
+            LegacyConfigManager.common.defaultGunOtherSoundDistance,
+        )
+    }
+
+    /** 上游 playerRefitSound：改装界面装上/拆下配件时播放该配件显示文件中的 install / uninstall 音效。 */
+    internal fun playRefitSound(attachmentItem: ItemStack, player: Entity, soundName: String) {
+        val attachment = IAttachment.getIAttachmentOrNull(attachmentItem) ?: return
+        val index = TACZClientAssetManager.getAttachmentIndex(attachment.getAttachmentId(attachmentItem)) ?: return
+        play(
+            player,
+            index.sounds[soundName],
+            1.0f,
+            1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
         )
     }
