@@ -6,7 +6,6 @@ import com.tacz.legacy.client.model.BedrockGunModel
 import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
 import com.tacz.legacy.client.model.bedrock.BedrockModel
-import com.tacz.legacy.client.model.bedrock.BedrockPart
 import com.tacz.legacy.client.model.functional.BeamRenderer
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
@@ -26,7 +25,6 @@ import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
-import org.joml.Vector3f
 
 /**
  * TEISR (TileEntityItemStackRenderer) for gun items.
@@ -39,7 +37,7 @@ import org.joml.Vector3f
  *
  * Positioning for FIXED / GROUND / THIRD_PERSON contexts is derived at render time
  * from the gun model's own positioning nodes (root/positioning/fixed/ground/thirdperson_hand),
- * instead of relying on a per-item-model `display` block. See [applyPositioningTransform].
+ * instead of relying on a per-item-model `display` block. See [ItemPositioning].
  */
 @SideOnly(Side.CLIENT)
 internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
@@ -145,10 +143,18 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         GlStateManager.translate(0.5f, 2.0f, 0.5f)
         GlStateManager.scale(-1f, -1f, 1f)
 
+        val contextScale = ItemPositioning.scaleFor(transformType, scale)
         if (runtimeModel is BedrockGunModel) {
-            applyPositioningTransform(transformType, scale, runtimeModel)
+            val node = when (transformType) {
+                ItemCameraTransforms.TransformType.FIXED -> runtimeModel.fixedOriginPath
+                ItemCameraTransforms.TransformType.GROUND -> runtimeModel.groundOriginPath
+                ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND,
+                ItemCameraTransforms.TransformType.THIRD_PERSON_LEFT_HAND -> runtimeModel.thirdPersonHandOriginPath
+                else -> null
+            }
+            ItemPositioning.applyNode(node, contextScale)
         }
-        applyScaleTransform(transformType, scale)
+        ItemPositioning.applyScale(contextScale)
 
         GlStateManager.enableLighting()
         GlStateManager.enableRescaleNormal()
@@ -229,86 +235,6 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         }
         val world = com.tacz.legacy.client.particle.ParticleCamera.modelViewToWorld(modelView) ?: return
         com.tacz.legacy.client.particle.ThirdPersonMuzzleParticleManager.onMuzzleRendered(entity, world)
-    }
-
-    /**
-     * Walks the gun model's own positioning node (fixed/ground/thirdperson_hand)
-     * backwards from leaf to root, applying an approximate inverse of each bone's
-     * transform so that the node's local origin lands at the current origin
-     * (i.e. "the hand"/"the display stand hook"/etc).
-     */
-    private fun applyPositioningTransform(
-        transformType: ItemCameraTransforms.TransformType,
-        scale: TransformScale?,
-        model: BedrockGunModel,
-    ) {
-        val vectorScale = resolveScaleVector(transformType, scale) ?: Vector3f(1f, 1f, 1f)
-        when (transformType) {
-            ItemCameraTransforms.TransformType.FIXED ->
-                applyPositioningNodeTransform(model.fixedOriginPath, vectorScale)
-            ItemCameraTransforms.TransformType.GROUND ->
-                applyPositioningNodeTransform(model.groundOriginPath, vectorScale)
-            ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND,
-            ItemCameraTransforms.TransformType.THIRD_PERSON_LEFT_HAND ->
-                applyPositioningNodeTransform(model.thirdPersonHandOriginPath, vectorScale)
-            else -> Unit
-        }
-    }
-
-    /**
-     * Applies the gun pack's configured per-context scale (transform.scale.fixed/ground/thirdperson)
-     * around the Y=1.5 pivot used throughout this renderer.
-     */
-    private fun applyScaleTransform(transformType: ItemCameraTransforms.TransformType, scale: TransformScale?) {
-        val vector = resolveScaleVector(transformType, scale) ?: return
-        GlStateManager.translate(0f, 1.5f, 0f)
-        GlStateManager.scale(vector.x(), vector.y(), vector.z())
-        GlStateManager.translate(0f, -1.5f, 0f)
-    }
-
-    private fun resolveScaleVector(
-        transformType: ItemCameraTransforms.TransformType,
-        scale: TransformScale?,
-    ): Vector3f? {
-        if (scale == null) {
-            return null
-        }
-        return when (transformType) {
-            ItemCameraTransforms.TransformType.FIXED -> scale.fixed
-            ItemCameraTransforms.TransformType.GROUND -> scale.ground
-            ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND,
-            ItemCameraTransforms.TransformType.THIRD_PERSON_LEFT_HAND -> scale.thirdPerson
-            else -> null
-        }
-    }
-
-    private fun applyPositioningNodeTransform(nodePath: List<BedrockPart>?, scale: Vector3f) {
-        if (nodePath.isNullOrEmpty()) {
-            return
-        }
-        GlStateManager.translate(0f, 1.5f, 0f)
-        for (index in nodePath.size - 1 downTo 0) {
-            val part = nodePath[index]
-            if (part.xRot != 0f) {
-                GlStateManager.rotate(-Math.toDegrees(part.xRot.toDouble()).toFloat(), 1f, 0f, 0f)
-            }
-            if (part.yRot != 0f) {
-                GlStateManager.rotate(-Math.toDegrees(part.yRot.toDouble()).toFloat(), 0f, 1f, 0f)
-            }
-            if (part.zRot != 0f) {
-                GlStateManager.rotate(-Math.toDegrees(part.zRot.toDouble()).toFloat(), 0f, 0f, 1f)
-            }
-            if (part.parent != null) {
-                GlStateManager.translate(-part.x * scale.x() / 16f, -part.y * scale.y() / 16f, -part.z * scale.z() / 16f)
-            } else {
-                GlStateManager.translate(
-                    -part.x * scale.x() / 16f,
-                    (1.5f - part.y / 16f) * scale.y(),
-                    -part.z * scale.z() / 16f,
-                )
-            }
-        }
-        GlStateManager.translate(0f, -1.5f, 0f)
     }
 
     private fun captureBloomIfSupported(

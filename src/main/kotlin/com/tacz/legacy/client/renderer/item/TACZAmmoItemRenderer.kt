@@ -3,9 +3,7 @@ package com.tacz.legacy.client.renderer.item
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
-import com.tacz.legacy.client.model.bedrock.BedrockModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
-import com.tacz.legacy.client.resource.pojo.TransformScale
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoTransform
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -19,14 +17,13 @@ import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
-import org.joml.Vector3f
 
 /**
  * TEISR for ammo items.
  *
  * Context-aware via [TACZPerspectiveAwareBakedModel]:
- * - **Item presentation contexts** (GUI, dropped, fixed, head) → flat slot texture
- * - **Hand / 3D contexts** → bedrock model with positioning and scale transforms
+ * - **Item presentation contexts** (GUI, dropped, head) → flat slot texture
+ * - **Hand / fixed contexts** → bedrock model with positioning and scale transforms
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
@@ -48,8 +45,8 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
-        // Item presentation contexts → always use flat slot texture
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType)) {
+        // 展示框与工作台预览（FIXED）和上游一样渲染 3D 模型，其余展示场合用平面图标
+        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) && transformType != TransformType.FIXED) {
             renderSlotTexture(display)
             return
         }
@@ -57,8 +54,7 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         // Hand / 3D contexts → try 3D model, else fall back to slot
         val modelLoc: ResourceLocation? = display.modelLocation
         val textureLoc: ResourceLocation? = display.modelTexture
-        val modelData = if (modelLoc != null) TACZClientAssetManager.getModel(modelLoc) else null
-        val model: BedrockModel? = if (modelData != null) BedrockModel(modelData.pojo, modelData.version) else null
+        val model = if (modelLoc != null) TACZClientAssetManager.getAmmoModel(modelLoc) else null
         val registeredTexture: ResourceLocation? = if (textureLoc != null) TACZClientAssetManager.getTextureLocation(textureLoc) else null
 
         if (model == null || registeredTexture == null) {
@@ -73,8 +69,14 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         GlStateManager.scale(-1f, -1f, 1f)
 
         val transform: AmmoTransform = display.transform ?: AmmoTransform.getDefault()
-        val scale: TransformScale? = transform.scale
-        applyScaleTransform(transformType, scale)
+        val contextScale = ItemPositioning.scaleFor(transformType, transform.scale)
+        val node = when (transformType) {
+            TransformType.FIXED -> model.fixedOriginPath
+            TransformType.THIRD_PERSON_RIGHT_HAND, TransformType.THIRD_PERSON_LEFT_HAND -> model.thirdPersonHandOriginPath
+            else -> null
+        }
+        ItemPositioning.applyNode(node, contextScale)
+        ItemPositioning.applyScale(contextScale)
 
         GlStateManager.enableLighting()
         GlStateManager.enableRescaleNormal()
@@ -124,17 +126,4 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         GlStateManager.popMatrix()
     }
 
-    private fun applyScaleTransform(transformType: TransformType, scale: TransformScale?) {
-        if (scale == null) return
-        val v: Vector3f = when (transformType) {
-            TransformType.FIXED -> scale.fixed
-            TransformType.GROUND -> scale.ground
-            TransformType.THIRD_PERSON_RIGHT_HAND,
-            TransformType.THIRD_PERSON_LEFT_HAND -> scale.thirdPerson
-            else -> scale.thirdPerson
-        } ?: return
-        GlStateManager.translate(0f, 1.5f, 0f)
-        GlStateManager.scale(v.x(), v.y(), v.z())
-        GlStateManager.translate(0f, -1.5f, 0f)
-    }
 }

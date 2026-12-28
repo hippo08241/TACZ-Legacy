@@ -168,6 +168,16 @@ internal object TACZClientAssetManager {
         return com.tacz.legacy.client.model.bedrock.BedrockModel(modelData.pojo, modelData.version)
             .also { staticBlockModels[id] = it }
     }
+
+    private val ammoModels = HashMap<ResourceLocation, BedrockAmmoModel>()
+
+    /** 弹药模型带有各视角的定位组，按模型 ID 缓存 */
+    fun getAmmoModel(id: ResourceLocation): BedrockAmmoModel? {
+        ammoModels[id]?.let { return it }
+        val modelData = models[id] ?: return null
+        return BedrockAmmoModel(modelData.pojo, modelData.version).also { ammoModels[id] = it }
+    }
+
     fun getTextureLocation(id: ResourceLocation): ResourceLocation? = textures[id]
     fun getGuiSlotTextureLocation(id: ResourceLocation): ResourceLocation? = guiSlotTextures[id]
     fun getAnimationFile(id: ResourceLocation): BedrockAnimationFile? = animations[id]
@@ -369,6 +379,7 @@ internal object TACZClientAssetManager {
         blockDisplays.clear()
         models.clear()
         staticBlockModels.clear()
+        ammoModels.clear()
         textures.clear()
         guiSlotTextures.clear()
         animations.clear()

@@ -3,7 +3,7 @@ package com.tacz.legacy.client.renderer.item
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
-import com.tacz.legacy.client.model.bedrock.BedrockModel
+import com.tacz.legacy.client.model.functional.BeamRenderer
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.block.model.ItemCameraTransforms
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer
 import net.minecraft.item.ItemStack
-import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 
@@ -22,8 +21,8 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * TEISR for attachment items.
  *
  * Context-aware via [TACZPerspectiveAwareBakedModel]:
- * - **Item presentation contexts** (GUI, dropped, fixed, head) → flat slot texture
- * - **Hand / 3D contexts** → bedrock model
+ * - **Item presentation contexts** (GUI, dropped, head) → flat slot texture
+ * - **Hand / fixed contexts** → bedrock model
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
@@ -45,19 +44,16 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
-        // Item presentation contexts → always use flat slot texture
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType)) {
+        // 展示框与工作台预览（FIXED）和上游一样渲染 3D 模型，其余展示场合用平面图标
+        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) && transformType != TransformType.FIXED) {
             renderSlotTexture(display)
             return
         }
 
-        // Hand / 3D contexts → try 3D model, else fall back to slot
-        val modelLoc: ResourceLocation? = display.model
-        val textureLoc: ResourceLocation? = display.texture
-        val modelData = if (modelLoc != null) TACZClientAssetManager.getModel(modelLoc) else null
-        val model: BedrockModel? = if (modelData != null) BedrockModel(modelData.pojo, modelData.version) else null
-        val registeredTexture: ResourceLocation? = if (textureLoc != null) TACZClientAssetManager.getTextureLocation(textureLoc) else null
-
+        // Hand / fixed contexts → try 3D model, else fall back to slot
+        val index = TACZClientAssetManager.getAttachmentIndex(attachmentId)
+        val model = index?.attachmentModel
+        val registeredTexture = index?.modelTexture?.let(TACZClientAssetManager::getTextureLocation)
         if (model == null || registeredTexture == null) {
             renderSlotTexture(display)
             return
@@ -84,7 +80,12 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
             GlStateManager.DestFactor.ZERO,
         )
 
-        model.render()
+        val previousBeamContext = BeamRenderer.pushRenderContext(BeamRenderer.RenderContext.NONE)
+        try {
+            model.render(null, null)
+        } finally {
+            BeamRenderer.popRenderContext(previousBeamContext)
+        }
 
         GlStateManager.disableBlend()
         GlStateManager.disableRescaleNormal()
