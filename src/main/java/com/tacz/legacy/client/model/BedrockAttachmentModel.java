@@ -615,7 +615,8 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
                 applied,
                 scopeLens.getVisionMode(),
                 com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.isReady(),
-                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatSources(),
+                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatSources() + "/"
+                        + com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatCandidates(),
                 bounds == null ? "null" : java.util.Arrays.toString(bounds)
         );
     }

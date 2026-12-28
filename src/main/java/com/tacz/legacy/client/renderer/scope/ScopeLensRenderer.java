@@ -68,6 +68,10 @@ public final class ScopeLensRenderer {
         if (bounds[2] - bounds[0] <= 1.0e-5f || bounds[3] - bounds[1] <= 1.0e-5f) {
             return false;
         }
+        if (config.getVisionMode().isThermal()) {
+            // 下一帧的热成像遮罩只重绘与镜片相交的实体
+            ScopeThermalRenderer.recordLens(bounds);
+        }
         if (!ensureProgram()) {
             return false;
         }

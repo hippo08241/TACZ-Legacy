@@ -19,9 +19,12 @@ import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
@@ -55,8 +58,13 @@ public final class ScopeThermalRenderer {
     private static int maskTexture = -1;
     private static int maskWidth;
     private static int maskHeight;
+    private static final FloatBuffer MATRIX_BUFFER = BufferUtils.createFloatBuffer(16);
     private static boolean ready;
     private static int lastHeatSources;
+    private static int lastHeatCandidates;
+    /** 本帧手部渲染中热成像镜片的屏幕范围（并集）；下一帧生成遮罩时用于剔除。 */
+    private static float[] currentLensRect;
+    private static float[] previousLensRect;
 
     private ScopeThermalRenderer() {
     }
@@ -70,14 +78,27 @@ public final class ScopeThermalRenderer {
         return maskTexture;
     }
 
+    /** 上次遮罩实际重绘的实体数。 */
     public static int getLastHeatSources() {
         return lastHeatSources;
+    }
+
+    /** 上次遮罩在视野内的热源数（镜片区域剔除之前）。 */
+    public static int getLastHeatCandidates() {
+        return lastHeatCandidates;
+    }
+
+    /** 由镜片渲染记录热成像镜片的屏幕范围 {minU, minV, maxU, maxV}。 */
+    public static void recordLens(float[] bounds) {
+        currentLensRect = ThermalLensCulling.union(currentLensRect, bounds);
     }
 
     @SubscribeEvent
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             ready = false;
+            previousLensRect = currentLensRect;
+            currentLensRect = null;
         }
     }
 
@@ -169,11 +190,21 @@ public final class ScopeThermalRenderer {
         double camY = renderManager.viewerPosY;
         double camZ = renderManager.viewerPosZ;
         frustum.setPosition(camX, camY, camZ);
+        // 镜片区域剔除：上一帧没有热成像镜片（刚开始瞄准）时不剔除
+        float[] lens = previousLensRect == null ? null : ThermalLensCulling.expand(previousLensRect);
+        Matrix4f viewProjection = lens == null ? null : currentViewProjection();
+        Vector4f point = new Vector4f();
+        int candidates = 0;
         for (Entity entity : mc.world.loadedEntityList) {
-            if (isHeatSource(entity, camera) && renderManager.shouldRender(entity, frustum, camX, camY, camZ)) {
+            if (!isHeatSource(entity, camera) || !renderManager.shouldRender(entity, frustum, camX, camY, camZ)) {
+                continue;
+            }
+            candidates++;
+            if (viewProjection == null || entity.ignoreFrustumCheck || insideLens(entity, partialTicks, camX, camY, camZ, viewProjection, lens, point)) {
                 heatSources.add(entity);
             }
         }
+        lastHeatCandidates = candidates;
         lastHeatSources = heatSources.size();
 
         int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
@@ -234,6 +265,32 @@ public final class ScopeThermalRenderer {
             if (depthTest) GlStateManager.enableDepth(); else GlStateManager.disableDepth();
             if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST);
         }
+    }
+
+    /** 世界渲染末尾的投影 × 视图矩阵（实体以相对相机的坐标绘制）。 */
+    private static Matrix4f currentViewProjection() {
+        MATRIX_BUFFER.clear();
+        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, MATRIX_BUFFER);
+        MATRIX_BUFFER.rewind();
+        Matrix4f projection = new Matrix4f().set(MATRIX_BUFFER);
+        MATRIX_BUFFER.clear();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MATRIX_BUFFER);
+        MATRIX_BUFFER.rewind();
+        return projection.mul(new Matrix4f().set(MATRIX_BUFFER));
+    }
+
+    private static boolean insideLens(Entity entity, float partialTicks, double camX, double camY, double camZ,
+                                      Matrix4f viewProjection, float[] lens, Vector4f point) {
+        AxisAlignedBB box = entity.getRenderBoundingBox();
+        // 渲染位置是插值后的位置，碰撞箱是本 tick 的位置
+        double offsetX = entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partialTicks - entity.posX - camX;
+        double offsetY = entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partialTicks - entity.posY - camY;
+        double offsetZ = entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partialTicks - entity.posZ - camZ;
+        double grow = ThermalLensCulling.BOX_GROW;
+        return ThermalLensCulling.overlaps(viewProjection,
+                box.minX + offsetX - grow, box.minY + offsetY - grow, box.minZ + offsetZ - grow,
+                box.maxX + offsetX + grow, box.maxY + offsetY + grow, box.maxZ + offsetZ + grow,
+                lens, point);
     }
 
     private static void ensureTarget(int width, int height) {
