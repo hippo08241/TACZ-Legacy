@@ -62,6 +62,24 @@ class AttachmentTooltipTest {
     }
 
     @Test
+    fun `scopes list their 1_2_0 features`() {
+        // xm157：测距 + 弹着点预测；xl50：测距 + 白热热成像；98k 什么都没有
+        fun aquaKeys(path: String) = tooltip(attachment(path)).filter { it.startsWith(TextFormatting.AQUA.toString()) }.map(::plain)
+        assertEquals(listOf("+ Rangefinder", "+ Fire Control"), aquaKeys("scope_xm157"))
+        assertEquals(listOf("+ Rangefinder", "+ Thermal Imaging"), aquaKeys("scope_xl50"))
+        assertEquals(emptyList<String>(), aquaKeys("scope_98k"))
+    }
+
+    @Test
+    fun `muzzle attachments show flash and smoke changes`() {
+        val raw = TACZGunPackRuntimeRegistry.getSnapshot().attachments.getValue(ResourceLocation("tacz", "muzzle_silencer_mirage")).data.raw
+        val expected = listOf("flash_hider", "smoke_hider").count { key -> raw.get(key)?.asFloat?.let { it != 1f } == true }
+        val lines = tooltip(attachment("muzzle_silencer_mirage")).filter { plain(it) == "flash_hider" || plain(it) == "smoke_hider" }
+        assertTrue(expected > 0)
+        assertEquals(expected, lines.size)
+    }
+
+    @Test
     fun `modifier lines follow upstream baselines colors and hash map order`() {
         val modifiers = TACZGunPackRuntimeRegistry.getSnapshot().attachments.getValue(ResourceLocation("tacz", "muzzle_silencer_mirage")).data.modifiers
         val lines = AttachmentModifierTooltip.lines(modifiers, defaultFireSoundDistance = 64)

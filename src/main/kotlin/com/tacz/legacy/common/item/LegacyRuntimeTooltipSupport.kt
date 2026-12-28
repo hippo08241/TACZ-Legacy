@@ -230,8 +230,8 @@ internal object LegacyRuntimeTooltipSupport {
 
     /**
      * 配件提示，结构与上游 ClientAttachmentItemTooltip 一致：
-     * 内置标记 → 描述 → 后坐推力 → 激光颜色 → 倍率 → 扩容等级 → 属性修改 → Shift 提示 / 支持的枪械 → 枪包名。
-     * 上游 1.2.0 新增的消焰/消烟、测距、火控、热成像、弹量显示在移植版里还没有对应功能，不显示。
+     * 内置标记 → 描述 → 后坐推力 → 消焰/消烟 → 激光颜色 → 倍率 → 测距/火控/热成像/弹量显示 → 扩容等级 → 属性修改 →
+     * Shift 提示 / 支持的枪械 → 枪包名。
      */
     internal fun appendAttachmentTooltip(stack: ItemStack, iAttachment: IAttachment, tooltip: MutableList<String>): Unit {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
@@ -248,6 +248,8 @@ internal object LegacyRuntimeTooltipSupport {
             if ((attachment.data.modifiers["recoil_push"]?.getValue() as? com.google.gson.JsonElement)?.isJsonObject == true) {
                 tooltip += "${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.recoil_push", "+ Recoil Propulsion")}"
             }
+            appendHiderLine(attachment.data.raw, "flash_hider", tooltip)
+            appendHiderLine(attachment.data.raw, "smoke_hider", tooltip)
             attachmentLaserColor(stack)?.let { rgb ->
                 val text = localizedFormattedLabel("tooltip.tacz.attachment.laser.color", "Laser Color: %s", rgbToHex(rgb))
                 tooltip += TooltipMarkers.mark(TooltipMarkers.COLORED_TEXT) + TooltipMarkers.nearestFormatting(rgb) + text
@@ -259,6 +261,7 @@ internal object LegacyRuntimeTooltipSupport {
                     tooltip += "${TextFormatting.GOLD}${localizedFormattedLabel("tooltip.tacz.attachment.zoom", "Zoom: %s", zoomText)}"
                 }
             }
+            TACZGunPackPresentation.resolveOpticFeatures(snapshot, attachmentId)?.let { appendOpticFeatures(it, type, tooltip) }
             if (type == AttachmentType.EXTENDED_MAG) {
                 val color = when (attachment.data.extendedMagLevel) {
                     1 -> TextFormatting.GRAY
@@ -290,6 +293,30 @@ internal object LegacyRuntimeTooltipSupport {
             tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.attachment.yaw.shift", "Press [Shift] to see the support guns")}"
         }
         appendPackInfo(attachmentId, tooltip)
+    }
+
+    /** 消焰/消烟倍率：小于 1 为减少（绿），大于 1 为增加（红） */
+    private fun appendHiderLine(raw: JsonObject, key: String, tooltip: MutableList<String>) {
+        val scale = raw.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
+            ?.takeIf { it.isFinite() && it >= 0f } ?: return
+        val (color, suffix) = when {
+            scale < 1f -> TextFormatting.GREEN to "decrease"
+            scale > 1f -> TextFormatting.RED to "increase"
+            else -> return
+        }
+        tooltip += "$color${localizedLabel("tooltip.tacz.attachment.$key.$suffix", key)}"
+    }
+
+    private fun appendOpticFeatures(features: TACZGunPackPresentation.OpticFeatures, type: AttachmentType, tooltip: MutableList<String>) {
+        fun line(key: String, fallback: String) {
+            tooltip += "${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.$key", fallback)}"
+        }
+        if (features.rangefinder) line("rangefinder", "+ Rangefinder")
+        if (features.impactPrediction) line("fire_control", "+ Fire Control")
+        if (type == AttachmentType.SCOPE) {
+            features.thermalMode?.let { line("thermal_imaging.$it", "+ Thermal Imaging") }
+            if (features.texts.any { localizeOrRaw(it)?.contains("%ammo_count%") == true }) line("ammo_counter", "+ Ammo Counter")
+        }
     }
 
     /** 配件提示里显示的激光颜色：玩家自定义的颜色优先，其次是配件 display 里的默认颜色。 */

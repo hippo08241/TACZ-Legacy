@@ -218,6 +218,34 @@ internal object TACZGunPackPresentation {
         return zoomValues.takeIf(List<Float>::isNotEmpty)?.toFloatArray()
     }
 
+    /** 瞄具 display 声明的 1.2.0 功能，用于配件提示（上游 ClientAttachmentIndex.checkDisplay） */
+    internal data class OpticFeatures(
+        val rangefinder: Boolean,
+        val impactPrediction: Boolean,
+        /** 热成像模式的语言键后缀；没有热成像时为 null */
+        val thermalMode: String?,
+        /** 镜内文字的语言键或原文 */
+        val texts: List<String>,
+    )
+
+    internal fun resolveOpticFeatures(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): OpticFeatures? {
+        val displayId = resolveAttachmentDisplayId(snapshot, attachmentId) ?: return null
+        val raw = snapshot.attachmentDisplays[displayId]?.raw ?: return null
+        val textShows = raw.jsonObject("text_show")?.entrySet().orEmpty().mapNotNull { (_, value) -> value.takeIf { it.isJsonObject }?.asJsonObject }
+        val rangefinders = textShows.mapNotNull { it.jsonObject("rangefinder") }
+        return OpticFeatures(
+            rangefinder = rangefinders.isNotEmpty(),
+            impactPrediction = rangefinders.any { it.booleanValue("show_impact_prediction", defaultValue = false) },
+            thermalMode = when (raw.jsonObject("scope_lens")?.stringValue("vision_mode")) {
+                "THERMAL_WHITE_HOT" -> "white_hot"
+                "THERMAL_BLACK_HOT" -> "black_hot"
+                "THERMAL_IRONBOW" -> "ironbow"
+                else -> null
+            },
+            texts = textShows.mapNotNull { it.stringValue("text") },
+        )
+    }
+
     fun resolveAttachmentLaserConfig(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): TACZAttachmentLaserConfigDefinition? {
         val displayId = resolveAttachmentDisplayId(snapshot, attachmentId) ?: return null
         val laser = snapshot.attachmentDisplays[displayId]?.raw?.jsonObject("laser") ?: return null
