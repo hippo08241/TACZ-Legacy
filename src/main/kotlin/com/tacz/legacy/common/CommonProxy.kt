@@ -33,6 +33,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(AmmoStorageRecipeRegisterer)
         MinecraftForge.EVENT_BUS.register(ShooterTickHandler)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.BulletKnockbackHandler)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.GunSoundAngerHandler)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.BulletHitboxEvents)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.RespawnAutoReloadHandler)
         MinecraftForge.EVENT_BUS.register(ServerConfigSync)

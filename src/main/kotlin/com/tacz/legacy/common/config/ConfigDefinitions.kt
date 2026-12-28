@@ -17,6 +17,9 @@ internal object ConfigDefinitions {
         IntOption("DefaultGunFireSoundDistance", "gun", "The default fire sound range (block).", CommonConfigValues::defaultGunFireSoundDistance, 0, Int.MAX_VALUE),
         IntOption("DefaultGunSilenceSoundDistance", "gun", "The silencer default fire sound range (block).", CommonConfigValues::defaultGunSilenceSoundDistance, 0, Int.MAX_VALUE),
         IntOption("DefaultGunOtherSoundDistance", "gun", "The range (block) of other gun sounds, reloading sounds, etc.", CommonConfigValues::defaultGunOtherSoundDistance, 0, Int.MAX_VALUE),
+        BooleanOption("EnableGunSoundAnger", "gun", "Whether unsilenced gunfire from survival players angers nearby hostile and neutral mobs.", CommonConfigValues::enableGunSoundAnger),
+        IntOption("DefaultGunSoundNeutralMobAngerDistance", "gun", "The default gunfire anger range (block) for neutral mobs. Multiplied by the gun fire sound multiplier, capped at 64.", CommonConfigValues::defaultGunSoundNeutralMobAngerDistance, 0, 64),
+        IntOption("DefaultGunSoundHostileMobAngerDistance", "gun", "The default gunfire anger range (block) for hostile mobs. Multiplied by the gun fire sound multiplier, capped at 64.", CommonConfigValues::defaultGunSoundHostileMobAngerDistance, 0, 64),
         BooleanOption("CreativePlayerConsumeAmmo", "gun", "Whether or not the player will consume ammo in creative mode.", CommonConfigValues::creativePlayerConsumeAmmo),
         BooleanOption("AutoReloadWhenRespawn", "gun", "Auto reload all guns in the player inventory after respawn.", CommonConfigValues::autoReloadWhenRespawn),
 

@@ -44,6 +44,17 @@ public object TACZGunSoundRouting {
     }
 
 
+    /** 원작 GunSoundAngerEvent.hasSilencer: 장착한 부착물 중 하나라도 silence 수정자를 가지면 소음기로 본다. */
+    @JvmStatic
+    public fun hasSilencer(stack: ItemStack): Boolean {
+        val iGun = stack.item as? IGun ?: return false
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val gunId = iGun.getGunId(stack)
+        return TACZGunPropertyResolver.collectAttachmentIds(stack, iGun).any { attachmentId ->
+            snapshot.attachmentDataFor(gunId, attachmentId)?.modifiers?.containsKey("silence") == true
+        }
+    }
+
     private fun parseSilenceModifier(element: JsonElement): TACZParsedSilenceModifier? {
         val jsonObject = element.takeIf(JsonElement::isJsonObject)?.asJsonObject ?: return null
         val distanceModifier = jsonObject.parseDistanceModifier()

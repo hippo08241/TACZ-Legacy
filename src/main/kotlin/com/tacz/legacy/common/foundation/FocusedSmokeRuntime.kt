@@ -783,6 +783,13 @@ internal object FocusedSmokeRuntime {
         TACZLegacy.logger.info("[FocusedSmoke] {}", message)
     }
 
+    /** 총소리 어그로가 실제로 몹을 자극했을 때(원작 GunSoundAngerEvent) 한 번 기록. */
+    internal fun markGunSoundAnger(neutral: Int, hostile: Int) {
+        if (enabled && (neutral > 0 || hostile > 0)) {
+            logOnce("gun-sound-anger", "GUN_SOUND_ANGER neutral=$neutral hostile=$hostile")
+        }
+    }
+
     private fun logOnce(key: String, message: String) {
         if (loggedKeys.add(key)) {
             log(message)
