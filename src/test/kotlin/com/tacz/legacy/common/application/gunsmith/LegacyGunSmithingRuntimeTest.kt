@@ -89,6 +89,35 @@ class LegacyGunSmithingRuntimeTest {
         }
     }
 
+    @Test
+    fun `recipes follow the index sort inside the default pack`() {
+        withDefaultPackSnapshot {
+            val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+            val pistols = visible("tacz:gun_smith_table").filter { it.group == ResourceLocation("tacz", "pistol") }
+            val sorts = pistols.map { snapshot.guns.getValue(LegacyItems.MODERN_KINETIC_GUN.getGunId(it.result)).index.sort }
+            assertTrue(sorts.size > 1)
+            assertEquals(sorts.sorted(), sorts)
+        }
+    }
+
+    @Test
+    fun `by-hand filter is ignored for items it cannot match`() {
+        withDefaultPackSnapshot {
+            val all = visible("tacz:gun_smith_table")
+            assertEquals(all, visible("tacz:gun_smith_table", held = ItemStack.EMPTY, byHand = true))
+            assertEquals(all, visible("tacz:gun_smith_table", held = ItemStack(net.minecraft.init.Items.APPLE), byHand = true))
+            assertFalse(LegacyGunSmithingRuntime.canFilterByHeldItem(ItemStack.EMPTY))
+            val ammo = ItemStack(LegacyItems.AMMO).also { LegacyItems.AMMO.setAmmoId(it, ResourceLocation("tacz", "762x39")) }
+            assertTrue(LegacyGunSmithingRuntime.canFilterByHeldItem(ammo))
+            val guns = visible("tacz:gun_smith_table", held = ammo, byHand = true)
+            assertTrue(guns.any { LegacyGunSmithingRuntime.resultContentId(it.result) == ResourceLocation("tacz", "ak47") })
+            assertTrue(guns.all { it.result.item is IGun })
+        }
+    }
+
+    private fun visible(blockId: String, held: ItemStack = ItemStack.EMPTY, byHand: Boolean = false) =
+        LegacyGunSmithingRuntime.visibleRecipes(ResourceLocation(blockId), null, emptySet(), "", held, byHand)
+
     private fun withDefaultPackSnapshot(block: () -> Unit) {
         val gameDir = Files.createTempDirectory("tacz-gunsmith-default").toFile()
         try {

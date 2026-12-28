@@ -2,8 +2,6 @@ package com.tacz.legacy.client.event
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
-import com.tacz.legacy.api.item.IAmmo
-import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
@@ -11,7 +9,7 @@ import com.tacz.legacy.client.gameplay.ClientAimingProgress
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
-import com.tacz.legacy.client.input.LegacyInputExtraCheck
+import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
 import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.renderer.crosshair.CrosshairType
 import com.tacz.legacy.client.resource.TACZClientAssetManager
@@ -26,8 +24,6 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.resource.GunDataAccessor
-import com.tacz.legacy.common.resource.TACZGunPackPresentation
-import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import java.text.DecimalFormat
 import java.util.Locale
 import net.minecraft.client.Minecraft
@@ -39,7 +35,6 @@ import net.minecraft.entity.EntityList
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.RayTraceResult
-import net.minecraft.util.text.TextFormatting
 import net.minecraft.util.text.translation.I18n
 import net.minecraftforge.client.event.RenderGameOverlayEvent
 import net.minecraftforge.common.MinecraftForge
@@ -499,8 +494,7 @@ internal object LegacyClientOverlayEventHandler {
         if (!InteractKeyConfigRead.canInteractBlock(block)) {
             return
         }
-        val held = player.heldItemMainhand.item
-        val canFilterTable = block is LegacyGunSmithTableBlock && (held is IGun || held is IAttachment || held is IAmmo)
+        val canFilterTable = block is LegacyGunSmithTableBlock && LegacyGunSmithingRuntime.canFilterByHeldItem(player.heldItemMainhand)
         val subtitle = if (canFilterTable && LegacyConfigManager.client.autoSelectGunSmithTableFilter) {
             I18n.translateToLocal("gui.tacz.interact_key.text.gun_smith_table_filter")
         } else {

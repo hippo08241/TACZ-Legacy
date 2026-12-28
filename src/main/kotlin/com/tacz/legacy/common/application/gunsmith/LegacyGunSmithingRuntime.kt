@@ -105,7 +105,7 @@ internal object LegacyGunSmithingRuntime {
         heldStack = ItemStack.EMPTY,
         byHandOnly = false,
         snapshot = snapshot,
-    ).map(LegacyGunSmithRecipe::sourceNamespace).distinct()
+    ).map(LegacyGunSmithRecipe::sourceNamespace).distinct().sortedWith(TACZGunPackPresentation.NAMESPACE_ORDER)
 
     fun tabsForBlock(
         blockId: ResourceLocation,
@@ -140,9 +140,46 @@ internal object LegacyGunSmithingRuntime {
             .filter { recipe -> selectedNamespaces.isEmpty() || recipe.sourceNamespace in selectedNamespaces }
             .filter { recipe -> normalizedSearch.isBlank() || matchesSearch(recipe, normalizedSearch) }
             .filter { recipe -> !byHandOnly || matchesHeldItem(recipe.result, heldStack) }
-            .sortedWith(compareBy<LegacyGunSmithRecipe>({ it.sourceNamespace }, { it.id.toString() }))
+            .sortedWith(recipeOrder(snapshot))
             .toList()
     }
+
+    /**
+     * 上游 GunSmithTableScreen.RECIPE_ORDER：产物所属枪包（默认枪包在前）→ 产物索引的 sort → 配方 ID。
+     * 产物不属于任何枪包索引的配方（脚本添加的原版物品等）排在最后。
+     */
+    private fun recipeOrder(snapshot: TACZRuntimeSnapshot): Comparator<LegacyGunSmithRecipe> {
+        val keys = HashMap<ResourceLocation, Pair<String, Int>?>()
+        fun key(recipe: LegacyGunSmithRecipe) = keys.getOrPut(recipe.id) { resultSortKey(recipe.result, snapshot) }
+        return compareBy<LegacyGunSmithRecipe> { if (key(it) == null) 1 else 0 }
+            .thenBy(TACZGunPackPresentation.NAMESPACE_ORDER) { key(it)?.first.orEmpty() }
+            .thenBy { key(it)?.second ?: 0 }
+            .thenBy { it.id.toString() }
+    }
+
+    private fun resultSortKey(result: ItemStack, snapshot: TACZRuntimeSnapshot): Pair<String, Int>? {
+        val id = resultContentId(result) ?: return null
+        val sort = when (result.item) {
+            is IGun -> snapshot.guns[id]?.index?.sort
+            is IAmmo -> snapshot.ammos[id]?.sort
+            is IAttachment -> snapshot.attachments[id]?.index?.sort
+            else -> if (id in snapshot.blocks) 0 else null
+        } ?: return null
+        return id.namespace to sort.coerceIn(0, 65536)
+    }
+
+    /** 产物对应的枪包内容 ID（枪、弹药、配件、工作台），其他物品为 null */
+    internal fun resultContentId(result: ItemStack): ResourceLocation? = when (val item = result.item) {
+        is IGun -> item.getGunId(result)
+        is IAmmo -> item.getAmmoId(result)
+        is IAttachment -> item.getAttachmentId(result)
+        is LegacyBlockItem -> item.getBlockId(result)
+        else -> null
+    }
+
+    /** “按手持物品筛选”是否对这个物品有意义（上游 shouldFilterByMainHand） */
+    internal fun canFilterByHeldItem(stack: ItemStack): Boolean =
+        stack.item.let { it is IGun || it is IAttachment || it is IAmmo }
 
     fun isVisibleForWorkbench(
         recipe: LegacyGunSmithRecipe,
@@ -462,13 +499,12 @@ internal object LegacyGunSmithingRuntime {
         if (normalizedSearch.isBlank()) {
             return true
         }
-        return recipe.result.displayName.lowercase(Locale.ROOT).contains(normalizedSearch) ||
-            recipe.id.toString().lowercase(Locale.ROOT).contains(normalizedSearch)
+        return recipe.result.displayName.lowercase(Locale.ROOT).contains(normalizedSearch)
     }
 
     private fun matchesHeldItem(result: ItemStack, heldStack: ItemStack): Boolean {
-        if (heldStack.isEmpty) {
-            return false
+        if (!canFilterByHeldItem(heldStack)) {
+            return true
         }
         val heldGun = heldStack.item as? IGun
         val heldAmmo = heldStack.item as? IAmmo

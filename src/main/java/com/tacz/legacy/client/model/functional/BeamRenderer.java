@@ -60,8 +60,7 @@ public final class BeamRenderer {
     public enum RenderContext {
         NONE(false, false, "none"),
         FIRST_PERSON(true, true, "first_person"),
-        THIRD_PERSON_RIGHT_HAND(true, false, "third_person_right_hand"),
-        GUI_PREVIEW(false, false, "gui_preview");
+        THIRD_PERSON_RIGHT_HAND(true, false, "third_person_right_hand");
 
         private final boolean renderBeam;
         private final boolean firstPerson;

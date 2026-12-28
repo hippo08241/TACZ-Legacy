@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.gui
 
 import com.tacz.legacy.common.foundation.GunTime
-import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
@@ -9,23 +8,27 @@ import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithIngredient
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithRecipe
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithTab
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
+import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessageGunSmithCraft
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.common.resource.TACZPackInfo
 import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiConfirmOpenLink
-import net.minecraft.client.gui.GuiTextField
 import net.minecraft.client.gui.inventory.GuiContainer
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.RenderHelper
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms
+import net.minecraft.client.renderer.texture.TextureMap
 import net.minecraft.client.resources.I18n
 import net.minecraft.client.util.ITooltipFlag
 import net.minecraft.entity.player.InventoryPlayer
 import net.minecraft.item.ItemStack
 import net.minecraftforge.oredict.OreDictionary
 import net.minecraft.util.ResourceLocation
+import net.minecraftforge.fml.client.config.GuiUtils
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 import org.lwjgl.input.Keyboard
@@ -48,16 +51,15 @@ internal class GunSmithTableScreen(
 
     private var previewScale: Int = 70
     private var filterPanelVisible: Boolean = false
-    private var byHandOnly: Boolean = false
-    private var packPage: Int = 0
-    private var namespaceSelectionInitialized: Boolean = false
+    private var autoByHandFilterApplied: Boolean = false
     private var pendingUrl: String? = null
-
-    private var allNamespaces: List<String> = emptyList()
-    private val selectedNamespaces: LinkedHashSet<String> = linkedSetOf()
     private var visibleTabs: List<LegacyGunSmithTab> = emptyList()
 
-    private lateinit var searchField: GuiTextField
+    /** “按手持物品筛选”没有结果时的提示；为空表示正常显示 */
+    private var emptyByHandHint: List<String> = emptyList()
+    private var emptyByHandHintY: Int = 0
+
+    private lateinit var filterList: GunPackFilterList
     private val tabButtons: MutableList<TabButton> = mutableListOf()
     private val resultButtons: MutableList<ResultButton> = mutableListOf()
 
@@ -71,26 +73,29 @@ internal class GunSmithTableScreen(
             pendingInit = true
             return
         }
-        val previousSearch = if (this::searchField.isInitialized) searchField.text else ""
         super.initGui()
         Keyboard.enableRepeatEvents(true)
-        searchField = GuiTextField(SEARCH_FIELD_ID, fontRenderer, guiLeft + 6, guiTop + 20, 122, 14).apply {
-            maxStringLength = 64
-            text = previousSearch
-            isFocused = filterPanelVisible
-            enableBackgroundDrawing = true
+        if (!this::filterList.isInitialized) {
+            filterList = GunPackFilterList(fontRenderer) {
+                typePage = 0
+                indexPage = 0
+                refreshRecipeState()
+                rebuildWidgets()
+            }
         }
-        allNamespaces = LegacyGunSmithingRuntime.recipeNamespacesForBlock(blockId)
-        if (!namespaceSelectionInitialized) {
-            selectedNamespaces.clear()
-            selectedNamespaces.addAll(allNamespaces)
-            namespaceSelectionInitialized = true
-        } else {
-            selectedNamespaces.retainAll(allNamespaces.toSet())
+        filterList.setPosition(guiLeft, guiTop)
+        filterList.setPacks(LegacyGunSmithingRuntime.recipeNamespacesForBlock(blockId).associateWith(::namespaceDisplayName))
+        if (!autoByHandFilterApplied) {
+            autoByHandFilterApplied = true
+            if (LegacyConfigManager.client.autoSelectGunSmithTableFilter) {
+                filterList.setByHand(LegacyGunSmithingRuntime.canFilterByHeldItem(heldStack()))
+            }
         }
-        refreshRecipeState(preserveSelection = true)
+        refreshRecipeState()
         rebuildWidgets()
     }
+
+    private fun heldStack(): ItemStack = mc.player?.heldItemMainhand ?: ItemStack.EMPTY
 
     override fun onGuiClosed() {
         Keyboard.enableRepeatEvents(false)
@@ -99,7 +104,7 @@ internal class GunSmithTableScreen(
 
     override fun updateScreen() {
         super.updateScreen()
-        searchField.updateCursorCounter()
+        filterList.tick()
         updateIngredientCounts()
     }
 
@@ -113,22 +118,22 @@ internal class GunSmithTableScreen(
         val mouseY = height - Mouse.getEventY() * height / mc.displayHeight - 1
         if (isInsideResultArea(mouseX, mouseY)) {
             scrollResults(wheel)
-        } else if (filterPanelVisible && isInsidePackArea(mouseX, mouseY)) {
-            scrollPacks(wheel)
+        } else if (filterPanelVisible && filterList.contains(mouseX, mouseY)) {
+            filterList.mouseScrolled(wheel)
         }
     }
 
     override fun keyTyped(typedChar: Char, keyCode: Int) {
-        if (searchField.textboxKeyTyped(typedChar, keyCode)) {
-            refreshRecipeState(preserveSelection = true)
-            rebuildWidgets()
+        if (filterPanelVisible && filterList.keyTyped(typedChar, keyCode)) {
             return
         }
         super.keyTyped(typedChar, keyCode)
     }
 
     override fun mouseClicked(mouseX: Int, mouseY: Int, mouseButton: Int) {
-        searchField.mouseClicked(mouseX, mouseY, mouseButton)
+        if (filterPanelVisible && filterList.mouseClicked(mouseX, mouseY, mouseButton)) {
+            return
+        }
         // 原版 GuiScreen.mouseClicked 在 actionPerformed 后不会 break，若在点击过程中重建按钮，
         // 同一位置新生成的按钮（例如“下一页”）会被同一次点击再次触发，导致直接翻到最后一页。
         // 因此点击期间推迟重建，等遍历结束后再统一执行。
@@ -139,6 +144,16 @@ internal class GunSmithTableScreen(
             handlingClick = false
         }
         flushPendingRebuild()
+    }
+
+    override fun mouseClickMove(mouseX: Int, mouseY: Int, clickedMouseButton: Int, timeSinceLastClick: Long) {
+        filterList.mouseDragged(mouseY)
+        super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick)
+    }
+
+    override fun mouseReleased(mouseX: Int, mouseY: Int, state: Int) {
+        filterList.mouseReleased()
+        super.mouseReleased(mouseX, mouseY, state)
     }
 
     private var handlingClick: Boolean = false
@@ -160,7 +175,8 @@ internal class GunSmithTableScreen(
         when {
             button.id == BUTTON_FILTER -> {
                 filterPanelVisible = !filterPanelVisible
-                initGui()
+                filterList.unfocus()
+                rebuildWidgets()
             }
             button.id == BUTTON_CRAFT -> tryCraft()
             button.id == BUTTON_REFIT -> openRefitScreenFromWorkbench()
@@ -193,34 +209,12 @@ internal class GunSmithTableScreen(
             button.id == BUTTON_SCALE_UP -> previewScale = (previewScale + 20).coerceAtMost(200)
             button.id == BUTTON_SCALE_DOWN -> previewScale = (previewScale - 20).coerceAtLeast(10)
             button.id == BUTTON_SCALE_RESET -> previewScale = 70
-            button.id == BUTTON_BY_HAND -> {
-                byHandOnly = !byHandOnly
-                refreshRecipeState(preserveSelection = true)
+            button.id == BUTTON_CLEAR_HAND_FILTER -> {
+                filterList.setByHand(false)
+                typePage = 0
+                indexPage = 0
+                refreshRecipeState()
                 rebuildWidgets()
-            }
-            button.id == BUTTON_SELECT_ALL -> {
-                if (selectedNamespaces.size == allNamespaces.size) {
-                    selectedNamespaces.clear()
-                } else {
-                    selectedNamespaces.clear()
-                    selectedNamespaces.addAll(allNamespaces)
-                }
-                packPage = 0
-                refreshRecipeState(preserveSelection = true)
-                rebuildWidgets()
-            }
-            button.id == BUTTON_PACK_PREV -> {
-                if (packPage > 0) {
-                    packPage--
-                    rebuildWidgets()
-                }
-            }
-            button.id == BUTTON_PACK_NEXT -> {
-                val maxPage = ((allNamespaces.size - 1).coerceAtLeast(0)) / PACKS_PER_PAGE
-                if (packPage < maxPage) {
-                    packPage++
-                    rebuildWidgets()
-                }
             }
             button.id == BUTTON_URL -> openSelectedPackUrl()
             button.id in BUTTON_TAB_BASE until BUTTON_RESULT_BASE -> {
@@ -229,23 +223,14 @@ internal class GunSmithTableScreen(
                 selectedType = tab.id
                 indexPage = 0
                 selectedRecipe = null
-                refreshRecipeState(preserveSelection = true)
+                refreshRecipeState()
                 rebuildWidgets()
             }
-            button.id in BUTTON_RESULT_BASE until BUTTON_PACK_BASE -> {
+            button.id in BUTTON_RESULT_BASE until BUTTON_RESULT_BASE + RESULTS_PER_PAGE -> {
                 val index = button.id - BUTTON_RESULT_BASE + indexPage * RESULTS_PER_PAGE
                 val recipe = selectedRecipeList.getOrNull(index) ?: return
                 selectedRecipe = recipe
                 updateIngredientCounts()
-                rebuildWidgets()
-            }
-            button.id in BUTTON_PACK_BASE until BUTTON_PACK_BASE + PACKS_PER_PAGE -> {
-                val index = button.id - BUTTON_PACK_BASE + packPage * PACKS_PER_PAGE
-                val namespace = allNamespaces.getOrNull(index) ?: return
-                if (!selectedNamespaces.add(namespace)) {
-                    selectedNamespaces.remove(namespace)
-                }
-                refreshRecipeState(preserveSelection = true)
                 rebuildWidgets()
             }
         }
@@ -268,10 +253,6 @@ internal class GunSmithTableScreen(
     override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) {
         drawDefaultBackground()
         super.drawScreen(mouseX, mouseY, partialTicks)
-        TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, searchField.text, Runnable { searchField.drawTextBox() })
-        if (searchField.text.isEmpty() && !searchField.isFocused) {
-            TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.filter.search"), guiLeft + 10, guiTop + 23, 0x7F7F7F)
-        }
         renderHoveredTooltips(mouseX, mouseY)
     }
 
@@ -280,84 +261,90 @@ internal class GunSmithTableScreen(
         mc.textureManager.bindTexture(SIDE_TEXTURE)
         drawTexturedModalRect(guiLeft, guiTop, 0, 0, 134, 187)
         mc.textureManager.bindTexture(TEXTURE)
-        drawTexturedModalRect(guiLeft + 136, guiTop + 27, 0, 0, 208, 160)
-
-        if (!filterPanelVisible) {
-            renderPreviewItem(mouseX, mouseY)
-            renderPackInfo()
+        if (emptyByHandHint.isEmpty()) {
+            drawTexturedModalRect(guiLeft + 136, guiTop + 27, 0, 0, 208, 160)
         } else {
-            drawPackFilterPanel()
+            // 把材料面板的边框拉伸成一整块，中间没有分隔线（上游 blitNineSliced）
+            GuiUtils.drawContinuousTexturedBox(TEXTURE, guiLeft + 136, guiTop, 112, 19, 208, 187, 96, 107, 4, zLevel)
+        }
+
+        if (filterPanelVisible) {
+            filterList.draw()
+        } else {
+            renderPreviewItem()
+            renderPackInfo()
         }
         renderIngredients()
     }
 
     override fun drawGuiContainerForegroundLayer(mouseX: Int, mouseY: Int) {
-        TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.preview"), 54, 6, TITLE_COLOR)
-        selectedType?.let { typeId ->
-            visibleTabs.firstOrNull { it.id == typeId }?.let { tab ->
-                TACZAsciiFontHelper.drawString(fontRenderer, tab.displayName, 150, 32, TITLE_COLOR)
+        if (!filterPanelVisible) {
+            drawCenteredText(I18n.format("gui.tacz.gun_smith_table.preview"), 108, 5, TITLE_COLOR)
+        }
+        if (emptyByHandHint.isNotEmpty()) {
+            emptyByHandHint.forEachIndexed { index, line ->
+                drawCenteredText(line, 240, emptyByHandHintY + index * HINT_LINE_HEIGHT, 0x444444)
             }
+            return
+        }
+        visibleTabs.firstOrNull { it.id == selectedType }?.let { tab ->
+            TACZAsciiFontHelper.drawString(fontRenderer, tab.displayName, 150, 32, TITLE_COLOR)
         }
         TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.ingredient"), 254, 50, TITLE_COLOR)
-        TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, I18n.format("gui.tacz.gun_smith_table.craft"), 312, 167, 0xFFFFFF)
-
-        if (selectedRecipe == null) {
-            TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.no_matching_recipes"), 151, 67, 0xAA4444)
-        } else if (!filterPanelVisible) {
-            TACZAsciiFontHelper.drawString(
-                fontRenderer,
-                I18n.format("gui.tacz.gun_smith_table.count", selectedRecipe!!.result.count),
-                254,
-                140,
-                TITLE_COLOR,
-            )
+        val recipe = selectedRecipe
+        drawCenteredText(I18n.format("gui.tacz.gun_smith_table.craft"), 312, 167, if (recipe != null) 0xFFFFFF else 0x888888)
+        if (recipe != null && !filterPanelVisible) {
+            val count = I18n.format("gui.tacz.gun_smith_table.count", recipe.result.count)
+            TACZAsciiFontHelper.drawString(fontRenderer, count, 254, 140, TITLE_COLOR)
         }
     }
 
-    private fun refreshRecipeState(preserveSelection: Boolean) {
-        visibleTabs = LegacyGunSmithingRuntime.tabsForBlock(blockId)
-        val previousType = if (preserveSelection) selectedType else null
-        val previousRecipeId = if (preserveSelection) selectedRecipe?.id else null
-        val recipes = if (allNamespaces.isNotEmpty() && selectedNamespaces.isEmpty()) {
+    private fun drawCenteredText(text: String, centerX: Int, y: Int, color: Int) {
+        TACZAsciiFontHelper.drawString(fontRenderer, text, centerX - TACZAsciiFontHelper.getStringWidth(fontRenderer, text) / 2, y, color)
+    }
+
+    /** 按当前筛选条件重新归类配方，尽量保留已选的分类和配方（上游 classifyRecipes + updateSelectedRecipeAfterFiltering） */
+    private fun refreshRecipeState() {
+        val namespaces = filterList.selectedNamespaces
+        val recipes = if (namespaces != null && namespaces.isEmpty()) {
             emptyList()
         } else {
-            val namespaceFilter = if (selectedNamespaces.size == allNamespaces.size) emptySet() else selectedNamespaces.toSet()
             LegacyGunSmithingRuntime.visibleRecipes(
                 blockId = blockId,
                 selectedTab = null,
-                selectedNamespaces = namespaceFilter,
-                searchText = searchField.text,
-                heldStack = mc.player?.heldItemMainhand ?: ItemStack.EMPTY,
-                byHandOnly = byHandOnly,
+                selectedNamespaces = namespaces.orEmpty(),
+                searchText = filterList.searchText,
+                heldStack = heldStack(),
+                byHandOnly = filterList.byHand,
             )
         }
         val recipeGroups = recipes.groupBy(LegacyGunSmithRecipe::group)
-        visibleTabs = visibleTabs.filter { tab -> recipeGroups[tab.id]?.isNotEmpty() == true }
-        if (visibleTabs.isEmpty()) {
-            selectedType = null
-            selectedRecipeList = emptyList()
-            selectedRecipe = null
-            ingredientCounts.clear()
-            typePage = 0
+        visibleTabs = LegacyGunSmithingRuntime.tabsForBlock(blockId).filter { tab -> !recipeGroups[tab.id].isNullOrEmpty() }
+        if (visibleTabs.none { it.id == selectedType }) {
+            selectedType = visibleTabs.firstOrNull()?.id
             indexPage = 0
-            return
-        }
-        if (previousType != null && visibleTabs.any { it.id == previousType }) {
-            selectedType = previousType
-        } else {
-            selectedType = visibleTabs.first().id
         }
         selectedRecipeList = recipeGroups[selectedType].orEmpty()
-        val maxIndexPage = ((selectedRecipeList.size - 1).coerceAtLeast(0)) / RESULTS_PER_PAGE
-        if (indexPage > maxIndexPage) {
-            indexPage = maxIndexPage
-        }
-        selectedRecipe = previousRecipeId?.let { id -> selectedRecipeList.firstOrNull { it.id == id } } ?: selectedRecipeList.firstOrNull()
-        val maxTypePage = ((visibleTabs.size - 1).coerceAtLeast(0)) / TABS_PER_PAGE
-        if (typePage > maxTypePage) {
-            typePage = maxTypePage
-        }
+        val selectedId = selectedRecipe?.id
+        selectedRecipe = selectedRecipeList.firstOrNull { it.id == selectedId } ?: selectedRecipeList.firstOrNull()
+        typePage = typePage.coerceIn(0, lastPage(visibleTabs.size, TABS_PER_PAGE))
+        indexPage = indexPage.coerceIn(0, lastPage(selectedRecipeList.size, RESULTS_PER_PAGE))
         updateIngredientCounts()
+        updateEmptyByHandHint()
+    }
+
+    private fun lastPage(size: Int, perPage: Int): Int = (size - 1).coerceAtLeast(0) / perPage
+
+    /** 上游 addEmptyByHandFilterHint：手持物品筛选没有任何结果时，右侧只显示提示和清除按钮 */
+    private fun updateEmptyByHandHint() {
+        emptyByHandHint = emptyList()
+        if (visibleTabs.isNotEmpty() || !filterList.byHand || !LegacyGunSmithingRuntime.canFilterByHeldItem(heldStack())) {
+            return
+        }
+        // .lang 文件里不能直接换行，写成字面的 \\n
+        emptyByHandHint = I18n.format("gui.tacz.gun_smith_table.filter.hand.empty").replace("\\n", "\n").split('\n')
+            .flatMap { TACZAsciiFontHelper.listFormattedStringToWidth(fontRenderer, it, 184) }
+        emptyByHandHintY = (187 - emptyByHandHint.size * HINT_LINE_HEIGHT - 10 - 18) / 2
     }
 
     private fun rebuildWidgets() {
@@ -370,45 +357,23 @@ internal class GunSmithTableScreen(
         tabButtons.clear()
         resultButtons.clear()
 
-        addButton(FlatButton(BUTTON_FILTER, guiLeft - 10, guiTop, 12, 12, "F", tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.filter"))))
-        addButton(TexturedButton(BUTTON_TYPE_PREV, guiLeft + 136, guiTop + 4, 18, 20, 0, 162, tooltipLines = listOf(I18n.format("tooltip.tacz.page.previous"))))
-        addButton(TexturedButton(BUTTON_TYPE_NEXT, guiLeft + 327, guiTop + 4, 18, 20, 20, 162, tooltipLines = listOf(I18n.format("tooltip.tacz.page.next"))))
-        addButton(TexturedButton(BUTTON_RESULT_PREV, guiLeft + 143, guiTop + 56, 96, 6, 40, 166, tooltipLines = listOf(I18n.format("tooltip.tacz.page.previous"))))
-        addButton(TexturedButton(BUTTON_RESULT_NEXT, guiLeft + 143, guiTop + 171, 96, 6, 40, 186, tooltipLines = listOf(I18n.format("tooltip.tacz.page.next"))))
-        addButton(TexturedButton(BUTTON_CRAFT, guiLeft + 289, guiTop + 162, 48, 18, 138, 164))
-
-        if (filterPanelVisible) {
-            addButton(
-                FlatButton(
-                    BUTTON_BY_HAND,
-                    guiLeft + 6,
-                    guiTop + 40,
-                    58,
-                    14,
-                    I18n.format("gui.tacz.gun_smith_table.filter.handgun"),
-                    selected = byHandOnly,
-                ),
-            )
-            addButton(
-                FlatButton(
-                    BUTTON_SELECT_ALL,
-                    guiLeft + 68,
-                    guiTop + 40,
-                    60,
-                    14,
-                    if (selectedNamespaces.size == allNamespaces.size) {
-                        I18n.format("gui.tacz.gun_smith_table.filter.clear")
-                    } else {
-                        I18n.format("gui.tacz.gun_smith_table.filter.all")
-                    },
-                ),
-            )
-            if (allNamespaces.size > PACKS_PER_PAGE) {
-                addButton(FlatButton(BUTTON_PACK_PREV, guiLeft + 6, guiTop + 56, 20, 12, "<", tooltipLines = listOf(I18n.format("tooltip.tacz.page.previous"))))
-                addButton(FlatButton(BUTTON_PACK_NEXT, guiLeft + 108, guiTop + 56, 20, 12, ">", tooltipLines = listOf(I18n.format("tooltip.tacz.page.next"))))
-            }
-            addPackButtons()
+        addButton(FlatButton(BUTTON_FILTER, guiLeft - 10, guiTop, 9, 9, "F", tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.filter"))))
+        if (visibleTabs.isNotEmpty()) {
+            addButton(TexturedButton(BUTTON_TYPE_PREV, guiLeft + 136, guiTop + 4, 18, 20, 0, 162, tooltipLines = listOf(I18n.format("tooltip.tacz.page.previous"))))
+            addButton(TexturedButton(BUTTON_TYPE_NEXT, guiLeft + 327, guiTop + 4, 18, 20, 20, 162, tooltipLines = listOf(I18n.format("tooltip.tacz.page.next"))))
+        }
+        if (selectedRecipeList.isNotEmpty()) {
+            addButton(TexturedButton(BUTTON_RESULT_PREV, guiLeft + 143, guiTop + 56, 96, 6, 40, 166, tooltipLines = listOf(I18n.format("tooltip.tacz.page.previous"))))
+            addButton(TexturedButton(BUTTON_RESULT_NEXT, guiLeft + 143, guiTop + 171, 96, 6, 40, 186, tooltipLines = listOf(I18n.format("tooltip.tacz.page.next"))))
+        }
+        if (emptyByHandHint.isEmpty()) {
+            addButton(TexturedButton(BUTTON_CRAFT, guiLeft + 289, guiTop + 162, 48, 18, 138, 164).apply { enabled = selectedRecipe != null })
         } else {
+            val y = guiTop + emptyByHandHintY + emptyByHandHint.size * HINT_LINE_HEIGHT + 10
+            addButton(FlatButton(BUTTON_CLEAR_HAND_FILTER, guiLeft + 190, y, 100, 18, I18n.format("gui.tacz.gun_smith_table.filter.hand.clear")))
+        }
+
+        if (!filterPanelVisible) {
             addButton(TexturedButton(BUTTON_SCALE_UP, guiLeft + 5, guiTop + 5, 10, 10, 188, 173, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.scale.increase"))))
             addButton(TexturedButton(BUTTON_SCALE_DOWN, guiLeft + 17, guiTop + 5, 10, 10, 200, 173, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.scale.decrease"))))
             addButton(TexturedButton(BUTTON_SCALE_RESET, guiLeft + 29, guiTop + 5, 10, 10, 212, 173, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.scale.reset"))))
@@ -423,10 +388,7 @@ internal class GunSmithTableScreen(
             )
             refitButton.enabled = canOpenHeldGunRefit()
             addButton(refitButton)
-            val hasUrl = selectedRecipe?.let { recipe ->
-                TACZGunPackRuntimeRegistry.getSnapshot().packInfos[recipe.sourceNamespace]?.url?.isNotBlank() == true
-            } ?: false
-            if (hasUrl) {
+            if (!selectedPackInfo()?.url.isNullOrBlank()) {
                 addButton(TexturedButton(BUTTON_URL, guiLeft + 112, guiTop + 164, 18, 18, 149, 211, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.pack_url"))))
             }
         }
@@ -458,24 +420,6 @@ internal class GunSmithTableScreen(
         }
     }
 
-    private fun addPackButtons() {
-        val visibleNamespaces = allNamespaces.drop(packPage * PACKS_PER_PAGE).take(PACKS_PER_PAGE)
-        visibleNamespaces.forEachIndexed { index, namespace ->
-            val packName = namespaceDisplayName(namespace)
-            addButton(
-                FlatButton(
-                    BUTTON_PACK_BASE + index,
-                    guiLeft + 6,
-                    guiTop + 70 + 14 * index,
-                    122,
-                    12,
-                    packName,
-                    selected = namespace in selectedNamespaces,
-                ),
-            )
-        }
-    }
-
     private fun updateIngredientCounts() {
         val recipe = selectedRecipe ?: run {
             ingredientCounts.clear()
@@ -497,73 +441,66 @@ internal class GunSmithTableScreen(
     }
 
     private fun openSelectedPackUrl() {
-        val recipe = selectedRecipe ?: return
-        val url = TACZGunPackRuntimeRegistry.getSnapshot().packInfos[recipe.sourceNamespace]?.url ?: return
-        if (url.isBlank()) {
-            return
-        }
+        val url = selectedPackInfo()?.url?.takeIf(String::isNotBlank) ?: return
         pendingUrl = url
         mc.displayGuiScreen(GuiConfirmOpenLink(this, url, URL_CONFIRM_ID, false))
     }
 
-    private fun renderPreviewItem(mouseX: Int, mouseY: Int) {
-        val recipe = selectedRecipe ?: return
-        val centerX = guiLeft + 68.0f
-        // 模型按几何中心居中，放在预览框（guiTop+35 ~ guiTop+115）的正中
-        val centerY = guiTop + 75.0f
-        val previewYaw = -26.0f + ((centerX - mouseX) * 0.08f).coerceIn(-20.0f, 20.0f)
-        val previewPitch = 12.0f + ((centerY - mouseY) * 0.05f).coerceIn(-12.0f, 12.0f)
-        val rendered = TACZGuiModelPreviewRenderer.renderStackPreview(
-            stack = recipe.result,
-            centerX = centerX,
-            centerY = centerY,
-            scale = previewScale / 2.0f,
-            yaw = previewYaw,
-            pitch = previewPitch,
-        )
-        if (rendered) {
-            return
-        }
-        // 没有基岩版模型的物品（例如没有 3D 模型的弹药、原版物品）：与上游一样按 FIXED 视角在预览框里立体旋转显示，而不是平面图标
-        val scale = previewScale.toFloat()
-        val spin = (GunTime.nowMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS
-        GlStateManager.pushMatrix()
-        GlStateManager.translate(centerX, centerY, 250f)
-        GlStateManager.scale(scale, -scale, scale)
-        GlStateManager.rotate(previewPitch, 1f, 0f, 0f)
-        GlStateManager.rotate(spin, 0f, 1f, 0f)
-        mc.textureManager.bindTexture(net.minecraft.client.renderer.texture.TextureMap.LOCATION_BLOCKS_TEXTURE)
-        GlStateManager.enableRescaleNormal()
-        GlStateManager.enableDepth()
-        GlStateManager.enableBlend()
-        GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO,
-        )
-        GlStateManager.color(1f, 1f, 1f, 1f)
-        RenderHelper.enableStandardItemLighting()
-        itemRender.renderItem(recipe.result, net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType.FIXED)
-        RenderHelper.disableStandardItemLighting()
-        GlStateManager.disableRescaleNormal()
-        GlStateManager.popMatrix()
-        if (focusedSmokeEnabled && loggedFallbackPreview.add(recipe.id.toString())) {
-            com.tacz.legacy.TACZLegacy.logger.info("[FocusedSmoke] CRAFT_PREVIEW_FALLBACK_3D recipe={}", recipe.id)
-        }
+    /** 产物所属枪包的信息 */
+    private fun selectedPackInfo(): TACZPackInfo? {
+        val id = selectedRecipe?.result?.let(LegacyGunSmithingRuntime::resultContentId) ?: return null
+        return TACZGunPackRuntimeRegistry.getSnapshot().packInfos[id.namespace]
     }
 
-    private val focusedSmokeEnabled: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
-    private val loggedFallbackPreview = HashSet<String>()
+    /** 上游 renderLeftModel：按 FIXED 视角渲染产物，俯角 15°，每 8 秒转一圈，超出预览框的部分裁掉 */
+    private fun renderPreviewItem() {
+        val recipe = selectedRecipe ?: return
+        GuiDrawing.scissor(guiLeft + 3, guiTop + 16, 128, 99) {
+            GlStateManager.pushMatrix()
+            // 光源在旋转之前设置，才不会跟着模型一起转
+            RenderHelper.enableGUIStandardItemLighting()
+            GlStateManager.translate(guiLeft + 68f, guiTop + 58f, 200f)
+            GlStateManager.scale(previewScale.toFloat(), -previewScale.toFloat(), previewScale.toFloat())
+            GlStateManager.rotate(15f, 1f, 0f, 0f)
+            GlStateManager.rotate((GunTime.nowMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS, 0f, 1f, 0f)
+            mc.textureManager.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE)
+            GlStateManager.enableRescaleNormal()
+            GlStateManager.enableDepth()
+            GlStateManager.enableAlpha()
+            GlStateManager.enableBlend()
+            GlStateManager.tryBlendFuncSeparate(
+                GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO,
+            )
+            GlStateManager.color(1f, 1f, 1f, 1f)
+            itemRender.renderItem(recipe.result, ItemCameraTransforms.TransformType.FIXED)
+            GlStateManager.disableRescaleNormal()
+            RenderHelper.disableStandardItemLighting()
+            GlStateManager.popMatrix()
+        }
+        GlStateManager.color(1f, 1f, 1f, 1f)
+    }
 
     /** 测试用：直接选中某个配方（切到它所在的分类） */
     internal fun selectRecipeForTest(recipeId: ResourceLocation): Boolean {
-        refreshRecipeState(preserveSelection = false)
+        // 筛选条件可能把目标配方藏起来，先全部清除（上游 applyRequestedRecipeSelection）
+        filterList.clearFilters()
+        filterPanelVisible = false
         val recipe = LegacyGunSmithingRuntime.visibleRecipes(blockId, null, emptySet(), "", ItemStack.EMPTY, false)
             .firstOrNull { it.id == recipeId } ?: return false
         selectedType = recipe.group
         selectedRecipe = recipe
-        refreshRecipeState(preserveSelection = true)
+        refreshRecipeState()
+        typePage = visibleTabs.indexOfFirst { it.id == selectedType }.coerceAtLeast(0) / TABS_PER_PAGE
+        indexPage = selectedRecipeList.indexOfFirst { it.id == recipeId }.coerceAtLeast(0) / RESULTS_PER_PAGE
         rebuildWidgets()
         return selectedRecipe?.id == recipeId
+    }
+
+    /** 测试用：展开左侧筛选列表 */
+    internal fun openFilterPanelForTest() {
+        filterPanelVisible = true
+        rebuildWidgets()
     }
 
     private fun canOpenHeldGunRefit(): Boolean {
@@ -589,50 +526,51 @@ internal class GunSmithTableScreen(
         }
     }
 
-    /**
-     * 枪包信息。可用高度只有预览框下方到“打开改装”按钮之间的约 42px，原先按正常字号绘制
-     * 最多 8 行会压到按钮下面甚至超出面板，这里与上游一样以半字号绘制并限制在可用区域内。
-     */
+    /** 上游 renderPackInfo：名称 0.75 倍、其余半字号。下方有“打开改装”按钮，超出可用高度的行不画 */
     private fun renderPackInfo() {
         val recipe = selectedRecipe ?: return
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        val packInfo = snapshot.packInfos[recipe.sourceNamespace]
-        val x = guiLeft + 6
-        val top = guiTop + 119
-        val bottom = guiTop + 160
-        if (packInfo == null) {
-            TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.error"), x, top, 0xAF0000)
+        if (LegacyGunSmithingRuntime.resultContentId(recipe.result) == null) {
             return
         }
-        val lines = mutableListOf<String>()
-        lines += "${namespaceDisplayName(recipe.sourceNamespace)} v${packInfo.version}"
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val packInfo = selectedPackInfo()
+        val left = guiLeft + 6
+        if (packInfo == null) {
+            TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.error"), left, guiTop + 122, 0xAF0000)
+            TACZAsciiFontHelper.drawString(fontRenderer, I18n.format("gui.tacz.gun_smith_table.error.id", recipe.id), left, guiTop + 134, 0xAF0000)
+            return
+        }
+        val name = TACZGunPackPresentation.localizedText(snapshot, packInfo.name) ?: recipe.sourceNamespace
+        GlStateManager.pushMatrix()
+        GlStateManager.scale(0.75f, 0.75f, 1f)
+        TACZAsciiFontHelper.drawString(fontRenderer, name, (left / 0.75f).toInt(), ((guiTop + 122) / 0.75f).toInt(), PACK_INFO_COLOR)
+        GlStateManager.popMatrix()
+
+        GlStateManager.pushMatrix()
+        GlStateManager.scale(0.5f, 0.5f, 1f)
+        val x = left * 2
+        var y = (guiTop + 123) * 2
+        val bottom = (guiTop + 161) * 2
+        fun line(text: String, height: Int) {
+            if (y + 8 <= bottom) {
+                TACZAsciiFontHelper.drawString(fontRenderer, text, x, y, PACK_INFO_COLOR)
+            }
+            y += height
+        }
+        val versionX = x + (TACZAsciiFontHelper.getStringWidth(fontRenderer, name) * 1.5f).toInt() + 5
+        TACZAsciiFontHelper.drawString(fontRenderer, "§nv${packInfo.version}", versionX, y, PACK_INFO_COLOR)
+        y += 14
         val description = TACZGunPackPresentation.localizedText(snapshot, packInfo.description) ?: packInfo.description
         if (description.isNotBlank()) {
-            lines += TACZAsciiFontHelper.listFormattedStringToWidth(fontRenderer, description, PACK_INFO_WRAP_WIDTH).take(3)
+            TACZAsciiFontHelper.listFormattedStringToWidth(fontRenderer, description, PACK_INFO_WRAP_WIDTH).forEach { line(it, 9) }
+            y += 3
         }
-        lines += I18n.format("gui.tacz.gun_smith_table.license") + packInfo.license
+        line(I18n.format("gui.tacz.gun_smith_table.license") + packInfo.license, 12)
         if (packInfo.authors.isNotEmpty()) {
-            lines += TACZAsciiFontHelper.listFormattedStringToWidth(
-                fontRenderer,
-                I18n.format("gui.tacz.gun_smith_table.authors") + packInfo.authors.joinToString(", "),
-                PACK_INFO_WRAP_WIDTH,
-            ).take(2)
+            line(I18n.format("gui.tacz.gun_smith_table.authors") + packInfo.authors.joinToString(", "), 12)
         }
-        lines += I18n.format("gui.tacz.gun_smith_table.date") + packInfo.date
-
-        val lineHeight = 5
-        val maxLines = (bottom - top) / lineHeight
-        GlStateManager.pushMatrix()
-        GlStateManager.translate(x.toFloat(), top.toFloat(), 0f)
-        GlStateManager.scale(0.5f, 0.5f, 1f)
-        lines.take(maxLines).forEachIndexed { index, line ->
-            TACZAsciiFontHelper.drawString(fontRenderer, line, 0, index * lineHeight * 2, 0x555555)
-        }
+        line(I18n.format("gui.tacz.gun_smith_table.date") + packInfo.date, 12)
         GlStateManager.popMatrix()
-    }
-
-    private fun drawPackFilterPanel() {
-        drawPanel(guiLeft + 4, guiTop + 18, guiLeft + 130, guiTop + 180)
     }
 
     private fun renderIngredients() {
@@ -642,9 +580,8 @@ internal class GunSmithTableScreen(
             val row = index / 2
             val x = guiLeft + 254 + 45 * column
             val y = guiTop + 62 + 17 * row
-            val matchingStacks = displayStacks(ingredient)
-            if (matchingStacks.isNotEmpty()) {
-                val stack = matchingStacks[(GunTime.nowMillis() / 1_000L % matchingStacks.size.toLong()).toInt()]
+            val stack = displayedIngredientStack(ingredient)
+            if (stack != null) {
                 // 背景层绘制时 GUI 物品光照处于关闭状态，不开启会导致 3D/自定义渲染物品发暗
                 RenderHelper.enableGUIStandardItemLighting()
                 itemRender.renderItemAndEffectIntoGUI(stack, x, y)
@@ -686,11 +623,12 @@ internal class GunSmithTableScreen(
             val x = guiLeft + 254 + 45 * column
             val y = guiTop + 62 + 17 * row
             if (mouseX in x until (x + 16) && mouseY in y until (y + 16)) {
-                val stacks = displayStacks(ingredient)
-                if (stacks.isNotEmpty()) {
-                    val tooltipFlag = if (mc.gameSettings.advancedItemTooltips) ITooltipFlag.TooltipFlags.ADVANCED else ITooltipFlag.TooltipFlags.NORMAL
-                    val tooltipLines = stacks.first().getTooltip(mc.player, tooltipFlag)
-                    TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, tooltipLines, Runnable { renderToolTip(stacks.first(), mouseX, mouseY) })
+                val stack = displayedIngredientStack(ingredient)
+                if (stack != null) {
+                    val lines = ingredientTooltip(stack)
+                    GuiUtils.preItemToolTip(stack)
+                    TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, lines, Runnable { drawHoveringText(lines, mouseX, mouseY) })
+                    GuiUtils.postItemToolTip()
                 } else {
                     val lines = listOf(I18n.format("gui.tacz.gun_smith_table.missing_ingredient"))
                     TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, lines, Runnable { drawHoveringText(lines, mouseX, mouseY) })
@@ -698,6 +636,20 @@ internal class GunSmithTableScreen(
                 return
             }
         }
+    }
+
+    /** 有多种可用材料时每秒轮换显示一种；提示文字必须与当前显示的一致 */
+    private fun displayedIngredientStack(ingredient: LegacyGunSmithIngredient): ItemStack? {
+        val stacks = displayStacks(ingredient)
+        return if (stacks.isEmpty()) null else stacks[(GunTime.nowMillis() / 1_000L % stacks.size).toInt()]
+    }
+
+    /** 上游 getIngredientTooltip：名称下面加一行所属创造模式标签页 */
+    private fun ingredientTooltip(stack: ItemStack): List<String> {
+        val tooltipFlag = if (mc.gameSettings.advancedItemTooltips) ITooltipFlag.TooltipFlags.ADVANCED else ITooltipFlag.TooltipFlags.NORMAL
+        val lines = stack.getTooltip(mc.player, tooltipFlag).toMutableList()
+        stack.item.creativeTab?.let { tab -> lines.add(minOf(1, lines.size), "§9" + I18n.format(tab.translationKey)) }
+        return lines
     }
 
     /**
@@ -714,44 +666,18 @@ internal class GunSmithTableScreen(
         }
 
     private fun scrollResults(wheel: Int) {
-        val maxPage = ((selectedRecipeList.size - 1).coerceAtLeast(0)) / RESULTS_PER_PAGE
-        if (wheel > 0) {
-            indexPage = (indexPage - 1).coerceAtLeast(0)
-        } else if (wheel < 0) {
-            indexPage = (indexPage + 1).coerceAtMost(maxPage)
-        }
-        rebuildWidgets()
-    }
-
-    private fun scrollPacks(wheel: Int) {
-        val maxPage = ((allNamespaces.size - 1).coerceAtLeast(0)) / PACKS_PER_PAGE
-        if (wheel > 0) {
-            packPage = (packPage - 1).coerceAtLeast(0)
-        } else if (wheel < 0) {
-            packPage = (packPage + 1).coerceAtMost(maxPage)
-        }
+        indexPage = (indexPage - Integer.signum(wheel)).coerceIn(0, lastPage(selectedRecipeList.size, RESULTS_PER_PAGE))
         rebuildWidgets()
     }
 
     private fun isInsideResultArea(mouseX: Int, mouseY: Int): Boolean =
         mouseX in (guiLeft + 143)..(guiLeft + 237) && mouseY in (guiTop + 66)..(guiTop + 151)
 
-    private fun isInsidePackArea(mouseX: Int, mouseY: Int): Boolean =
-        mouseX in (guiLeft + 6)..(guiLeft + 128) && mouseY in (guiTop + 70)..(guiTop + 168)
-
     private fun namespaceDisplayName(namespace: String): String {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val key = snapshot.packInfos[namespace]?.name
         return com.tacz.legacy.common.resource.TACZGunPackPresentation.localizedText(snapshot, key)
             ?: namespace
-    }
-
-    private fun drawPanel(left: Int, top: Int, right: Int, bottom: Int, fillColor: Int = 0x7A161616.toInt()) {
-        drawRect(left, top, right, bottom, fillColor)
-        drawHorizontalLine(left, right - 1, top, 0xFFF3EFE0.toInt())
-        drawHorizontalLine(left, right - 1, bottom - 1, 0xAA4A4A4A.toInt())
-        drawVerticalLine(left, top, bottom - 1, 0xFFF3EFE0.toInt())
-        drawVerticalLine(right - 1, top, bottom - 1, 0xAA4A4A4A.toInt())
     }
 
     private interface HoverTooltipButton {
@@ -766,7 +692,6 @@ internal class GunSmithTableScreen(
         width: Int,
         height: Int,
         displayString: String,
-        private val selected: Boolean = false,
         override val tooltipLines: List<String> = emptyList(),
     ) : GuiButton(id, x, y, width, height, displayString), HoverTooltipButton {
         override fun drawButton(mc: net.minecraft.client.Minecraft, mouseX: Int, mouseY: Int, partialTicks: Float) {
@@ -774,17 +699,14 @@ internal class GunSmithTableScreen(
                 return
             }
             hovered = isMouseOver(mouseX, mouseY)
-            val fill = when {
-                selected -> 0xAF303030.toInt()
-                hovered -> 0xAF2A2A2A.toInt()
-                else -> 0xAF222222.toInt()
+            drawRect(x, y, x + width, y + height, 0xAF222222.toInt())
+            if (hovered) {
+                val border = 0xFFF3EFE0.toInt()
+                drawHorizontalLine(x, x + width - 1, y, border)
+                drawHorizontalLine(x, x + width - 1, y + height - 1, border)
+                drawVerticalLine(x, y, y + height - 1, border)
+                drawVerticalLine(x + width - 1, y, y + height - 1, border)
             }
-            drawRect(x, y, x + width, y + height, fill)
-            val border = if (hovered || selected) 0xFFF3EFE0.toInt() else 0xFF5A5A5A.toInt()
-            drawHorizontalLine(x, x + width - 1, y, border)
-            drawHorizontalLine(x, x + width - 1, y + height - 1, border)
-            drawVerticalLine(x, y, y + height - 1, border)
-            drawVerticalLine(x + width - 1, y, y + height - 1, border)
             val textColor = if (enabled) 0xF3EFE0 else 0x777777
             TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, displayString, x + width / 2, y + (height - 8) / 2, textColor)
         }
@@ -806,14 +728,11 @@ internal class GunSmithTableScreen(
             if (!visible) {
                 return
             }
-            hovered = isMouseOver(mouseX, mouseY)
+            hovered = enabled && isMouseOver(mouseX, mouseY)
             mc.textureManager.bindTexture(TEXTURE)
             GlStateManager.color(1f, 1f, 1f, 1f)
-            if (hovered) {
-                drawTexturedModalRect(x - 1, y - 1, (u - 1).coerceAtLeast(0), (v - 1).coerceAtLeast(0), width + 2, height + 2)
-            } else {
-                drawTexturedModalRect(x, y, u, v, width, height)
-            }
+            // 悬停状态的贴图紧接在普通状态下方
+            drawTexturedModalRect(x, y, u, if (hovered) v + height else v, width, height)
         }
 
         override fun isMouseOver(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
@@ -873,11 +792,7 @@ internal class GunSmithTableScreen(
             RenderHelper.enableGUIStandardItemLighting()
             itemRender.renderItemAndEffectIntoGUI(recipe.result, x + 1, y)
             RenderHelper.disableStandardItemLighting()
-            val name = TACZAsciiFontHelper.trimStringToWidth(fontRenderer, recipe.result.displayName, 68)
-            TACZAsciiFontHelper.drawString(fontRenderer, name, x + 20, y + 4, 0xFFFFFF)
-            if (recipe.result.count > 1) {
-                TACZAsciiFontHelper.drawString(fontRenderer, "x${recipe.result.count}", x + 76, y + 4, 0xDDDDDD)
-            }
+            GuiDrawing.drawScrollingString(fontRenderer, recipe.result.displayName, x + 20, y + 4, x + 92, y + 13, 0xFFFFFF)
         }
 
         fun isMouseOver(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
@@ -889,7 +804,6 @@ internal class GunSmithTableScreen(
         val SIDE_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/gun_smith_table_side.png")
 
         const val TITLE_COLOR: Int = 0x555555
-        const val SEARCH_FIELD_ID: Int = 99
         const val BUTTON_FILTER: Int = 1
         const val BUTTON_CRAFT: Int = 2
         const val BUTTON_TYPE_PREV: Int = 3
@@ -899,21 +813,19 @@ internal class GunSmithTableScreen(
         const val BUTTON_SCALE_UP: Int = 7
         const val BUTTON_SCALE_DOWN: Int = 8
         const val BUTTON_SCALE_RESET: Int = 9
-        const val BUTTON_BY_HAND: Int = 10
-        const val BUTTON_SELECT_ALL: Int = 11
+        const val BUTTON_CLEAR_HAND_FILTER: Int = 10
         const val BUTTON_URL: Int = 12
-        const val BUTTON_PACK_PREV: Int = 13
-        const val BUTTON_PACK_NEXT: Int = 14
         const val BUTTON_REFIT: Int = 15
-        /** 半字号绘制时的换行宽度（对应正常字号下约 122px） */
-        const val PACK_INFO_WRAP_WIDTH: Int = 244
+
+        /** 半字号绘制时的换行宽度 */
+        const val PACK_INFO_WRAP_WIDTH: Int = 245
+        const val PACK_INFO_COLOR: Int = 0x555555
+        const val HINT_LINE_HEIGHT: Int = 11
         const val BUTTON_TAB_BASE: Int = 1000
         const val BUTTON_RESULT_BASE: Int = 2000
-        const val BUTTON_PACK_BASE: Int = 3000
         const val URL_CONFIRM_ID: Int = 77
         const val TABS_PER_PAGE: Int = 7
         const val RESULTS_PER_PAGE: Int = 6
-        const val PACKS_PER_PAGE: Int = 7
         const val MAX_INGREDIENTS: Int = 12
     }
 }

@@ -249,7 +249,10 @@ internal object TACZGunPackPresentation {
      * 同一命名空间内按 sort（限制在 0..65536）；上游同序时取决于 HashMap，这里用 ID 保证稳定。
      */
     private fun <T> contentOrder(id: (T) -> ResourceLocation, sort: (T) -> Int): Comparator<T> =
-        compareBy<T>({ if (id(it).namespace == TACZ_NAMESPACE) 0 else 1 }, { id(it).namespace }, { sort(it).coerceIn(0, 65536) }, { id(it).toString() })
+        compareBy<T, String>(NAMESPACE_ORDER) { id(it).namespace }.thenBy { sort(it).coerceIn(0, 65536) }.thenBy { id(it).toString() }
+
+    /** 上游 ContentPackOrder.NAMESPACE_ORDER */
+    internal val NAMESPACE_ORDER: Comparator<String> = compareBy<String> { if (it == TACZ_NAMESPACE) 0 else 1 }.thenBy { it }
 
     fun sortedGuns(snapshot: TACZRuntimeSnapshot): List<TACZLoadedGun> =
         snapshot.guns.values.sortedWith(contentOrder(TACZLoadedGun::id) { it.index.sort })

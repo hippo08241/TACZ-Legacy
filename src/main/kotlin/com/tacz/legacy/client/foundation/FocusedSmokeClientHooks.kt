@@ -1694,6 +1694,28 @@ internal object FocusedSmokeClientHooks {
         return total
     }
 
+    private var craftStage = 0
+
+    /**
+     * 截图用：tacz.focusedSmoke.craftPreviewRecipe 可用分号列出多个阶段，每 4 秒切换一个。
+     * 阶段是配方 ID（切到该配方查看预览）或 filter（展开筛选列表）。
+     */
+    private fun advanceCraftStages(screen: com.tacz.legacy.client.gui.GunSmithTableScreen) {
+        val stages = System.getProperty("tacz.focusedSmoke.craftPreviewRecipe").orEmpty().split(';').filter(String::isNotBlank)
+        val stage = stages.getOrNull(craftStage) ?: return
+        if (System.currentTimeMillis() - craftGuiOpenedAtMs < (craftStage + 1) * 4000L) {
+            return
+        }
+        craftStage++
+        val done = if (stage == "filter") {
+            screen.openFilterPanelForTest()
+            true
+        } else {
+            screen.selectRecipeForTest(net.minecraft.util.ResourceLocation(stage))
+        }
+        TACZLegacy.logger.info("[FocusedSmoke] CRAFT_STAGE_{} stage={} done={}", craftStage, stage, done)
+    }
+
     private fun handleCraftOpen(player: EntityPlayerSP) {
         val mc = Minecraft.getMinecraft()
         val pos = FocusedSmokeRuntime.craftTablePos
@@ -1710,12 +1732,8 @@ internal object FocusedSmokeClientHooks {
             if (craftGuiOpenedAtMs == 0L) {
                 craftGuiOpenedAtMs = System.currentTimeMillis()
                 TACZLegacy.logger.info("[FocusedSmoke] CRAFT_GUI_OPEN holdMs={}", holdMs)
-                // 截图用：切到指定配方查看左侧预览
-                System.getProperty("tacz.focusedSmoke.craftPreviewRecipe")?.takeIf { it.isNotBlank() }?.let { id ->
-                    val selected = (mc.currentScreen as com.tacz.legacy.client.gui.GunSmithTableScreen).selectRecipeForTest(net.minecraft.util.ResourceLocation(id))
-                    TACZLegacy.logger.info("[FocusedSmoke] CRAFT_PREVIEW_SELECT recipe={} selected={}", id, selected)
-                }
             }
+            advanceCraftStages(mc.currentScreen as com.tacz.legacy.client.gui.GunSmithTableScreen)
             if (System.currentTimeMillis() - craftGuiOpenedAtMs < holdMs) {
                 return
             }
