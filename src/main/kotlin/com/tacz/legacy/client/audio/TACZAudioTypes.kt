@@ -3,8 +3,7 @@ package com.tacz.legacy.client.audio
 import net.minecraft.util.ResourceLocation
 
 internal enum class TACZAudioBackendMode(private vararg val aliases: String) {
-DIRECT_OPENAL("direct-openal", "direct_openal", "openal"),
-VANILLA_MINECRAFT("vanilla-minecraft", "vanilla_minecraft", "soundhandler", "sound-handler", "paulscode", "legacy-minecraft", "legacy", "minecraft"),
+    VANILLA_MINECRAFT("vanilla-minecraft", "vanilla_minecraft", "soundhandler", "sound-handler", "paulscode", "legacy-minecraft", "legacy", "minecraft"),
     NULL("null", "silent"),
     DIAGNOSTIC("diagnostic", "inspect", "probe");
 

@@ -3,6 +3,7 @@ package com.tacz.legacy.client.audio
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.sound.TACZClientSoundHandle
 import com.tacz.legacy.client.sound.GunSoundPlayManager
+import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import net.minecraft.client.Minecraft
 import net.minecraft.entity.Entity
 import net.minecraft.util.ResourceLocation
@@ -45,16 +46,11 @@ internal object TACZAudioRuntime {
             recentSubmissions.clear()
         }
         focusedSmokeRequestKeys.clear()
-        when (resolveBackendMode()) {
-            TACZAudioBackendMode.DIRECT_OPENAL -> TACZOpenALSoundEngine.reload(packSources, manifest)
-            else -> TACZOpenALSoundEngine.clear()
-        }
         logManifestSummary(manifest)
     }
 
     @JvmStatic
     fun clear() {
-        TACZOpenALSoundEngine.clear()
         manifest = TACZAudioManifest(emptyMap())
         synchronized(recentSubmissions) {
             recentSubmissions.clear()
@@ -86,48 +82,15 @@ internal object TACZAudioRuntime {
         val backendMode = resolveBackendMode()
         val descriptor = manifest.entries[soundId]
         return when (backendMode) {
-            TACZAudioBackendMode.DIRECT_OPENAL -> {
-                val notes = buildString {
-                    if (descriptor == null) {
-                        append("direct-openal-untracked")
-                    } else if (!descriptor.probeStatus.dedicatedCompatible || descriptor.assetLocation == null || !descriptor.exists) {
-                        append("direct-openal-blocked")
-                    } else {
-                        append("direct-openal-submission")
-                    }
-                    descriptor?.notes?.let {
-                        append("; ")
-                        append(it)
-                    }
-                }
-                val instance = if (descriptor != null && descriptor.probeStatus.dedicatedCompatible && descriptor.assetLocation != null && descriptor.exists) {
-                    TACZOpenALSoundEngine.play(entity, soundId, volume, pitch, distance)
-                } else {
-                    null
-                }
-                recordSubmission(
-                    TACZAudioSubmissionRecord(
-                        origin = origin,
-                        soundId = soundId,
-                        backendMode = backendMode,
-                        probeStatus = descriptor?.probeStatus ?: TACZAudioProbeStatus.UNTRACKED,
-                        disposition = if (instance != null) {
-                            TACZAudioSubmissionDisposition.SUBMITTED_TO_BACKEND
-                        } else {
-                            TACZAudioSubmissionDisposition.DROPPED
-                        },
-                        notes = notes,
-                    )
-                )
-                instance
-            }
-
             TACZAudioBackendMode.VANILLA_MINECRAFT -> {
                 val legacyGate = evaluateVanillaBackendGate(soundId, descriptor)
                 val instance = if (legacyGate.allowed) {
                     legacyBackend.play(entity, soundId, volume, pitch, distance, origin)
                 } else {
                     null
+                }
+                if (instance != null && isFocusedSmokeEnabled()) {
+                    FocusedSmokeRuntime.markAudioPlaybackObserved("location=$soundId class=GunSoundInstance")
                 }
                 recordSubmission(
                     TACZAudioSubmissionRecord(

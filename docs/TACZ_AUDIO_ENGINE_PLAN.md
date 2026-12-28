@@ -1,5 +1,9 @@
 # TACZ 专用音频引擎设计方案
 
+> **P9 정리(2026-12)**: 직접 OpenAL 백엔드(`DIRECT_OPENAL`, `TACZOpenALSoundEngine`)는 실제 플레이에 쓰이지 않아
+> 삭제했다. 지금 재생 경로는 1.12 원본 소리 시스템(`VANILLA_MINECRAFT`) 하나이고, probe/manifest(깨진 ogg 검사)와
+> 하네스용 `diagnostic`·`null` 모드만 남아 있다. 아래 내용은 당시 설계 기록이다.
+
 ## 背景
 
 `TACZ-Legacy` 当前的枪包音频仍然绑定在 `Minecraft 1.12.2` 原版声音系统上，真实链路如下：

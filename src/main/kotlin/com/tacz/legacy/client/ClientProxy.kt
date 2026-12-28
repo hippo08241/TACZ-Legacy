@@ -2,7 +2,6 @@ package com.tacz.legacy.client
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
-import com.tacz.legacy.client.audio.TACZClientAudioHooks
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
@@ -68,7 +67,6 @@ internal class ClientProxy : CommonProxy() {
         LegacyRuntimeTooltipSupport.textWidth = { text -> Minecraft.getMinecraft().fontRenderer?.getStringWidth(text) ?: text.length * 6 }
         LegacyRuntimeTooltipSupport.shiftDown = { net.minecraft.client.gui.GuiScreen.isShiftKeyDown() }
         MinecraftForge.EVENT_BUS.register(TooltipDecorationHandler)
-        MinecraftForge.EVENT_BUS.register(TACZClientAudioHooks)
         MinecraftForge.EVENT_BUS.register(LegacyClientHitMarkHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
