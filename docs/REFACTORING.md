@@ -23,8 +23,8 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P5 | 탄환·피해·폭발 | `EntityKineticBullet` | 완료, master 병합 |
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, master 병합 |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | 완료, master 병합 |
-| P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | 완료, 병합 대기 (`refactor/p8-rendering`) |
-| P9 | 사운드 | `client/sound` | |
+| P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | 완료, master 병합 |
+| P9 | 사운드 | `client/sound` | 완료, 병합 대기 (`refactor/p9-sound`) |
 | P10 | GUI·HUD | `client/gui` | |
 | P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | |
 | P12 | 호환·믹스인 | `compat`, `mixin` | |
@@ -446,4 +446,49 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 
 ### 다른 파트로 넘긴 것
 - **P13**: m1897(펌프식)은 RPM 하네스에서 발사 0회라 탄피 모델을 하네스로 확인하지 못함(코드 경로는 qr_24와 같음).
+
+## P9 결과
+
+기준: 원작 1.2.0-hotfix `client/sound`(`SoundPlayManager`, `GunSoundInstance`, `EntityTrackingGunSoundInstance`),
+`SoundData`, `SoundConfig`, `GunSoundAngerEvent`, `GunRefitScreen`의 장착/해제 소리, 1.2.0 기본 팩.
+사용자 결정: 차이 9가지 전부 원작처럼(총소리 몹 어그로 포함, 기본 켜짐). 포트 전용 직접 OpenAL 백엔드는 삭제.
+
+### 수정한 것
+- **소리 객체 형식(`SoundData`)**: 총·부착물 디스플레이의 `sounds`가 문자열 외에 `{"id", "volume", "pitch",
+  "volume_random_range", "pitch_random_range"}`도 읽음(검증 규칙 원작과 같음). 이전에는 객체 형식을 쓴 팩의 디스플레이가
+  통째로 로딩 실패. 설정한 음량·음높이가 상황별 기본값을 덮어쓰고 범위 안에서 무작위로 흔들림.
+- **기본 소리**: 디스플레이에 소리가 있으면 빠진 것을 채움. 명중·헤드샷·킬에 더해 빈 탄창 격발·발사 모드 전환·근접 3종.
+- **바닐라 소리 이벤트 대체**: `tacz_sounds`에 파일이 없으면 `sounds.json`에 등록된 같은 이름의 소리 이벤트로 재생,
+  둘 다 없으면 소리마다 한 번 경고. 파일 존재 확인은 캐시하고 연 리소스를 닫음.
+- **동시 재생 제한**: 같은 엔티티의 같은 소리가 상한만큼 재생 중이면 가장 먼저 시작한 것을 멈춤(명중음 1, 일반 2,
+  사격·애니메이션 4). 설정 `HitSoundConcurrencyLimit`·`DefaultSoundConcurrencyLimit`·`HighFrequencySoundConcurrencyLimit`.
+- **소리 위치**: 내 사격음은 쏜 자리에 고정, 다른 엔티티의 소리는 눈높이를 따라감, 내 일반·애니메이션·명중 소리는 듣는
+  위치(아래 "다르게 둔 것"). 설정 `FirstPersonAnimationSoundTracking`(기본 꺼짐)을 켜면 내 소리도 눈높이를 따라감.
+- **조용한/죽은 엔티티**: silent 엔티티는 소리를 내지 않고, 주인이 죽거나 사라지면 소리를 멈춤.
+- **개조 화면**: 부착물 장착·해제 시 부착물 디스플레이의 `install`·`uninstall` 소리.
+- **총소리 몹 어그로**: 서바이벌 플레이어가 소음기 없이 쏘면 적대 몹(32칸)은 목표로 삼고 중립 몹(24칸)은 반격.
+  거리 × `fire_multiplier`, 최대 64칸. 공통 설정 `EnableGunSoundAnger`·`DefaultGunSoundNeutralMobAngerDistance`·
+  `DefaultGunSoundHostileMobAngerDistance`.
+- **정리**: 시스템 속성으로만 켜지던 포트 전용 직접 OpenAL 백엔드(`TACZOpenALSoundEngine`) 삭제.
+
+### 원작과 일부러 다르게 둔 것
+- 내 소리의 위치: 원작은 상대 음원(듣는 사람 위치)을 쓰지만 1.12에는 상대 음원이 없음. 발밑을 따라가게 둠(듣는 사람
+  바로 아래라 좌우 균형은 같고, 듣는 위치에 두면 틱 지연 때문에 움직일 때 좌우로 튐).
+- 원작 1.20의 NeutralMob은 1.12에 없어 늑대·철 골렘·엔더맨·좀비 피그맨·북극곰을 중립 몹으로 봄. 원작의
+  `setLastHurtByMob`은 1.12 `setRevengeTarget`(반격 AI)으로 대응.
+- 깨진 ogg(Vorbis 헤더 이상)는 재생하지 않음(포트 기존 검사). 원작은 재생을 시도하고 오류를 남김. 어느 쪽이든 소리는
+  나지 않음.
+- 재생 직후 1.12 소리 스레드가 아직 재생을 시작하지 않았을 수 있어, 동시 재생 제한은 제출 후 2틱 동안 재생 중으로 봄.
+
+### 확인 결과 문제없음
+- 애니메이션 소리 채널(구간 재생, 반복 시 앞뒤 구간)과 서버 3인칭 사격음 전송 범위는 원작과 같음. 원작 `GunSoundPreload`는
+  원작에서도 쓰이지 않음.
+- 유닛 테스트 454개 통과(SoundData 파싱·검증·음량/음높이, 기본 소리, 소리 이벤트 대체, 동시 재생 제한, 어그로 거리).
+- 하네스(원본 소리 경로로 실행): 꺼내기·사격·서버 소리 제출, 팩 애니메이션이 참조하지만 없는 소리는 한 번씩 경고,
+  개조 화면 장착 소리(`scope_general_c`) 제출, 서바이벌 사격 시 양옆 좀비 피그맨 4마리 반격 상태.
+- 전용 서버 부팅·종료, TACZ 오류 없음.
+
+### 다른 파트로 넘긴 것
+- 없음. 1.2.0 기본 팩의 일부 애니메이션이 존재하지 않는 소리(`minecraft:p01_ar_mike4_raise` 등)를 참조함(원작도 같은
+  경고를 냄, 팩 데이터 문제).
 
