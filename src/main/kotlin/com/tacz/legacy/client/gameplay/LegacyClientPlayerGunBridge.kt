@@ -502,7 +502,7 @@ internal object LegacyClientPlayerGunBridge {
                         )
                         continue
                     }
-                    if (state.block.registryName?.let(InteractKeyConfigRead::canInteractBlock) != true) {
+                    if (!InteractKeyConfigRead.canInteractBlock(state.block)) {
                         continue
                     }
                     val world = mc.world ?: continue

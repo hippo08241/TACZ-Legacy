@@ -52,13 +52,13 @@ class ServerConfigSyncTest {
     @Test
     fun `remote values replace local ones until disconnect`() {
         val local = LegacyConfigManager.server
-        val remote = ServerConfigValues(enableCrawl = false, interactKeyWhitelistBlocks = listOf("minecraft:lever"))
+        val remote = ServerConfigValues(enableCrawl = false, interactKeyWhitelistBlocks = listOf("minecraft:stone"))
         LegacyConfigManager.applyRemoteServerConfig(remote)
         assertSame(remote, LegacyConfigManager.server)
-        assertTrue(InteractKeyConfigRead.canInteractBlock(ResourceLocation("minecraft", "lever")))
+        assertTrue(InteractKeyConfigRead.canInteractBlock(ResourceLocation("minecraft", "stone")))
         LegacyConfigManager.clearRemoteServerConfig()
         assertSame(local, LegacyConfigManager.server)
-        assertFalse(InteractKeyConfigRead.canInteractBlock(ResourceLocation("minecraft", "lever")))
+        assertFalse(InteractKeyConfigRead.canInteractBlock(ResourceLocation("minecraft", "stone")))
     }
 
     private fun restore(target: ServerConfigValues, saved: ServerConfigValues) {
