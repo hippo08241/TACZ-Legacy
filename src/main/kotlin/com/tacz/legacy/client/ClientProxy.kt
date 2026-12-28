@@ -7,7 +7,7 @@ import com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
 import com.tacz.legacy.client.event.LegacyClientInputEventHandler
 import com.tacz.legacy.client.event.LegacyClientOverlayEventHandler
-import com.tacz.legacy.client.event.TooltipDecorationHandler
+import com.tacz.legacy.client.event.TooltipRenderer
 import com.tacz.legacy.client.event.LegacyMovementFovHandler
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
 import com.tacz.legacy.client.foundation.FocusedSmokeClientHooks
@@ -64,9 +64,8 @@ internal class ClientProxy : CommonProxy() {
             Minecraft.getMinecraft().fontRenderer?.listFormattedStringToWidth(text, width) ?: text.lines()
         }
         LegacyRuntimeTooltipSupport.refitKeyName = { LegacyKeyBindings.REFIT.displayName }
-        LegacyRuntimeTooltipSupport.textWidth = { text -> Minecraft.getMinecraft().fontRenderer?.getStringWidth(text) ?: text.length * 6 }
         LegacyRuntimeTooltipSupport.shiftDown = { net.minecraft.client.gui.GuiScreen.isShiftKeyDown() }
-        MinecraftForge.EVENT_BUS.register(TooltipDecorationHandler)
+        MinecraftForge.EVENT_BUS.register(TooltipRenderer)
         MinecraftForge.EVENT_BUS.register(LegacyClientHitMarkHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)

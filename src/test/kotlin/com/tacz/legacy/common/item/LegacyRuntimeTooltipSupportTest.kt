@@ -56,11 +56,10 @@ class LegacyRuntimeTooltipSupportTest {
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = true)
 
         // 与上游 ClientGunTooltip 相同的结构：描述 → 弹药名/数量 → 等级/类型/伤害 → 穿甲/爆头/移速 → 改装提示 → 枪包名
-        // 弹药名与数量前面留了给弹药图标的空白
         val plain = tooltip.map { line -> line.replace(Regex("§."), "").trim() }
         val description = plain.indexOfFirst { it.contains("Reliable demo rifle.") }
         val ammoName = plain.indexOfFirst { it == "Demo Round" }
-        assertEquals(TooltipMarkers.AMMO_ICON, TooltipMarkers.kindOf(tooltip[ammoName]))
+        assertEquals(TooltipLineKind.GUN_AMMO_NAME, TooltipMarkers.kindOf(tooltip[ammoName]))
         assertTrue(description in 0 until ammoName)
         assertEquals("13/31", plain[ammoName + 1])
         val damage = plain.indexOfFirst { it.startsWith("Damage") }
@@ -73,7 +72,7 @@ class LegacyRuntimeTooltipSupportTest {
         assertTrue(plain.any { it.contains("-5.1%") })
         assertTrue(plain.any { it.contains("Z") && it.contains("Attachments") })
         assertTrue(plain.any { it == "Demo Pack" })
-        assertTrue(plain.any { it.contains("demo:test_rifle") })
+        assertEquals("GunId: \"demo:test_rifle\"", plain.last())
         // 上游提示里没有发射模式 / RPM / 重量行
         assertFalse(plain.any { it.contains("Fire Mode") || it.startsWith("RPM") })
     }
@@ -91,6 +90,12 @@ class LegacyRuntimeTooltipSupportTest {
         val tooltip = mutableListOf<String>()
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = false)
         assertTrue(tooltip.map { it.replace(Regex("§."), "").trim() }.contains("13/31 (90)"))
+
+        // 膛内没有子弹时，上限也不加 1
+        gunItem.setBulletInBarrel(stack, false)
+        tooltip.clear()
+        LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = false)
+        assertTrue(tooltip.map { it.replace(Regex("§."), "").trim() }.contains("12/30 (90)"))
     }
 
     @Test
@@ -115,7 +120,7 @@ class LegacyRuntimeTooltipSupportTest {
     }
 
     @Test
-    fun `ammo box tooltip shows count usage and runtime id`() {
+    fun `ammo box tooltip shows count and usage`() {
         loadDemoPack()
         val ammoBoxItem = AmmoBoxItem()
         val stack = ItemStack(ammoBoxItem)
@@ -128,14 +133,15 @@ class LegacyRuntimeTooltipSupportTest {
         LegacyRuntimeTooltipSupport.appendTooltip(stack, tooltip, advanced = true)
 
         // 上游 ClientAmmoBoxTooltip：弹药图标 + 弹药名（金色）+ 数量，然后是用法；不显示弹药自己的描述
-        val ammoLine = tooltip.indexOfFirst { TooltipMarkers.kindOf(it) == TooltipMarkers.AMMO_ICON }
+        val ammoLine = tooltip.indexOfFirst { TooltipMarkers.kindOf(it) == TooltipLineKind.BOX_AMMO_NAME }
         assertTrue(ammoLine >= 0)
         assertTrue(tooltip[ammoLine].contains(net.minecraft.util.text.TextFormatting.GOLD.toString()))
         assertTrue(tooltip[ammoLine].contains("Demo Round"))
         assertTrue(tooltip[ammoLine + 1].contains("42"))
         assertFalse(tooltip.any { it.contains("Standard range ammo.") })
         assertTrue(tooltip.any { it.contains("Deposit Ammo") || it.contains("存入弹药") || it.contains("usage.deposit") })
-        assertTrue(tooltip.any { it.contains("demo:test_round") })
+        // 上游 TooltipEvent 不给弹药盒加 ID 行
+        assertFalse(tooltip.any { it.contains("demo:test_round") })
     }
 
     @Test
@@ -189,7 +195,7 @@ class LegacyRuntimeTooltipSupportTest {
         val empty = ItemStack(ammoBoxItem)
         val emptyTooltip = mutableListOf<String>()
         LegacyRuntimeTooltipSupport.appendTooltip(empty, emptyTooltip, advanced = false)
-        assertFalse(emptyTooltip.any { TooltipMarkers.kindOf(it) == TooltipMarkers.AMMO_ICON })
+        assertFalse(emptyTooltip.any { TooltipMarkers.kindOf(it) == TooltipLineKind.BOX_AMMO_NAME })
         assertEquals(2, emptyTooltip.size)
     }
 

@@ -47,9 +47,12 @@ class AttachmentTooltipTest {
         LegacyItems.ATTACHMENT.setAttachmentId(it, ResourceLocation("tacz", path))
     }
 
-    private fun tooltip(stack: ItemStack): List<String> = mutableListOf<String>().also {
+    private fun markedTooltip(stack: ItemStack): List<String> = mutableListOf<String>().also {
         LegacyRuntimeTooltipSupport.appendAttachmentTooltip(stack, LegacyItems.ATTACHMENT, it)
     }
+
+    /** 去掉排版标记后的文字 */
+    private fun tooltip(stack: ItemStack): List<String> = markedTooltip(stack).map { TooltipMarkers.parse(it)?.text ?: it }
 
     private fun plain(line: String): String = TextFormatting.getTextWithoutFormattingCodes(line) ?: line
 
@@ -151,12 +154,12 @@ class AttachmentTooltipTest {
     @Test
     fun `laser color line is marked for exact rgb redraw and prefers custom color`() {
         val stack = attachment("laser_peq15")
-        val defaultLine = tooltip(stack).single { TooltipMarkers.kindOf(it) == TooltipMarkers.COLORED_TEXT }
+        val defaultLine = markedTooltip(stack).single { TooltipMarkers.kindOf(it) == TooltipLineKind.LASER_COLOR }
         assertTrue(plain(defaultLine).contains("#FF6060"))
         assertEquals(0xFF6060, LegacyRuntimeTooltipSupport.attachmentLaserColor(stack))
 
         LegacyItems.ATTACHMENT.setLaserColor(stack, 0x55FF55)
-        val customLine = tooltip(stack).single { TooltipMarkers.kindOf(it) == TooltipMarkers.COLORED_TEXT }
+        val customLine = markedTooltip(stack).single { TooltipMarkers.kindOf(it) == TooltipLineKind.LASER_COLOR }
         assertTrue(plain(customLine).contains("#55FF55"))
         assertTrue(customLine.contains(TextFormatting.GREEN.toString()))
     }
@@ -168,14 +171,12 @@ class AttachmentTooltipTest {
         val guns = LegacyRuntimeTooltipSupport.supportGunIds(ResourceLocation("tacz", "scope_acog_ta31"))
         assertTrue(guns.isNotEmpty())
 
-        val lines = tooltip(stack)
-        val header = lines.indexOfFirst { TooltipMarkers.kindOf(it) == TooltipMarkers.SUPPORT_HEADER }
-        val grid = lines.indexOfFirst { TooltipMarkers.kindOf(it) == TooltipMarkers.GUN_GRID }
-        assertEquals(header + 1, grid)
-        val reservedLines = TooltipMarkers.gridRows(guns.size) * TooltipMarkers.GRID_TEXT_LINES_PER_ROW
-        // 网格之后紧跟枪包名
-        assertTrue(plain(lines[grid + reservedLines]).isNotBlank())
-        (grid + 1 until grid + reservedLines).forEach { assertEquals("", lines[it]) }
+        val lines = markedTooltip(stack)
+        assertEquals(
+            listOf(TooltipLineKind.SUPPORT_HEADER, TooltipLineKind.GUN_GRID, TooltipLineKind.PACK_NAME),
+            lines.takeLast(3).map(TooltipMarkers::kindOf),
+        )
+        assertTrue(plain(lines.last()).isNotBlank())
         assertFalse(lines.any { plain(it).contains("[Shift]") || plain(it) == "tooltip.tacz.attachment.yaw.shift" })
     }
 
@@ -192,6 +193,15 @@ class AttachmentTooltipTest {
         val ammoSorts = com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedAmmos(snapshot).map { it.value.sort }
         assertTrue(ammoSorts.size > 1)
         assertEquals(ammoSorts.sorted(), ammoSorts)
+        // sort 相同时是上游 HashMap 的遍历顺序，与 1.2.0-hotfix 实机截图一致
+        assertEquals(
+            listOf(
+                "45acp", "22wmr", "9mm", "762x25", "46x30", "57x28", "58x42", "762x39", "545x39",
+                "300blk", "556x45", "792x57", "68x51fury", "308", "762x54", "50bmg", "338", "357mag",
+                "500mag", "30_06", "50ae", "45_70", "40mm", "rpg_rocket", "12g",
+            ),
+            com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedAmmos(snapshot).map { it.key.path },
+        )
         // 上游按 sort 排，不是按 ID 字母顺序
         val ammoIds = com.tacz.legacy.common.resource.TACZGunPackPresentation.sortedAmmos(snapshot).map { it.key.toString() }
         assertFalse(ammoIds == ammoIds.sorted())
@@ -201,12 +211,14 @@ class AttachmentTooltipTest {
 
     @Test
     fun `markers are invisible formatting codes`() {
-        val marker = TooltipMarkers.mark(TooltipMarkers.GUN_GRID)
-        assertEquals("", plain(marker))
-        assertEquals(TooltipMarkers.GUN_GRID, TooltipMarkers.kindOf("${TextFormatting.GRAY}$marker   "))
+        val line = TooltipMarkers.line(TooltipLineKind.SHIFT_HINT, "text", gap = 5)
+        assertEquals("text", plain(line))
+        val marked = TooltipMarkers.parse("${TextFormatting.GRAY}$line")!!
+        assertEquals(TooltipLineKind.SHIFT_HINT, marked.kind)
+        assertEquals(5, marked.gap)
+        assertEquals("text", marked.text)
+        assertEquals(null, TooltipMarkers.parse("${TextFormatting.GRAY}plain"))
         assertEquals(TextFormatting.RED, TooltipMarkers.nearestFormatting(0xFF6060))
-        assertEquals(1, TooltipMarkers.gridRows(0))
-        assertEquals(1, TooltipMarkers.gridRows(16))
-        assertEquals(2, TooltipMarkers.gridRows(17))
+        TooltipLineKind.values().forEach { assertEquals(it, TooltipMarkers.kindOf(TooltipMarkers.line(it, ""))) }
     }
 }

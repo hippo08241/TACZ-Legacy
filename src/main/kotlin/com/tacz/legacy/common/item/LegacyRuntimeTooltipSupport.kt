@@ -2,6 +2,7 @@ package com.tacz.legacy.common.item
 
 import com.google.gson.JsonObject
 import com.tacz.legacy.api.DefaultAssets
+import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IAttachment
@@ -26,6 +27,7 @@ import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.text.TextFormatting
 import net.minecraft.util.text.translation.I18n
+import net.minecraftforge.common.util.Constants
 import java.text.DecimalFormat
 import java.util.Locale
 
@@ -41,7 +43,6 @@ internal object LegacyRuntimeTooltipSupport {
     private val AMMO_PERCENT_FORMAT: DecimalFormat = DecimalFormat("0%")
     private const val GUN_DESCRIPTION_MAX_LINES: Int = 3
     private const val GUN_DESCRIPTION_WRAP_WIDTH: Int = 300
-    private const val AMMO_ICON_INDENT: Int = 20
 
     /** 客户端注入：按像素宽度折行（服务端与单元测试只按换行符拆分）。 */
     @Volatile
@@ -51,14 +52,11 @@ internal object LegacyRuntimeTooltipSupport {
     @Volatile
     internal var refitKeyName: () -> String = { "Z" }
 
-    /** 客户端注入：按当前字体计算文字宽度（像素），用来给要补画图标的行留出空白。 */
-    @Volatile
-    internal var textWidth: (String) -> Int = { text -> (TextFormatting.getTextWithoutFormattingCodes(text) ?: text).length * 6 }
-
     /** 客户端注入：Shift 是否按下（上游 Screen.hasShiftDown）。 */
     @Volatile
     internal var shiftDown: () -> Boolean = { false }
 
+    private const val MAX_DISPLAY_AMMO: Int = 9999
     private const val BUILTIN_ATTACHMENT_TOOLTIP_KEY: String = "tooltip.tacz.attachment.builtin"
 
     private val supportGunCache = SnapshotScopedCache<ResourceLocation, List<ResourceLocation>>()
@@ -99,14 +97,7 @@ internal object LegacyRuntimeTooltipSupport {
         }
         when (val item = stack.item) {
             is IGun -> appendGunTooltip(stack, item, tooltip, advanced)
-            is IAmmoBox -> {
-                appendAmmoBoxTooltip(stack, item, tooltip)
-                appendIdLine(advanced, tooltip, resolveAmmoId(stack))
-            }
-            else -> {
-                appendIndexedTooltip(resolveIndexedEntry(stack), tooltip)
-                appendIdLine(advanced, tooltip, resolveGenericId(stack))
-            }
+            is IAmmoBox -> appendAmmoBoxTooltip(stack, item, tooltip)
         }
     }
 
@@ -115,17 +106,18 @@ internal object LegacyRuntimeTooltipSupport {
         return iGun.getCurrentAmmoCount(stack) + barrelAmmo
     }
 
-    internal fun getMaxAmmoWithBarrel(gunData: GunCombatData): Int {
-        return gunData.ammoAmount + if (gunData.boltType == BoltType.OPEN_BOLT) 0 else 1
+    /** 上游提示里的上限：膛内有弹时当前数与上限都加 1 */
+    internal fun getMaxAmmoWithBarrel(stack: ItemStack, iGun: IGun, gunData: GunCombatData): Int {
+        val barrelAmmo = if (iGun.hasBulletInBarrel(stack) && gunData.boltType != BoltType.OPEN_BOLT) 1 else 0
+        return LegacyGunRefitRuntime.computeAmmoCapacity(stack) + barrelAmmo
     }
 
-    internal fun getMaxAmmoWithBarrel(stack: ItemStack, gunData: GunCombatData): Int {
-        val capacity = LegacyGunRefitRuntime.computeAmmoCapacity(stack).coerceAtLeast(gunData.ammoAmount)
-        return capacity + if (gunData.boltType == BoltType.OPEN_BOLT) 0 else 1
-    }
-
+    /** 上游 ClientAmmoCount.get：不需要检查弹药时（创造模式）固定为 9999 */
     internal fun countInventoryAmmo(player: EntityPlayer, gunStack: ItemStack): Int {
         val iGun = gunStack.item as? IGun ?: return 0
+        if (!IGunOperator.fromLivingEntity(player).needCheckAmmo()) {
+            return MAX_DISPLAY_AMMO
+        }
         if (iGun.useDummyAmmo(gunStack)) {
             return iGun.getDummyAmmoAmount(gunStack)
         }
@@ -143,12 +135,12 @@ internal object LegacyRuntimeTooltipSupport {
             val ammoBox = inventoryStack.item as? IAmmoBox
             if (ammoBox != null && ammoBox.isAmmoBoxOfGun(gunStack, inventoryStack)) {
                 if (ammoBox.isAllTypeCreative(inventoryStack) || ammoBox.isCreative(inventoryStack)) {
-                    return 9999
+                    return MAX_DISPLAY_AMMO
                 }
                 total += ammoBox.getAmmoCount(inventoryStack)
             }
         }
-        return total.coerceAtMost(9999)
+        return total.coerceAtMost(MAX_DISPLAY_AMMO)
     }
 
     internal fun resolveHeatInfo(stack: ItemStack, gunId: ResourceLocation, iGun: IGun): HeatInfo? {
@@ -158,7 +150,9 @@ internal object LegacyRuntimeTooltipSupport {
         if (max <= 0f) {
             return null
         }
-        val current = (stack.tagCompound?.getFloat(GUN_HEAT_AMOUNT_TAG) ?: 0f).coerceAtLeast(0f)
+        // 上游 hasHeatData：枪上还没有热量数据（从没开过火）时不显示热量条
+        val current = stack.tagCompound?.takeIf { it.hasKey(GUN_HEAT_AMOUNT_TAG, Constants.NBT.TAG_FLOAT) }
+            ?.getFloat(GUN_HEAT_AMOUNT_TAG)?.coerceAtLeast(0f) ?: return null
         return HeatInfo(current = current, max = max, locked = iGun.isOverheatLocked(stack))
     }
 
@@ -194,7 +188,7 @@ internal object LegacyRuntimeTooltipSupport {
         val loadedGun = snapshot.guns[gunId]
         val gunData = GunDataAccessor.getGunData(gunId)
         if (loadedGun == null || gunData == null) {
-            appendIdLine(advanced, tooltip, gunId)
+            appendIdLine(advanced, tooltip, IGun.GUN_ID_TAG, gunId)
             return
         }
         val hideFlags = GunTooltipPart.getHideFlags(stack)
@@ -219,13 +213,13 @@ internal object LegacyRuntimeTooltipSupport {
         }
         if (!isHidden(hideFlags, GunTooltipPart.UPGRADES_TIP)) {
             val keyName = refitKeyName().uppercase(Locale.ENGLISH)
-            tooltip += "${TextFormatting.YELLOW}${TextFormatting.ITALIC}" +
-                localizedFormattedLabel("tooltip.tacz.gun.tips", "<<< Press %s in-game for Attachments >>>", keyName)
+            val tips = localizedFormattedLabel("tooltip.tacz.gun.tips", "<<< Press %s in-game for Attachments >>>", keyName)
+            tooltip += TooltipMarkers.line(TooltipLineKind.FORMATTED, "${TextFormatting.YELLOW}${TextFormatting.ITALIC}$tips", gap = 4)
         }
         if (!isHidden(hideFlags, GunTooltipPart.PACK_INFO)) {
-            appendPackInfo(gunId, tooltip)
+            tooltip += TooltipMarkers.line(TooltipLineKind.FORMATTED, packInfoText(gunId), gap = 4)
         }
-        appendIdLine(advanced, tooltip, gunId)
+        appendIdLine(advanced, tooltip, IGun.GUN_ID_TAG, gunId)
     }
 
     /**
@@ -236,32 +230,36 @@ internal object LegacyRuntimeTooltipSupport {
     internal fun appendAttachmentTooltip(stack: ItemStack, iAttachment: IAttachment, tooltip: MutableList<String>): Unit {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val attachmentId = iAttachment.getAttachmentId(stack)
+        // 上游没有样式的提示行默认是金色
+        fun component(text: String) {
+            tooltip += TooltipMarkers.line(TooltipLineKind.GOLD, text)
+        }
         if (VirtualOemAttachment.isBuiltinAttachment(attachmentId)) {
-            // 文案自带 §9；上游没有样式的提示行默认是金色
-            tooltip += "${TextFormatting.GOLD}${localizedLabel(BUILTIN_ATTACHMENT_TOOLTIP_KEY, "\u00a79Built-in attachment")}"
+            // 文案自带 §9
+            component(localizedLabel(BUILTIN_ATTACHMENT_TOOLTIP_KEY, "\u00a79Built-in attachment"))
         }
         snapshot.attachments[attachmentId]?.let { attachment ->
             attachment.index.tooltip?.takeIf(String::isNotBlank)?.let(::localizeOrRaw)?.split("\n")?.forEach { line ->
-                tooltip += "${TextFormatting.GRAY}$line"
+                component("${TextFormatting.GRAY}$line")
             }
             // 上游 1.2.0：带后坐推力修改的配件显示一行青色提示
             if ((attachment.data.modifiers["recoil_push"]?.getValue() as? com.google.gson.JsonElement)?.isJsonObject == true) {
-                tooltip += "${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.recoil_push", "+ Recoil Propulsion")}"
+                component("${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.recoil_push", "+ Recoil Propulsion")}")
             }
-            appendHiderLine(attachment.data.raw, "flash_hider", tooltip)
-            appendHiderLine(attachment.data.raw, "smoke_hider", tooltip)
+            hiderLine(attachment.data.raw, "flash_hider")?.let(::component)
+            hiderLine(attachment.data.raw, "smoke_hider")?.let(::component)
             attachmentLaserColor(stack)?.let { rgb ->
                 val text = localizedFormattedLabel("tooltip.tacz.attachment.laser.color", "Laser Color: %s", rgbToHex(rgb))
-                tooltip += TooltipMarkers.mark(TooltipMarkers.COLORED_TEXT) + TooltipMarkers.nearestFormatting(rgb) + text
+                tooltip += TooltipMarkers.line(TooltipLineKind.LASER_COLOR, "${TooltipMarkers.nearestFormatting(rgb)}$text")
             }
             val type = AttachmentType.fromSerializedName(attachment.index.type)
             if (type == AttachmentType.SCOPE) {
                 TACZGunPackPresentation.resolveAttachmentZoomLevels(snapshot, attachmentId)?.let { zoom ->
                     val zoomText = zoom.joinToString(", ") { value -> "x$value" }
-                    tooltip += "${TextFormatting.GOLD}${localizedFormattedLabel("tooltip.tacz.attachment.zoom", "Zoom: %s", zoomText)}"
+                    component("${TextFormatting.GOLD}${localizedFormattedLabel("tooltip.tacz.attachment.zoom", "Zoom: %s", zoomText)}")
                 }
             }
-            TACZGunPackPresentation.resolveOpticFeatures(snapshot, attachmentId)?.let { appendOpticFeatures(it, type, tooltip) }
+            TACZGunPackPresentation.resolveOpticFeatures(snapshot, attachmentId)?.let { opticFeatureLines(it, type).forEach(::component) }
             if (type == AttachmentType.EXTENDED_MAG) {
                 val color = when (attachment.data.extendedMagLevel) {
                     1 -> TextFormatting.GRAY
@@ -271,45 +269,43 @@ internal object LegacyRuntimeTooltipSupport {
                 }
                 color?.let {
                     val key = "tooltip.tacz.attachment.extended_mag_level_${attachment.data.extendedMagLevel}"
-                    tooltip += "$it${localizedLabel(key, key)}"
+                    component("$it${localizedLabel(key, key)}")
                 }
             }
             val defaultDistance = LegacyConfigManager.common.defaultGunFireSoundDistance.coerceAtLeast(0)
             val modifierLines = modifierLineCache.get(snapshot, attachmentId to defaultDistance) {
                 AttachmentModifierTooltip.lines(attachment.data.modifiers, defaultDistance)
             }
-            modifierLines.forEach { line ->
-                tooltip += "${line.color}${localizedLabel(line.key, line.key)}"
-            }
+            modifierLines.forEach { line -> component("${line.color}${localizedLabel(line.key, line.key)}") }
         }
         if (shiftDown()) {
-            val guns = supportGunIds(attachmentId)
             val header = localizedLabel("tooltip.tacz.attachment.yaw.support", "Support Guns:")
-            tooltip += TooltipMarkers.mark(TooltipMarkers.SUPPORT_HEADER) + TextFormatting.WHITE + header
-            // 图标网格：首行留出网格宽度，其余行留空，图标在 RenderTooltipEvent 里补画
-            tooltip += TooltipMarkers.mark(TooltipMarkers.GUN_GRID) + padding(TooltipMarkers.gridWidth(guns.size))
-            repeat(TooltipMarkers.gridRows(guns.size) * TooltipMarkers.GRID_TEXT_LINES_PER_ROW - 1) { tooltip += "" }
+            tooltip += TooltipMarkers.line(TooltipLineKind.SUPPORT_HEADER, header, gap = 5)
+            // 图标网格由 TooltipRenderer 按 supportGunIds 绘制
+            tooltip += TooltipMarkers.line(TooltipLineKind.GUN_GRID, "", gap = 3)
+            tooltip += TooltipMarkers.line(TooltipLineKind.PACK_NAME, packInfoText(attachmentId))
         } else {
-            tooltip += "${TextFormatting.GRAY}${localizedLabel("tooltip.tacz.attachment.yaw.shift", "Press [Shift] to see the support guns")}"
+            val hint = localizedLabel("tooltip.tacz.attachment.yaw.shift", "Press [Shift] to see the support guns")
+            tooltip += TooltipMarkers.line(TooltipLineKind.SHIFT_HINT, hint, gap = 5)
+            tooltip += TooltipMarkers.line(TooltipLineKind.PACK_NAME, packInfoText(attachmentId), gap = 3)
         }
-        appendPackInfo(attachmentId, tooltip)
     }
 
     /** 消焰/消烟倍率：小于 1 为减少（绿），大于 1 为增加（红） */
-    private fun appendHiderLine(raw: JsonObject, key: String, tooltip: MutableList<String>) {
+    private fun hiderLine(raw: JsonObject, key: String): String? {
         val scale = raw.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }?.asFloat
-            ?.takeIf { it.isFinite() && it >= 0f } ?: return
+            ?.takeIf { it.isFinite() && it >= 0f } ?: return null
         val (color, suffix) = when {
             scale < 1f -> TextFormatting.GREEN to "decrease"
             scale > 1f -> TextFormatting.RED to "increase"
-            else -> return
+            else -> return null
         }
-        tooltip += "$color${localizedLabel("tooltip.tacz.attachment.$key.$suffix", key)}"
+        return "$color${localizedLabel("tooltip.tacz.attachment.$key.$suffix", key)}"
     }
 
-    private fun appendOpticFeatures(features: TACZGunPackPresentation.OpticFeatures, type: AttachmentType, tooltip: MutableList<String>) {
+    private fun opticFeatureLines(features: TACZGunPackPresentation.OpticFeatures, type: AttachmentType): List<String> = buildList {
         fun line(key: String, fallback: String) {
-            tooltip += "${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.$key", fallback)}"
+            add("${TextFormatting.AQUA}${localizedLabel("tooltip.tacz.attachment.$key", fallback)}")
         }
         if (features.rangefinder) line("rangefinder", "+ Rangefinder")
         if (features.impactPrediction) line("fire_control", "+ Fire Control")
@@ -341,12 +337,6 @@ internal object LegacyRuntimeTooltipSupport {
 
     internal fun rgbToHex(rgb: Int): String = String.format(Locale.ROOT, "#%02X%02X%02X", rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF)
 
-    /** 用空格占出指定像素宽度。 */
-    internal fun padding(pixels: Int): String {
-        val spaceWidth = textWidth(" ").coerceAtLeast(1)
-        return " ".repeat(((pixels + spaceWidth - 1) / spaceWidth).coerceAtLeast(0))
-    }
-
     private fun appendWrappedDescription(tooltip: MutableList<String>, tooltipKeyOrText: String?): Unit {
         val description = tooltipKeyOrText?.takeIf { it.isNotBlank() }?.let(::localizeOrRaw)?.trim().orEmpty()
         if (description.isBlank()) {
@@ -355,7 +345,7 @@ internal object LegacyRuntimeTooltipSupport {
         description.lines()
             .flatMap { line -> wrapText(line, GUN_DESCRIPTION_WRAP_WIDTH) }
             .take(GUN_DESCRIPTION_MAX_LINES)
-            .forEach { line -> tooltip += "${TextFormatting.GRAY}$line" }
+            .forEachIndexed { index, line -> tooltip += TooltipMarkers.line(TooltipLineKind.DESCRIPTION, line, gap = if (index == 0) 2 else 0) }
     }
 
     private fun appendGunAmmoInfo(
@@ -372,16 +362,15 @@ internal object LegacyRuntimeTooltipSupport {
             ?.let(::localizeOrRaw)
             ?.takeIf { it.isNotBlank() }
             ?: localizedLabel("config.tacz.common.ammo", "Ammo")
-        // 上游：弹药名与数量右移 20 像素，左侧画弹药图标
-        val indent = padding(AMMO_ICON_INDENT)
-        tooltip += TooltipMarkers.mark(TooltipMarkers.AMMO_ICON) + TextFormatting.GOLD + indent + ammoName
+        tooltip += TooltipMarkers.line(TooltipLineKind.GUN_AMMO_NAME, ammoName, gap = 4)
 
         if (iGun.useInventoryAmmo(stack)) {
-            tooltip += "${TextFormatting.YELLOW}$indent${localizedLabel("tooltip.tacz.gun.inventory_mode", "Use Inv. Ammo")}"
+            val text = localizedLabel("tooltip.tacz.gun.inventory_mode", "Use Inv. Ammo")
+            tooltip += TooltipMarkers.line(TooltipLineKind.GUN_AMMO_COUNT, "${TextFormatting.YELLOW}$text")
             return
         }
         val currentAmmo = getCurrentAmmoWithBarrel(stack, iGun, gunData)
-        val maxAmmo = getMaxAmmoWithBarrel(stack, gunData)
+        val maxAmmo = getMaxAmmoWithBarrel(stack, iGun, gunData)
         val percentStyle = displayRaw?.stringValue("ammo_count_style").equals("percent", ignoreCase = true)
         val countText = if (percentStyle) {
             AMMO_PERCENT_FORMAT.format(currentAmmo.toDouble() / (if (maxAmmo == 0) 1 else maxAmmo))
@@ -389,7 +378,7 @@ internal object LegacyRuntimeTooltipSupport {
             "$currentAmmo/$maxAmmo"
         }
         val text = if (iGun.useDummyAmmo(stack)) "$countText (${iGun.getDummyAmmoAmount(stack)})" else countText
-        tooltip += "${TextFormatting.DARK_GRAY}$indent$text"
+        tooltip += TooltipMarkers.line(TooltipLineKind.GUN_AMMO_COUNT, text)
     }
 
     private fun appendGunBaseInfo(
@@ -399,12 +388,13 @@ internal object LegacyRuntimeTooltipSupport {
         tooltip: MutableList<String>,
     ): Unit {
         // 上游的等级系统未实现（等级与上限都为 0），提示固定显示 0 (MAX)
-        tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.level", "Level: ")}${TextFormatting.DARK_PURPLE}0 (MAX)"
+        val level = "${localizedLabel("tooltip.tacz.gun.level", "Level: ")}${TextFormatting.DARK_PURPLE}0 (MAX)"
+        tooltip += TooltipMarkers.line(TooltipLineKind.GUN_STAT, level, gap = 4)
         if (gunIndex.type.isNotBlank()) {
             // 枪包语言文件提供 tacz.type.<type>.name；与上游一样，没有翻译时显示键名
             val typeKey = "tacz.type.${gunIndex.type}.name"
             val typeName = localizedLabel(typeKey, typeKey)
-            tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.type", "Type: ")}${TextFormatting.AQUA}$typeName"
+            tooltip += TooltipMarkers.line(TooltipLineKind.GUN_STAT, "${localizedLabel("tooltip.tacz.gun.type", "Type: ")}${TextFormatting.AQUA}$typeName")
         }
         val perProjectile = (displayRaw?.stringValue("damage_style") ?: "per_projectile").equals("per_projectile", ignoreCase = true)
         val damageText = StringBuilder(DAMAGE_FORMAT.format(stats.damage))
@@ -414,30 +404,49 @@ internal object LegacyRuntimeTooltipSupport {
         stats.explosionDamage?.let { explosion ->
             damageText.append(" + ").append(DAMAGE_FORMAT.format(explosion)).append(localizedLabel("tooltip.tacz.gun.explosion", " (Explosion)"))
         }
-        tooltip += "${TextFormatting.DARK_GRAY}${localizedLabel("tooltip.tacz.gun.damage", "Damage: ")}${TextFormatting.AQUA}$damageText"
+        tooltip += TooltipMarkers.line(TooltipLineKind.GUN_STAT, "${localizedLabel("tooltip.tacz.gun.damage", "Damage: ")}${TextFormatting.AQUA}$damageText")
     }
 
     private fun appendExtraDamageInfo(stats: TACZGunPropertyResolver.TooltipStats, tooltip: MutableList<String>): Unit {
-        tooltip += "${TextFormatting.GOLD}" +
-            localizedFormattedLabel("tooltip.tacz.gun.armor_ignore", "%s Minecraft Armor Piercing", PERCENT_FORMAT.format(stats.armorIgnore))
-        tooltip += "${TextFormatting.GOLD}" +
-            localizedFormattedLabel("tooltip.tacz.gun.head_shot_multiplier", "%s Headshot Damage", PERCENT_FORMAT.format(stats.headShotMultiplier))
+        val armorIgnore = localizedFormattedLabel("tooltip.tacz.gun.armor_ignore", "%s Minecraft Armor Piercing", PERCENT_FORMAT.format(stats.armorIgnore))
+        tooltip += TooltipMarkers.line(TooltipLineKind.GOLD, armorIgnore, gap = 4)
+        val headShot = localizedFormattedLabel("tooltip.tacz.gun.head_shot_multiplier", "%s Headshot Damage", PERCENT_FORMAT.format(stats.headShotMultiplier))
+        tooltip += TooltipMarkers.line(TooltipLineKind.GOLD, headShot)
         val movementPenalty = -LegacyConfigManager.server.weightSpeedMultiplier * stats.weight
-        tooltip += "${TextFormatting.RED}" +
-            localizedFormattedLabel("tooltip.tacz.gun.movement_speed", "Movement speed: %s", PERCENT_D1_FORMAT.format(movementPenalty))
+        val movement = localizedFormattedLabel("tooltip.tacz.gun.movement_speed", "Movement speed: %s", PERCENT_D1_FORMAT.format(movementPenalty))
+        tooltip += TooltipMarkers.line(TooltipLineKind.FORMATTED, "${TextFormatting.RED}$movement")
     }
 
-    private fun appendPackInfo(gunId: ResourceLocation, tooltip: MutableList<String>): Unit {
-        // 上游只显示枪包名（蓝色斜体），没有 "Pack:" 前缀
-        val packName = TACZGunPackRuntimeRegistry.getSnapshot().packInfos[gunId.namespace]?.name?.let(::localizeOrRaw)
+    /** 上游只显示枪包名（蓝色斜体），没有 "Pack:" 前缀；没有枪包信息时仍保留这一行的高度 */
+    private fun packInfoText(contentId: ResourceLocation): String {
+        val packName = TACZGunPackRuntimeRegistry.getSnapshot().packInfos[contentId.namespace]?.name?.let(::localizeOrRaw)
             ?.takeIf { it.isNotBlank() }
-            ?: return
-        tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$packName"
+            ?: return ""
+        return "${TextFormatting.BLUE}${TextFormatting.ITALIC}$packName"
     }
 
-    private fun appendIndexedTooltip(entry: IndexedTooltipEntry?, tooltip: MutableList<String>): Unit {
-        appendDescription(tooltip, entry?.tooltip)
+    /** 工作台等方块的提示（上游 ClientBlockItemTooltip）：描述 → 空 6 像素 → 枪包名 */
+    internal fun appendBlockTooltip(blockId: ResourceLocation, tooltip: MutableList<String>) {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        snapshot.blocks[blockId]?.index?.tooltip?.takeIf(String::isNotBlank)?.let(::localizeOrRaw)?.split("\n")?.forEach { line ->
+            tooltip += TooltipMarkers.line(TooltipLineKind.DESCRIPTION, line)
+        }
+        packInfoText(blockId).takeIf(String::isNotEmpty)?.let { tooltip += TooltipMarkers.line(TooltipLineKind.PACK_NAME, it, gap = 6) }
     }
+
+    /** 上游 ClientAmmoStorageTooltip：每种弹药一格图标、名字与数量，超出的种类只显示个数 */
+    internal fun appendAmmoStorageContents(entries: List<Pair<ItemStack, Long>>, hidden: Int, tooltip: MutableList<String>) {
+        entries.forEach { (ammo, count) ->
+            tooltip += TooltipMarkers.line(TooltipLineKind.BOX_AMMO_NAME, ammo.displayName, gap = 4)
+            tooltip += TooltipMarkers.line(TooltipLineKind.BOX_AMMO_COUNT, ammoCountText(count), gap = 1)
+        }
+        if (hidden > 0) {
+            val text = localizedFormattedLabel("container.shulkerBox.more", "and %s more...", hidden)
+            tooltip += TooltipMarkers.line(TooltipLineKind.BOX_HIDDEN_COUNT, "${TextFormatting.ITALIC}$text")
+        }
+    }
+
+    private fun ammoCountText(count: Long): String = localizedFormattedLabel("tooltip.tacz.ammo_box.count", "Count: %d", count)
 
     /**
      * 弹药盒提示，与上游 AmmoBoxItem.appendHoverText + ClientAmmoBoxTooltip 一致：
@@ -447,16 +456,11 @@ internal object LegacyRuntimeTooltipSupport {
         val ammoId = ammoBox.getAmmoId(stack)
         if (ammoId != DefaultAssets.EMPTY_AMMO_ID && ammoBox.getAmmoCount(stack) > 0) {
             val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-            val indent = padding(AMMO_ICON_INDENT)
             val ammoName = snapshot.ammos[ammoId]?.name?.let(::localizeOrRaw)?.takeIf(String::isNotBlank)
                 ?: TACZGunPackPresentation.localizedAmmoName(snapshot, ammoId)
-            val count = if (ammoBox.isCreative(stack)) {
-                "\u221e"
-            } else {
-                localizedFormattedLabel("tooltip.tacz.ammo_box.count", "Count: %d", ammoBox.getAmmoCount(stack))
-            }
-            tooltip += TooltipMarkers.mark(TooltipMarkers.AMMO_ICON) + TextFormatting.GOLD + indent + ammoName
-            tooltip += "${TextFormatting.DARK_GRAY}$indent$count"
+            val count = if (ammoBox.isCreative(stack)) "\u221e" else ammoCountText(ammoBox.getAmmoCount(stack).toLong())
+            tooltip += TooltipMarkers.line(TooltipLineKind.BOX_AMMO_NAME, ammoName, gap = 4)
+            tooltip += TooltipMarkers.line(TooltipLineKind.BOX_AMMO_COUNT, count, gap = 1)
         }
         when {
             ammoBox.isAllTypeCreative(stack) -> {
@@ -473,27 +477,13 @@ internal object LegacyRuntimeTooltipSupport {
         }
     }
 
-    private fun appendDescription(tooltip: MutableList<String>, tooltipKeyOrText: String?): Unit {
-        val description = tooltipKeyOrText?.takeIf { it.isNotBlank() }?.let(::localizeOrRaw)?.trim().orEmpty()
-        if (description.isBlank()) {
-            return
-        }
-        description.lines()
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .forEach { line -> tooltip += "${TextFormatting.GRAY}$line" }
-    }
 
-    private fun appendIdLine(advanced: Boolean, tooltip: MutableList<String>, id: ResourceLocation?): Unit {
-        if (!advanced || !LegacyConfigManager.client.enableTaczIdInTooltip || id == null) {
+    /** 上游 TooltipEvent.formatTooltip：高级提示里显示 NBT 键与 ID */
+    internal fun appendIdLine(advanced: Boolean, tooltip: MutableList<String>, key: String, id: ResourceLocation): Unit {
+        if (!advanced || !LegacyConfigManager.client.enableTaczIdInTooltip) {
             return
         }
-        val idText = if (I18n.canTranslate("gui.tacz.gun_smith_table.error.id")) {
-            I18n.translateToLocalFormatted("gui.tacz.gun_smith_table.error.id", id)
-        } else {
-            "ID: $id"
-        }
-        tooltip += "${TextFormatting.DARK_GRAY}$idText"
+        tooltip += "${TextFormatting.DARK_GRAY}$key: \"$id\""
     }
 
     private fun resolveIndexedEntry(stack: ItemStack): IndexedTooltipEntry? {
@@ -530,10 +520,6 @@ internal object LegacyRuntimeTooltipSupport {
 
     private fun resolveBlockId(stack: ItemStack): ResourceLocation? {
         return stack.tagCompound?.getString(BLOCK_ID_TAG)?.takeIf { it.isNotBlank() }?.let(::safeResourceLocation)
-    }
-
-    private fun resolveGenericId(stack: ItemStack): ResourceLocation? {
-        return resolveAmmoId(stack) ?: resolveAttachmentId(stack) ?: resolveBlockId(stack)
     }
 
     private fun isHidden(mask: Int, part: GunTooltipPart): Boolean {

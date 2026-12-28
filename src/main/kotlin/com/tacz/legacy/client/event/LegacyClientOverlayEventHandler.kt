@@ -219,7 +219,7 @@ internal object LegacyClientOverlayEventHandler {
 
         GlStateManager.pushMatrix()
         GlStateManager.scale(1.5f, 1.5f, 1f)
-        TACZAsciiFontHelper.drawString(font, currentAmmoText, ((width - 70) / 1.5f).toInt(), ((height - 43) / 1.5f).toInt(), ammoCountColor)
+        TACZAsciiFontHelper.drawString(font, currentAmmoText, (width - 70) / 1.5f, (height - 43) / 1.5f, ammoCountColor, false)
         GlStateManager.popMatrix()
 
         GlStateManager.pushMatrix()
@@ -227,9 +227,10 @@ internal object LegacyClientOverlayEventHandler {
         TACZAsciiFontHelper.drawString(
             font,
             reserveText,
-            ((width - 68 + TACZAsciiFontHelper.getStringWidth(font, currentAmmoText) * 1.5f) / 0.8f).toInt(),
-            ((height - 43) / 0.8f).toInt(),
+            (width - 68 + TACZAsciiFontHelper.getStringWidth(font, currentAmmoText) * 1.5f) / 0.8f,
+            (height - 43) / 0.8f,
             reserveColor,
+            false,
         )
         GlStateManager.popMatrix()
 
@@ -399,12 +400,13 @@ internal object LegacyClientOverlayEventHandler {
             color,
         )
         mc.textureManager.bindTexture(HEAT_BASE)
-        if (locked) {
-            if (tick % 20 < 10) {
-                GlStateManager.color(1f, 0.1f, 0.1f, 1f)
-            } else {
-                GlStateManager.color(1f, 1f, 0.1f, 1f)
-            }
+        // drawRect 会留下热量条的颜色并关闭混合，刻度框要重新设置
+        GlStateManager.enableBlend()
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0)
+        when {
+            !locked -> GlStateManager.color(1f, 1f, 1f, 1f)
+            tick % 20 < 10 -> GlStateManager.color(1f, 0.1f, 0.1f, 1f)
+            else -> GlStateManager.color(1f, 1f, 0.1f, 1f)
         }
         Gui.drawModalRectWithCustomSizedTexture(scaledWidth / 2 - 64, scaledHeight / 2 - 44, 0f, 0f, 128, 128, 128f, 128f)
         GlStateManager.color(1f, 1f, 1f, 1f)
@@ -417,8 +419,8 @@ internal object LegacyClientOverlayEventHandler {
         TACZAsciiFontHelper.drawStringWithShadow(
             mc.fontRenderer,
             percentText,
-            (scaledWidth / 2f - TACZAsciiFontHelper.getStringWidth(mc.fontRenderer, percentText) / 2f),
-            (scaledHeight / 2f + 38f),
+            (scaledWidth / 2 - TACZAsciiFontHelper.getStringWidth(mc.fontRenderer, percentText) / 2).toFloat(),
+            (scaledHeight / 2 + 38).toFloat(),
             textColor,
         )
         GlStateManager.popMatrix()
@@ -443,7 +445,7 @@ internal object LegacyClientOverlayEventHandler {
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0)
         GlStateManager.pushMatrix()
         GlStateManager.scale(0.5f, 0.5f, 1f)
-        TACZAsciiFontHelper.drawStringWithShadow(mc.fontRenderer, snapshot.text, width.toFloat() - fontWidth / 2f, (height - 45) * 2f - 1f, snapshot.color)
+        TACZAsciiFontHelper.drawStringWithShadow(mc.fontRenderer, snapshot.text, (width - fontWidth / 2f).toInt().toFloat(), (height - 45) * 2f - 1f, snapshot.color)
         GlStateManager.popMatrix()
         GlStateManager.disableBlend()
     }

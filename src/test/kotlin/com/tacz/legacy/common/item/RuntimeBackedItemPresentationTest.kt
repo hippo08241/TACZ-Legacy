@@ -59,7 +59,7 @@ class RuntimeBackedItemPresentationTest {
             assertNotNull(TACZGunPackPresentation.resolveGunDisplayId(snapshot, ResourceLocation("tacz", "ak47")))
 
             val gunStacks = NonNullList.create<ItemStack>()
-            LegacyItems.MODERN_KINETIC_GUN.getSubItems(LegacyCreativeTabs.GUNS, gunStacks)
+            LegacyItems.MODERN_KINETIC_GUN.getSubItems(LegacyCreativeTabs.GUN_RIFLE, gunStacks)
             val akStack = gunStacks.first { LegacyItems.MODERN_KINETIC_GUN.getGunId(it) == ResourceLocation("tacz", "ak47") }
             assertEquals("AKM", LegacyItems.MODERN_KINETIC_GUN.getItemStackDisplayName(akStack))
 
@@ -75,7 +75,7 @@ class RuntimeBackedItemPresentationTest {
             assertEquals("§e7.62x39mm Bullet", LegacyItems.AMMO.getItemStackDisplayName(ammoStack))
 
             val attachmentStacks = NonNullList.create<ItemStack>()
-            LegacyItems.ATTACHMENT.getSubItems(LegacyCreativeTabs.PARTS, attachmentStacks)
+            LegacyItems.ATTACHMENT.getSubItems(LegacyCreativeTabs.ATTACHMENT_SCOPE, attachmentStacks)
             val attachmentStack = attachmentStacks.first { LegacyItems.ATTACHMENT.getAttachmentId(it) == ResourceLocation("tacz", "scope_acog_ta31") }
             assertEquals("§aTA31 2x ACOG", LegacyItems.ATTACHMENT.getItemStackDisplayName(attachmentStack))
 
@@ -87,9 +87,14 @@ class RuntimeBackedItemPresentationTest {
             val blockTooltip = mutableListOf<String>()
             LegacyItems.GUN_SMITH_TABLE.addInformation(tableStack, null, blockTooltip, ITooltipFlag.TooltipFlags.ADVANCED)
             assertTrue(blockTooltip.any { it.contains("Where it all began") })
-            assertTrue(blockTooltip.any { it.contains("Pistol") })
             assertTrue(blockTooltip.any { it.contains("TAC Zero Default Pack") })
-            assertTrue(blockTooltip.any { it.contains("Filter: tacz:default") })
+            // 上游只有描述与枪包名，默认工作台也不显示 ID
+            assertEquals(2, blockTooltip.size)
+
+            // 没有枪包使用的工作台方块不出现在创造模式物品栏
+            val unused = NonNullList.create<ItemStack>()
+            LegacyItems.WORKBENCH_B.getSubItems(LegacyCreativeTabs.OTHER, unused)
+            assertTrue(unused.isEmpty())
         }
     }
 
@@ -132,7 +137,8 @@ class RuntimeBackedItemPresentationTest {
             val allGunTabs = LegacyItems.MODERN_KINETIC_GUN.getCreativeTabs().toSet()
             assertTrue(allGunTabs.contains(LegacyCreativeTabs.GUN_RIFLE))
             assertTrue(allGunTabs.contains(LegacyCreativeTabs.GUN_PISTOL))
-            assertTrue(allGunTabs.size >= 8)
+            assertTrue(allGunTabs.contains(LegacyCreativeTabs.GUN_DMR))
+            assertEquals(8, allGunTabs.size)
 
             val scopeStacks = NonNullList.create<ItemStack>()
             LegacyItems.ATTACHMENT.getSubItems(LegacyCreativeTabs.ATTACHMENT_SCOPE, scopeStacks)
@@ -145,7 +151,7 @@ class RuntimeBackedItemPresentationTest {
             val allAttachmentTabs = LegacyItems.ATTACHMENT.getCreativeTabs().toSet()
             assertTrue(allAttachmentTabs.contains(LegacyCreativeTabs.ATTACHMENT_SCOPE))
             assertTrue(allAttachmentTabs.contains(LegacyCreativeTabs.ATTACHMENT_LASER))
-            assertTrue(allAttachmentTabs.size >= 7)
+            assertEquals(6, allAttachmentTabs.size)
         }
     }
 

@@ -60,7 +60,6 @@ internal class AmmoStorageTileEntity : TileEntity() {
             entry.count += amount
         } else {
             entries.add(Entry(stack.copy().apply { count = 1 }, amount.toLong()))
-            sortEntries()
         }
         changed()
         return amount
@@ -113,12 +112,7 @@ internal class AmmoStorageTileEntity : TileEntity() {
     internal fun isUsableByPlayer(player: EntityPlayer): Boolean =
         world?.getTileEntity(pos) === this && player.getDistanceSq(pos.x + 0.5, pos.y + 0.5, pos.z + 0.5) <= 64.0
 
-    private fun find(sample: ItemStack): Entry? =
-        entries.firstOrNull { it.sample.item === sample.item && ItemStack.areItemStackTagsEqual(it.sample, sample) }
-
-    private fun sortEntries() {
-        entries.sortBy { (it.sample.item as? IAmmo)?.getAmmoId(it.sample)?.toString() ?: "" }
-    }
+    private fun find(sample: ItemStack): Entry? = find(entries, sample)
 
     private fun changed() {
         revision++
@@ -133,18 +127,7 @@ internal class AmmoStorageTileEntity : TileEntity() {
 
     internal fun readContents(compound: NBTTagCompound) {
         entries.clear()
-        val list = compound.getTagList(CONTENTS_TAG, Constants.NBT.TAG_COMPOUND)
-        for (i in 0 until list.tagCount()) {
-            val tag = list.getCompoundTagAt(i)
-            val sample = ItemStack(tag.getCompoundTag(ITEM_TAG))
-            val count = tag.getLong(COUNT_TAG)
-            if (!sample.isEmpty && count > 0 && entries.size < MAX_AMMO_TYPES) {
-                sample.count = 1
-                val existing = find(sample)
-                if (existing != null) existing.count += count else entries.add(Entry(sample, count))
-            }
-        }
-        sortEntries()
+        entries.addAll(readEntries(compound))
         revision++
     }
 
@@ -170,6 +153,26 @@ internal class AmmoStorageTileEntity : TileEntity() {
         internal const val CONTENTS_TAG: String = "Contents"
         private const val ITEM_TAG: String = "Item"
         private const val COUNT_TAG: String = "Count"
+
+        private fun find(entries: List<Entry>, sample: ItemStack): Entry? =
+            entries.firstOrNull { it.sample.item === sample.item && ItemStack.areItemStackTagsEqual(it.sample, sample) }
+
+        /** 读取内容，相同的弹药合并；保持放入的先后顺序（界面里的排序在 AmmoStorageContainer） */
+        internal fun readEntries(compound: NBTTagCompound): List<Entry> {
+            val result = ArrayList<Entry>()
+            val list = compound.getTagList(CONTENTS_TAG, Constants.NBT.TAG_COMPOUND)
+            for (i in 0 until list.tagCount()) {
+                val tag = list.getCompoundTagAt(i)
+                val sample = ItemStack(tag.getCompoundTag(ITEM_TAG))
+                val count = tag.getLong(COUNT_TAG)
+                if (!sample.isEmpty && count > 0 && result.size < MAX_AMMO_TYPES) {
+                    sample.count = 1
+                    val existing = find(result, sample)
+                    if (existing != null) existing.count += count else result.add(Entry(sample, count))
+                }
+            }
+            return result
+        }
 
         /** 只接受枪包里存在的弹药 */
         internal fun isValidAmmo(stack: ItemStack): Boolean {

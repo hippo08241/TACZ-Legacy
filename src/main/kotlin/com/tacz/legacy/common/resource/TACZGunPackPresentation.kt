@@ -274,33 +274,41 @@ internal object TACZGunPackPresentation {
 
     /**
      * 上游 ContentPackOrder.byNamespace + sort：默认枪包（tacz）在前，其余命名空间按字母顺序，
-     * 同一命名空间内按 sort（限制在 0..65536）；上游同序时取决于 HashMap，这里用 ID 保证稳定。
+     * 同一命名空间内按 sort（限制在 0..65536），sort 相同的保持 [hashOrdered] 的顺序。
      */
-    private fun <T> contentOrder(id: (T) -> ResourceLocation, sort: (T) -> Int): Comparator<T> =
-        compareBy<T, String>(NAMESPACE_ORDER) { id(it).namespace }.thenBy { sort(it).coerceIn(0, 65536) }.thenBy { id(it).toString() }
+    private fun <T> Iterable<T>.contentOrdered(id: (T) -> ResourceLocation, sort: (T) -> Int): List<T> =
+        hashOrdered(id).sortedWith(compareBy<T, String>(NAMESPACE_ORDER) { id(it).namespace }.thenBy { sort(it).coerceIn(0, 65536) })
+
+    /**
+     * 上游把索引放在 HashMap<ResourceLocation, …> 里直接遍历。ResourceLocation.hashCode 在两个版本相同，
+     * 用同样的键、同样的放入顺序（路径 → 命名空间）建表，就能得到与上游相同且固定的顺序。
+     */
+    internal fun <T> Iterable<T>.hashOrdered(id: (T) -> ResourceLocation): List<T> {
+        val table = HashMap<ResourceLocation, T>()
+        sortedWith(compareBy<T> { id(it).path }.thenBy { id(it).namespace }).forEach { table[id(it)] = it }
+        return table.values.toList()
+    }
 
     /** 上游 ContentPackOrder.NAMESPACE_ORDER */
     internal val NAMESPACE_ORDER: Comparator<String> = compareBy<String> { if (it == TACZ_NAMESPACE) 0 else 1 }.thenBy { it }
 
     fun sortedGuns(snapshot: TACZRuntimeSnapshot): List<TACZLoadedGun> =
-        snapshot.guns.values.sortedWith(contentOrder(TACZLoadedGun::id) { it.index.sort })
+        snapshot.guns.values.contentOrdered(TACZLoadedGun::id) { it.index.sort }
 
     fun sortedAttachments(snapshot: TACZRuntimeSnapshot, includeHidden: Boolean = false): List<TACZLoadedAttachment> =
         snapshot.attachments.values
-            .asSequence()
+            .contentOrdered(TACZLoadedAttachment::id) { it.index.sort }
             .filter { includeHidden || !it.index.hidden }
-            .sortedWith(contentOrder(TACZLoadedAttachment::id) { it.index.sort })
-            .toList()
 
     fun sortedAmmos(snapshot: TACZRuntimeSnapshot): List<Map.Entry<ResourceLocation, TACZAmmoIndexDefinition>> =
-        snapshot.ammos.entries.sortedWith(contentOrder({ it.key }) { it.value.sort })
+        snapshot.ammos.entries.contentOrdered({ it.key }) { it.value.sort }
 
     fun sortedBlocksForItem(snapshot: TACZRuntimeSnapshot, itemId: ResourceLocation): List<TACZLoadedBlock> =
-        snapshot.blocks.values
-            .asSequence()
-            .filter { it.index.id == itemId }
-            .sortedWith(contentOrder(TACZLoadedBlock::id) { it.index.sort })
-            .toList()
+        sortedBlocks(snapshot).filter { it.index.id == itemId }
+
+    /** 上游 GunSmithTableItem.fillItemCategory：只按枪包排，不看 sort */
+    fun sortedBlocks(snapshot: TACZRuntimeSnapshot): List<TACZLoadedBlock> =
+        snapshot.blocks.values.hashOrdered(TACZLoadedBlock::id).sortedWith(compareBy(NAMESPACE_ORDER) { it.id.namespace })
 
     fun workbenchTabs(snapshot: TACZRuntimeSnapshot, blockId: ResourceLocation): List<TACZWorkbenchTabDefinition> =
         snapshot.blocks[blockId]?.data?.tabs.orEmpty()

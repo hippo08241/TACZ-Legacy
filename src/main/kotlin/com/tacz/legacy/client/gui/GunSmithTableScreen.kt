@@ -12,6 +12,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessageGunSmithCraft
+import com.tacz.legacy.common.registry.LegacyCreativeTabs
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZPackInfo
@@ -388,9 +389,7 @@ internal class GunSmithTableScreen(
             )
             refitButton.enabled = canOpenHeldGunRefit()
             addButton(refitButton)
-            if (!selectedPackInfo()?.url.isNullOrBlank()) {
-                addButton(TexturedButton(BUTTON_URL, guiLeft + 112, guiTop + 164, 18, 18, 149, 211, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.pack_url"))))
-            }
+            addButton(TexturedButton(BUTTON_URL, guiLeft + 112, guiTop + 164, 18, 18, 149, 211, tooltipLines = listOf(I18n.format("gui.tacz.gun_smith_table.pack_url"))))
         }
 
         val visibleTabSlice = visibleTabs.drop(typePage * TABS_PER_PAGE).take(TABS_PER_PAGE)
@@ -648,7 +647,7 @@ internal class GunSmithTableScreen(
     private fun ingredientTooltip(stack: ItemStack): List<String> {
         val tooltipFlag = if (mc.gameSettings.advancedItemTooltips) ITooltipFlag.TooltipFlags.ADVANCED else ITooltipFlag.TooltipFlags.NORMAL
         val lines = stack.getTooltip(mc.player, tooltipFlag).toMutableList()
-        stack.item.creativeTab?.let { tab -> lines.add(minOf(1, lines.size), "§9" + I18n.format(tab.translationKey)) }
+        LegacyCreativeTabs.tabOf(stack)?.let { tab -> lines.add(minOf(1, lines.size), "§9" + I18n.format(tab.translationKey)) }
         return lines
     }
 

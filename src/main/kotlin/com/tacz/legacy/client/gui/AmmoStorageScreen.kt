@@ -64,7 +64,7 @@ internal class AmmoStorageScreen(private val storageContainer: AmmoStorageContai
         drawTexturedModalRect(guiLeft, guiTop, 0, 0, xSize, 17)
         Gui.drawScaledCustomSizeModalRect(guiLeft, guiTop + 17, 0f, 7f, xSize, 1, xSize, status, 256f, 256f)
         drawTexturedModalRect(guiLeft, guiTop + 17 + status, 0, 17, xSize, rows)
-        drawTexturedModalRect(guiLeft, guiTop + 17 + status + rows, 0, 125, xSize, 97)
+        drawTexturedModalRect(guiLeft, guiTop + 17 + status + rows, 0, 126, xSize, 96)
     }
 
     override fun drawGuiContainerForegroundLayer(mouseX: Int, mouseY: Int) {
@@ -117,9 +117,11 @@ internal class AmmoStorageScreen(private val storageContainer: AmmoStorageContai
         GlStateManager.disableDepth()
         GlStateManager.disableBlend()
         GlStateManager.pushMatrix()
+        // 上游用屏幕坐标取整，这里先退回屏幕坐标再缩放，取整结果才相同
+        GlStateManager.translate(-guiLeft.toFloat(), -guiTop.toFloat(), 0f)
         GlStateManager.scale(COUNT_SCALE, COUNT_SCALE, 1f)
-        val left = (x + 17 - fontRenderer.getStringWidth(text) * COUNT_SCALE) / COUNT_SCALE
-        fontRenderer.drawStringWithShadow(text, left.toInt().toFloat(), ((y + 12) / COUNT_SCALE).toInt().toFloat(), 0xFFFFFF)
+        val left = (guiLeft + x + 17 - fontRenderer.getStringWidth(text) * COUNT_SCALE) / COUNT_SCALE
+        fontRenderer.drawStringWithShadow(text, left.toInt().toFloat(), ((guiTop + y + 12) / COUNT_SCALE).toInt().toFloat(), 0xFFFFFF)
         GlStateManager.popMatrix()
         GlStateManager.enableLighting()
         GlStateManager.enableDepth()

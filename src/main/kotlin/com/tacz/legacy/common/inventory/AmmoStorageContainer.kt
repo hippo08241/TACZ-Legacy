@@ -1,13 +1,16 @@
 package com.tacz.legacy.common.inventory
 
+import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageAmmoStorageContents
+import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.inventory.Container
 import net.minecraft.inventory.Slot
 import net.minecraft.item.ItemStack
+import net.minecraft.util.ResourceLocation
 
 /** 储存界面里的一格虚拟条目（ID 不复用，避免延迟的点击作用到新弹药上） */
 internal class AmmoStorageEntry(val id: Int, val sample: ItemStack, val count: Long, val remaining: Long)
@@ -56,7 +59,7 @@ internal class AmmoStorageContainer(
         entries = storage.contents().map { content ->
             val previous = entries.firstOrNull { it.sample.item === content.sample.item && ItemStack.areItemStackTagsEqual(it.sample, content.sample) }
             AmmoStorageEntry(previous?.id ?: nextEntryId++, content.sample, content.count, storage.remainingCapacity(content.sample))
-        }
+        }.sortedWith(ENTRY_ORDER)
         capacityStacks = storage.capacityStacks
         usedStacks = storage.usedStacks
         sentRevision = storage.revision
@@ -120,6 +123,13 @@ internal class AmmoStorageContainer(
     override fun canInteractWith(playerIn: EntityPlayer): Boolean = storage == null || storage.isUsableByPlayer(playerIn)
 
     internal companion object {
+        /** 上游 AmmoStorageMenu：弹药索引的 sort → 弹药 ID → NBT */
+        val ENTRY_ORDER: Comparator<AmmoStorageEntry> = compareBy<AmmoStorageEntry> { entry ->
+            ammoId(entry)?.let { TACZGunPackRuntimeRegistry.getSnapshot().ammos[it]?.sort } ?: Int.MAX_VALUE
+        }.thenBy { ammoId(it).toString() }.thenBy { it.sample.tagCompound.toString() }
+
+        private fun ammoId(entry: AmmoStorageEntry): ResourceLocation? = (entry.sample.item as? IAmmo)?.getAmmoId(entry.sample)
+
         const val STORAGE_ROWS: Int = 3
         const val STORAGE_COLUMNS: Int = 9
         const val STATUS_HEIGHT: Int = 26

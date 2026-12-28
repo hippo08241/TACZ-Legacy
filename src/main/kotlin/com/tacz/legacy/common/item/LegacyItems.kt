@@ -44,9 +44,9 @@ import net.minecraftforge.registries.IForgeRegistry
 import net.minecraft.world.World
 
 internal object LegacyItems {
-    internal val MODERN_KINETIC_GUN: ModernKineticGunItem = ModernKineticGunItem().named("modern_kinetic_gun", LegacyCreativeTabs.GUNS)
+    internal val MODERN_KINETIC_GUN: ModernKineticGunItem = ModernKineticGunItem().named("modern_kinetic_gun", LegacyCreativeTabs.GUN_PISTOL)
     internal val AMMO: AmmoItem = AmmoItem().named("ammo", LegacyCreativeTabs.AMMO)
-    internal val ATTACHMENT: AttachmentItem = AttachmentItem().named("attachment", LegacyCreativeTabs.PARTS)
+    internal val ATTACHMENT: AttachmentItem = AttachmentItem().named("attachment", LegacyCreativeTabs.ATTACHMENT_SCOPE)
     internal val AMMO_BOX: AmmoBoxItem = AmmoBoxItem().named("ammo_box", LegacyCreativeTabs.OTHER)
     internal val TARGET_MINECART: TargetMinecartItem = TargetMinecartItem().named("target_minecart", LegacyCreativeTabs.OTHER)
 
@@ -225,12 +225,7 @@ internal class AmmoItem : Item(), IAmmo {
         TACZGunPackPresentation.translatedOrRaw(snapshot, snapshot.ammos[ammoId]?.tooltip)?.let { tooltip += "${TextFormatting.GRAY}$it" }
         // 上游：没有枪包信息时不显示（不退回命名空间）
         TACZGunPackPresentation.localizedPackName(snapshot, ammoId, fallback = null)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
-        appendAdvancedTooltip(
-            tooltip = tooltip,
-            flag = flagIn,
-            runtimeId = ammoId,
-            displayId = TACZGunPackPresentation.resolveAmmoDisplayId(snapshot, ammoId),
-        )
+        LegacyRuntimeTooltipSupport.appendIdLine(flagIn.isAdvanced, tooltip, AMMO_ID_TAG, ammoId)
     }
 
     internal companion object {
@@ -316,15 +311,8 @@ internal class AttachmentItem : Item(), IAttachment {
 
     @SideOnly(Side.CLIENT)
     override fun addInformation(stack: ItemStack, worldIn: World?, tooltip: MutableList<String>, flagIn: ITooltipFlag) {
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        val attachmentId = getAttachmentId(stack)
         LegacyRuntimeTooltipSupport.appendAttachmentTooltip(stack, this, tooltip)
-        appendAdvancedTooltip(
-            tooltip = tooltip,
-            flag = flagIn,
-            runtimeId = attachmentId,
-            displayId = TACZGunPackPresentation.resolveAttachmentDisplayId(snapshot, attachmentId),
-        )
+        LegacyRuntimeTooltipSupport.appendIdLine(flagIn.isAdvanced, tooltip, ATTACHMENT_ID_TAG, getAttachmentId(stack))
     }
 
     internal companion object {
@@ -928,6 +916,10 @@ internal class LegacyBlockItem(block: net.minecraft.block.Block) : ItemBlock(blo
         }
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val entries = TACZGunPackPresentation.sortedBlocksForItem(snapshot, requireNotNull(registryName))
+        // 没有枪包使用的工作台方块不列出（上游只按工作台索引填充）
+        if (entries.isEmpty() && block is LegacyGunSmithTableBlock) {
+            return
+        }
         if (entries.isEmpty()) {
             items += ItemStack(this)
             return
@@ -947,29 +939,12 @@ internal class LegacyBlockItem(block: net.minecraft.block.Block) : ItemBlock(blo
 
     @SideOnly(Side.CLIENT)
     override fun addInformation(stack: ItemStack, worldIn: World?, tooltip: MutableList<String>, flagIn: ITooltipFlag) {
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val blockId = getBlockId(stack)
-        TACZGunPackPresentation.localizedBlockTooltip(snapshot, blockId)?.let { tooltip += "${TextFormatting.GRAY}$it" }
-        val tabs = TACZGunPackPresentation.localizedWorkbenchTabs(snapshot, blockId)
-        if (tabs.isNotEmpty()) {
-            val preview = tabs.take(3).joinToString(", ")
-            val suffix = if (tabs.size > 3) ", …" else ""
-            tooltip += "${TextFormatting.DARK_AQUA}$preview$suffix"
+        LegacyRuntimeTooltipSupport.appendBlockTooltip(blockId, tooltip)
+        // 上游 TooltipEvent：默认工作台不显示 ID
+        if (this !== LegacyItems.GUN_SMITH_TABLE) {
+            LegacyRuntimeTooltipSupport.appendIdLine(flagIn.isAdvanced, tooltip, BLOCK_ID_TAG, blockId)
         }
-        TACZGunPackPresentation.localizedPackName(snapshot, blockId)?.let { tooltip += "${TextFormatting.BLUE}${TextFormatting.ITALIC}$it" }
-        if (flagIn.isAdvanced) {
-            val recipeCount = TACZGunPackPresentation.visibleRecipeCount(snapshot, blockId)
-            tooltip += "${TextFormatting.DARK_GRAY}Recipes: $recipeCount"
-            snapshot.blocks[blockId]?.data?.filter?.let { filterId ->
-                tooltip += "${TextFormatting.DARK_GRAY}Filter: $filterId"
-            }
-        }
-        appendAdvancedTooltip(
-            tooltip = tooltip,
-            flag = flagIn,
-            runtimeId = blockId,
-            displayId = TACZGunPackPresentation.resolveBlockDisplayId(snapshot, blockId),
-        )
     }
 
     override fun placeBlockAt(
@@ -1021,18 +996,4 @@ private fun attachmentKey(type: AttachmentType): String = "${IGun.ATTACHMENT_BAS
 private object NbtType {
     const val COMPOUND: Int = 10
     const val INT: Int = 3
-}
-
-@SideOnly(Side.CLIENT)
-private fun appendAdvancedTooltip(
-    tooltip: MutableList<String>,
-    flag: ITooltipFlag,
-    runtimeId: ResourceLocation,
-    displayId: ResourceLocation?,
-) {
-    if (!flag.isAdvanced || !LegacyConfigManager.client.enableTaczIdInTooltip) {
-        return
-    }
-    tooltip += "${TextFormatting.DARK_GRAY}TACZ ID: $runtimeId"
-    displayId?.let { tooltip += "${TextFormatting.DARK_GRAY}Display: $it" }
 }

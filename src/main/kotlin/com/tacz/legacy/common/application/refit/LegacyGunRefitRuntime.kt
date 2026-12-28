@@ -77,7 +77,9 @@ internal object LegacyGunRefitRuntime {
         val currentId = iGun.getAttachmentId(gunStack, type)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         // 原厂配件常被标为 hidden（不进创造栏），这里仍要列出（上游用 getAllCommonAttachmentIndex）
-        return TACZGunPackPresentation.sortedAttachments(snapshot, includeHidden = true)
+        // 上游只按 sort 排（不分枪包），sort 相同的保持 HashMap 顺序
+        return with(TACZGunPackPresentation) { snapshot.attachments.values.hashOrdered { it.id } }
+            .sortedBy { attachment -> attachment.index.sort }
             .asSequence()
             .filter { attachment -> AttachmentType.fromSerializedName(attachment.index.type) == type }
             .filter { attachment -> VirtualOemAttachment.shouldShowIcon(gunId, attachment.id, type) }
