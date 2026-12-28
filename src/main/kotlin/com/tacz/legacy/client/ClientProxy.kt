@@ -72,6 +72,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyMovementFovHandler)
         MinecraftForge.EVENT_BUS.register(GunDisplayCaseHighlightHandler)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.event.DisplayCaseLockHint)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeClientHooks)
         // RefitTransform also uses @JvmStatic handlers on a Kotlin object.
         MinecraftForge.EVENT_BUS.register(RefitTransform::class.java)

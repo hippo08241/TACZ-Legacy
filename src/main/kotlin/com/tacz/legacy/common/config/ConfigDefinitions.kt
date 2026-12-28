@@ -76,6 +76,16 @@ internal object ConfigDefinitions {
         ),
         BooleanOption("FirstPersonBulletTracerEnable", "render", "Whether or not to render first person bullet trail.", ClientConfigValues::firstPersonBulletTracerEnable),
         BooleanOption("DisableInteractHudText", "render", "Disable the interact HUD text in the center of the screen.", ClientConfigValues::disableInteractHudText),
+        BooleanOption(
+            "AutoSelectGunSmithTableFilter", "render",
+            "Whether or not to automatically select the gun smith table's held item filter when opening it with a gun, attachment or ammo in main hand.",
+            ClientConfigValues::autoSelectGunSmithTableFilter,
+        ),
+        BooleanOption(
+            "RenderCreativePackSidebar", "render",
+            "Whether or not to display the content pack sidebar in TACZ creative tabs. Disabling this also restores all items in the current tab.",
+            ClientConfigValues::renderCreativePackSidebar,
+        ),
         IntOption("DamageCounterResetTime", "render", "Max time the damage counter will reset.", ClientConfigValues::damageCounterResetTime, 10, Int.MAX_VALUE),
         BooleanOption(
             "DisableMovementAttributeFov", "render", "Disable the FOV effect from the movement speed attribute while holding a gun.",

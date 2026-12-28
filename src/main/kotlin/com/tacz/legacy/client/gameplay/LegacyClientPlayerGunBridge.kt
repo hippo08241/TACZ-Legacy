@@ -502,6 +502,9 @@ internal object LegacyClientPlayerGunBridge {
                         )
                         continue
                     }
+                    if (state.block is com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock) {
+                        com.tacz.legacy.client.event.DisplayCaseLockHint.showForTarget(mc, lockedOnly = true)
+                    }
                     if (!InteractKeyConfigRead.canInteractBlock(state.block)) {
                         continue
                     }

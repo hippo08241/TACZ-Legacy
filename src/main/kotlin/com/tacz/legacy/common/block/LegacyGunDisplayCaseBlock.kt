@@ -29,10 +29,6 @@ import net.minecraft.util.Rotation
 import net.minecraft.util.SoundCategory
 import net.minecraft.util.math.AxisAlignedBB
 import net.minecraft.util.math.BlockPos
-import net.minecraft.util.text.TextComponentKeybind
-import net.minecraft.util.text.TextComponentString
-import net.minecraft.util.text.TextComponentTranslation
-import net.minecraft.util.text.TextFormatting
 import net.minecraft.world.IBlockAccess
 import net.minecraft.world.World
 import net.minecraftforge.fml.relauncher.Side
@@ -240,9 +236,6 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
             return true
         }
         if (state.getValue(LOCKED)) {
-            if (!worldIn.isRemote && held.isEmpty) {
-                playerIn.sendStatusMessage(lockHint(locked = true), true)
-            }
             return held.isEmpty || holdingGun
         }
         val slot = slotAt(state, hitX.toDouble(), hitY.toDouble(), hitZ.toDouble())
@@ -253,9 +246,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         val stored = displayCase.getItem(slot)
         if (stored.isEmpty) {
             if (held.isEmpty) {
-                if (!worldIn.isRemote) {
-                    playerIn.sendStatusMessage(lockHint(locked = false), true)
-                }
+                // 잠금 안내는 클라이언트 화면에 표시한다(DisplayCaseLockHint)
                 return true
             }
             if (!canPlace(held)) {
@@ -387,15 +378,6 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
             EnumFacing.WEST -> listOf(box(4, 0, 0, 16, 16, 1), box(4, 0, 15, 16, 16, 16), box(4, 0, 0, 16, 1, 16), box(4, 15, 0, 16, 16, 16))
             EnumFacing.EAST -> listOf(box(0, 0, 0, 12, 16, 1), box(0, 0, 15, 12, 16, 16), box(0, 0, 0, 12, 1, 16), box(0, 15, 0, 12, 16, 16))
             else -> listOf(box(0, 0, 4, 1, 16, 16), box(15, 0, 4, 16, 16, 16), box(0, 0, 4, 16, 1, 16), box(0, 15, 4, 16, 16, 16))
-        }
-
-        /** 锁定提示：按键名由客户端按自己的键位解析 */
-        private fun lockHint(locked: Boolean): TextComponentTranslation {
-            val chord = TextComponentKeybind("key.sneak").appendSibling(TextComponentString(" + ")).appendSibling(TextComponentKeybind("key.use"))
-            return TextComponentTranslation(
-                if (locked) "gui.tacz.display_case.locked_hint" else "gui.tacz.display_case.unlocked_hint",
-                chord,
-            ).apply { style.color = TextFormatting.YELLOW }
         }
     }
 }

@@ -1,25 +1,37 @@
 package com.tacz.legacy.client.event
 
-import com.tacz.legacy.common.foundation.GunTime
-import com.tacz.legacy.client.gui.GunSmithTableScreen
+import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.entity.IGunOperator
+import com.tacz.legacy.api.item.IAmmo
+import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
-import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
+import com.tacz.legacy.client.gameplay.ClientAimingProgress
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
+import com.tacz.legacy.client.gui.GunRefitScreen
+import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.input.LegacyInputExtraCheck
 import com.tacz.legacy.client.input.LegacyKeyBindings
-import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.renderer.crosshair.CrosshairType
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.gun.AmmoCountStyle
-import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
+import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
+import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
+import com.tacz.legacy.common.block.LegacyGunSmithTableBlock
+import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
 import com.tacz.legacy.common.config.InteractKeyConfigRead
+import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import java.text.DecimalFormat
+import java.util.Locale
 import net.minecraft.client.Minecraft
+import net.minecraft.client.entity.EntityPlayerSP
 import net.minecraft.client.gui.Gui
 import net.minecraft.client.gui.ScaledResolution
 import net.minecraft.client.renderer.GlStateManager
@@ -30,9 +42,8 @@ import net.minecraft.util.math.RayTraceResult
 import net.minecraft.util.text.TextFormatting
 import net.minecraft.util.text.translation.I18n
 import net.minecraftforge.client.event.RenderGameOverlayEvent
+import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
-import java.text.DecimalFormat
-import java.util.Locale
 
 internal object LegacyClientOverlayEventHandler {
     private val SEMI: ResourceLocation = ResourceLocation("tacz", "textures/hud/fire_mode_semi.png")
@@ -45,17 +56,17 @@ internal object LegacyClientOverlayEventHandler {
     private val currentAmmoFormatPercent: DecimalFormat = DecimalFormat("000%")
     private val reserveAmmoFormat: DecimalFormat = DecimalFormat("0000")
     private val heatPercentFormat: DecimalFormat = DecimalFormat("0.0%")
-    private var heatScale: Float = 0.75f
+    private var heatScale: Float = 0.25f
     private var lastFocusedSmokeCrosshairKey: String? = null
     private var lastFocusedSmokeHudKey: String? = null
 
     /**
-     * 打开枪械工作台、改装界面时不渲染快捷栏（与上游 PreventsHotbarEvent 一致），
-     * 否则快捷栏会叠在界面下方的物品与按钮上。
+     * 打开枪械工作台、改装界面时不渲染任何 HUD（上游 PreventsHotbarEvent 会取消所有原版与模组覆盖层），
+     * 否则快捷栏、生命值、弹药显示会叠在界面与枪械模型上。取消 ALL 后 ALL 的 Post 事件也不会触发。
      */
     @SubscribeEvent
-    fun onRenderHotbar(event: RenderGameOverlayEvent.Pre) {
-        if (event.type != RenderGameOverlayEvent.ElementType.HOTBAR) {
+    fun onRenderAll(event: RenderGameOverlayEvent.Pre) {
+        if (event.type != RenderGameOverlayEvent.ElementType.ALL) {
             return
         }
         val screen = Minecraft.getMinecraft().currentScreen
@@ -89,7 +100,7 @@ internal object LegacyClientOverlayEventHandler {
 
         val displayInstance = LegacyClientGunAnimationDriver.resolveDisplayInstance(gunStack)
         val shouldForceShow = displayInstance?.isShowCrosshair == true
-        if (operator.getSynAimingProgress() > 0.9f && !shouldForceShow) {
+        if (ClientAimingProgress.get(player, event.partialTicks) > 0.9f && !shouldForceShow) {
             return
         }
         if (displayInstance?.animationStateMachine?.context?.shouldHideCrossHair() == true) {
@@ -159,7 +170,8 @@ internal object LegacyClientOverlayEventHandler {
         } else {
             LegacyRuntimeTooltipSupport.getCurrentAmmoWithBarrel(stack, iGun, gunData)
         }.coerceIn(0, 9999)
-        val maxAmmo = LegacyRuntimeTooltipSupport.getMaxAmmoWithBarrel(stack, gunData).coerceAtLeast(1)
+        // 上游用不含膛内子弹的弹匣容量判断变红与百分比
+        val maxAmmo = LegacyGunRefitRuntime.computeAmmoCapacity(stack)
         val reserveAmmo = when {
             useInventoryAmmo -> 0
             gunData.isReloadInfinite -> Int.MAX_VALUE
@@ -226,6 +238,14 @@ internal object LegacyClientOverlayEventHandler {
         )
         GlStateManager.popMatrix()
 
+        // 游戏与模组版本（上游 GunHudOverlay）
+        GlStateManager.pushMatrix()
+        GlStateManager.scale(0.5f, 0.5f, 1f)
+        TACZAsciiFontHelper.drawStringWithShadow(
+            font, "${MinecraftForge.MC_VERSION}-${TACZLegacy.VERSION}", (width - 70) / 0.5f, (height - 29f) / 0.5f, 0xAAAAAA,
+        )
+        GlStateManager.popMatrix()
+
         // Resolve HUD textures through the client asset runtime (same path slot
         // textures use), not by hand-crafting paths from raw display JSON.
         val hudPrimary = gunDisplay?.hudTextureLocation?.let(TACZClientAssetManager::getTextureLocation)
@@ -235,6 +255,8 @@ internal object LegacyClientOverlayEventHandler {
             else -> hudPrimary
         }
         if (hudTexture != null) {
+            GlStateManager.enableBlend()
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0)
             mc.textureManager.bindTexture(hudTexture)
             if ((currentAmmo <= 0 || overheatLocked) && hudEmpty == null) {
                 GlStateManager.color(1f, 0.3f, 0.3f, 1f)
@@ -279,9 +301,10 @@ internal object LegacyClientOverlayEventHandler {
         GlStateManager.pushMatrix()
         GlStateManager.enableBlend()
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0)
-        GlStateManager.color(1f, 1f, 1f, 1f)
+        GlStateManager.color(1f, 1f, 1f, 0.9f)
         mc.textureManager.bindTexture(texture)
         Gui.drawModalRectWithCustomSizedTexture(x, y, 0f, 0f, 16, 16, 16f, 16f)
+        GlStateManager.color(1f, 1f, 1f, 1f)
         GlStateManager.disableBlend()
         GlStateManager.popMatrix()
         logFocusedSmokeCrosshair(type, texture)
@@ -296,7 +319,7 @@ internal object LegacyClientOverlayEventHandler {
             return
         }
         lastFocusedSmokeCrosshairKey = key
-        com.tacz.legacy.TACZLegacy.logger.info("[FocusedSmoke] CROSSHAIR_RENDERED type={} texture={}", type.name.lowercase(Locale.ROOT), texture)
+        TACZLegacy.logger.info("[FocusedSmoke] CROSSHAIR_RENDERED type={} texture={}", type.name.lowercase(Locale.ROOT), texture)
     }
 
     private fun logFocusedSmokeHud(
@@ -332,7 +355,7 @@ internal object LegacyClientOverlayEventHandler {
             return
         }
         lastFocusedSmokeHudKey = key
-        com.tacz.legacy.TACZLegacy.logger.info(
+        TACZLegacy.logger.info(
             "[FocusedSmoke] HUD_AMMO screen={} gun={} display={} style={} useInventoryAmmo={} useDummyAmmo={} current={} max={} reserve={} currentText={} reserveText={}",
             screenName,
             gunId,
@@ -390,7 +413,7 @@ internal object LegacyClientOverlayEventHandler {
         }
         Gui.drawModalRectWithCustomSizedTexture(scaledWidth / 2 - 64, scaledHeight / 2 - 44, 0f, 0f, 128, 128, 128f, 128f)
         GlStateManager.color(1f, 1f, 1f, 1f)
-        val percentText = if (locked) I18n.translateToLocal("hud.tacz.heat.overheat") else heatPercentFormat.format(percent.toDouble())
+        val percentText = if (locked) "!OVERHEAT!" else heatPercentFormat.format(percent.toDouble())
         val textColor = if (locked) {
             if (tick % 20 < 10) 0xFFFF0000.toInt() else 0xFFFFFF00.toInt()
         } else {
@@ -430,47 +453,77 @@ internal object LegacyClientOverlayEventHandler {
         GlStateManager.disableBlend()
     }
 
+    /** 上游 InteractKeyTextOverlay */
     private fun renderInteractPrompt(event: RenderGameOverlayEvent.Post): Unit {
-        if (LegacyConfigManager.client.disableInteractHudText || !LegacyInputExtraCheck.isInGame()) {
+        if (LegacyConfigManager.client.disableInteractHudText) {
             return
         }
         val mc = Minecraft.getMinecraft()
         val player = mc.player ?: return
-        if (player.isSpectator || !IGun.mainHandHoldGun(player)) {
-            return
-        }
         val hit = mc.objectMouseOver ?: return
-        val keyName = prettyKeyName(LegacyKeyBindings.INTERACT.displayName)
-        // 弹药储存箱：提示按交互键取出当前枪械的弹药
-        if (hit.typeOfHit == RayTraceResult.Type.BLOCK && hit.blockPos != null &&
-            player.world.getBlockState(hit.blockPos).block is com.tacz.legacy.common.block.LegacyAmmoStorageBlock
-        ) {
-            drawInteractText(event, "[$keyName] " + I18n.translateToLocal("gui.tacz.interact_key.text.ammo_storage_pickup"))
+        if (player.isSpectator) {
             return
         }
-        val shouldRender = when (hit.typeOfHit) {
-            RayTraceResult.Type.BLOCK -> hit.blockPos != null && player.world.getBlockState(hit.blockPos).block.registryName?.let(InteractKeyConfigRead::canInteractBlock) == true
-            RayTraceResult.Type.ENTITY -> hit.entityHit != null && EntityList.getKey(hit.entityHit)?.let(InteractKeyConfigRead::canInteractEntity) == true
-            else -> false
+        when (hit.typeOfHit) {
+            RayTraceResult.Type.BLOCK -> renderBlockPrompt(event, mc, player, hit)
+            RayTraceResult.Type.ENTITY -> {
+                val entity = hit.entityHit ?: return
+                if (IGun.mainHandHoldGun(player) && EntityList.getKey(entity)?.let(InteractKeyConfigRead::canInteractEntity) == true) {
+                    drawInteractText(event, interactKeyName(), null)
+                }
+            }
+            else -> Unit
         }
-        if (!shouldRender) {
-            return
-        }
-        drawInteractText(event, I18n.translateToLocalFormatted("gui.tacz.interact_key.text.desc", keyName))
     }
 
-    private fun drawInteractText(event: RenderGameOverlayEvent.Post, text: String): Unit {
-        val mc = Minecraft.getMinecraft()
-        val font = mc.fontRenderer
+    private fun renderBlockPrompt(event: RenderGameOverlayEvent.Post, mc: Minecraft, player: EntityPlayerSP, hit: RayTraceResult) {
+        val pos = hit.blockPos ?: return
+        val state = player.world.getBlockState(pos)
+        val block = state.block
+        val holdingGun = IGun.mainHandHoldGun(player)
+        if (block is LegacyGunDisplayCaseBlock) {
+            if (!holdingGun || state.getValue(LegacyGunDisplayCaseBlock.LOCKED)) {
+                return
+            }
+            val slot = LegacyGunDisplayCaseBlock.slotAt(state, hit.hitVec.x - pos.x, hit.hitVec.y - pos.y, hit.hitVec.z - pos.z)
+            val displayCase = player.world.getTileEntity(pos) as? GunDisplayCaseTileEntity ?: return
+            if (slot >= 0 && (!displayCase.getItem(slot).isEmpty || LegacyGunDisplayCaseBlock.canPlace(player.heldItemMainhand))) {
+                drawInteractText(event, interactKeyName(), null)
+            }
+            return
+        }
+        if (block is LegacyAmmoStorageBlock && holdingGun) {
+            drawInteractText(event, interactKeyName(), I18n.translateToLocal("gui.tacz.interact_key.text.ammo_storage_pickup"))
+            return
+        }
+        if (!InteractKeyConfigRead.canInteractBlock(block)) {
+            return
+        }
+        val held = player.heldItemMainhand.item
+        val canFilterTable = block is LegacyGunSmithTableBlock && (held is IGun || held is IAttachment || held is IAmmo)
+        val subtitle = if (canFilterTable && LegacyConfigManager.client.autoSelectGunSmithTableFilter) {
+            I18n.translateToLocal("gui.tacz.interact_key.text.gun_smith_table_filter")
+        } else {
+            null
+        }
+        if (holdingGun) {
+            drawInteractText(event, interactKeyName(), subtitle)
+        } else if (canFilterTable) {
+            drawInteractText(event, prettyKeyName(mc.gameSettings.keyBindUseItem.displayName), subtitle)
+        }
+    }
+
+    private fun interactKeyName(): String = prettyKeyName(LegacyKeyBindings.INTERACT.displayName)
+
+    private fun drawInteractText(event: RenderGameOverlayEvent.Post, keyName: String, subtitle: String?): Unit {
+        val font = Minecraft.getMinecraft().fontRenderer
         val width = event.resolution.scaledWidth
         val height = event.resolution.scaledHeight
-        TACZAsciiFontHelper.drawStringWithShadow(
-            font,
-            text,
-            ((width - TACZAsciiFontHelper.getStringWidth(font, text)) / 2f),
-            (height / 2f - 25f),
-            TextFormatting.YELLOW.colorIndex?.let { 0xFFFF55 } ?: 0xFFFF55,
-        )
+        val title = I18n.translateToLocalFormatted("gui.tacz.interact_key.text.desc", keyName)
+        TACZAsciiFontHelper.drawString(font, title, ((width - TACZAsciiFontHelper.getStringWidth(font, title)) / 2f).toInt(), (height / 2f - 25f).toInt(), 0xFFFF55)
+        if (subtitle != null) {
+            TACZAsciiFontHelper.drawString(font, subtitle, ((width - TACZAsciiFontHelper.getStringWidth(font, subtitle)) / 2f).toInt(), (height / 2f - 14f).toInt(), 0xAAAAAA)
+        }
     }
 
     private fun prettyKeyName(keyName: String): String {

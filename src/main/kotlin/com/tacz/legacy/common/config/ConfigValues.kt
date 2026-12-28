@@ -65,6 +65,8 @@ internal data class ClientConfigValues(
     var targetRenderDistance: Int = 128,
     var firstPersonBulletTracerEnable: Boolean = true,
     var disableInteractHudText: Boolean = false,
+    var autoSelectGunSmithTableFilter: Boolean = true,
+    var renderCreativePackSidebar: Boolean = true,
     var damageCounterResetTime: Int = 2000,
     var disableMovementAttributeFov: Boolean = true,
     var renderMuzzleSmoke: Boolean = true,
