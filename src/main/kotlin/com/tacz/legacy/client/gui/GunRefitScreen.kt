@@ -20,14 +20,10 @@ import com.tacz.legacy.common.network.message.client.ClientMessageInstallVirtual
 import com.tacz.legacy.common.network.message.client.ClientMessageLaserColor
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSelect
 import com.tacz.legacy.common.network.message.client.ClientMessageRefitGun
-import com.tacz.legacy.common.network.message.client.ClientMessageRefitGunCreative
 import com.tacz.legacy.common.network.message.client.ClientMessageUnloadAttachment
 import com.tacz.legacy.common.resource.TACZAttachmentLaserConfigDefinition
-import com.tacz.legacy.common.resource.TACZAttachmentModifierRegistry
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import com.tacz.legacy.common.resource.TACZGunPropertyResolver
-import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.entity.EntityPlayerSP
 import net.minecraft.client.gui.Gui
@@ -43,6 +39,7 @@ import net.minecraft.client.util.ITooltipFlag
 import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.text.TextComponentTranslation
+import net.minecraftforge.fml.client.config.GuiUtils
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 import org.lwjgl.input.Keyboard
@@ -50,9 +47,6 @@ import org.lwjgl.input.Mouse
 import org.lwjgl.opengl.GL11
 import java.awt.Color
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 @SideOnly(Side.CLIENT)
 internal class GunRefitScreen : GuiScreen() {
@@ -242,11 +236,10 @@ internal class GunRefitScreen : GuiScreen() {
 		}
 
 		if (!HIDE_GUN_PROPERTY_PANEL) {
-			drawStatsPanel(mouseX, mouseY)
+			drawPropertyDiagrams()
 		}
 
 		super.drawScreen(mouseX, mouseY, partialTicks)
-		drawColorPreview()
 		renderHoveredTooltips(mouseX, mouseY)
 	}
 
@@ -494,7 +487,7 @@ internal class GunRefitScreen : GuiScreen() {
 				RefitFlatButton(
 					BUTTON_TOGGLE_PROPERTIES,
 					11,
-					hidePropertiesButtonY(),
+					GunPropertyDiagrams.hideButtonY(),
 					288,
 					12,
 					I18n.format("gui.tacz.gun_refit.property_diagrams.hide"),
@@ -576,177 +569,44 @@ internal class GunRefitScreen : GuiScreen() {
 			null,
 		)
 		hueSlider = addButton(
-			ColorSliderButton(BUTTON_HUE_SLIDER, width - 140, height - 64, 120, hsb[0].toDouble()) {
+			ColorSliderButton(BUTTON_HUE_SLIDER, width - 140, height - 64, hsb[0].toDouble()) {
 				applyLaserPreview()
 			},
 		)
 		saturationSlider = addButton(
-			ColorSliderButton(BUTTON_SATURATION_SLIDER, width - 140, height - 48, 120, hsb[1].toDouble()) {
+			ColorSliderButton(BUTTON_SATURATION_SLIDER, width - 140, height - 46, hsb[1].toDouble()) {
 				applyLaserPreview()
 			},
 		)
 	}
 
-	private fun drawTaczWorkbenchBackdrop() {
-		val originX = ((width - TACZ_WORKBENCH_TOTAL_WIDTH) / 2).coerceAtLeast(UI_MARGIN)
-		val originY = ((height - TACZ_WORKBENCH_TOTAL_HEIGHT) / 2).coerceAtLeast(10)
-		drawTextureRegion(
-			texture = TACZ_WORKBENCH_SIDE_TEXTURE,
-			x = originX,
-			y = originY,
-			width = TACZ_WORKBENCH_SIDE_WIDTH,
-			height = TACZ_WORKBENCH_TOTAL_HEIGHT,
-			textureWidth = TACZ_WORKBENCH_SIDE_WIDTH.toFloat(),
-			textureHeight = TACZ_WORKBENCH_TOTAL_HEIGHT.toFloat(),
-			alpha = 0.30f,
-		)
-		drawTextureRegion(
-			texture = TACZ_WORKBENCH_MAIN_TEXTURE,
-			x = originX + TACZ_WORKBENCH_MAIN_OFFSET_X,
-			y = originY + TACZ_WORKBENCH_MAIN_OFFSET_Y,
-			width = TACZ_WORKBENCH_MAIN_WIDTH,
-			height = TACZ_WORKBENCH_MAIN_HEIGHT,
-			textureWidth = TACZ_WORKBENCH_MAIN_WIDTH.toFloat(),
-			textureHeight = TACZ_WORKBENCH_MAIN_HEIGHT.toFloat(),
-			alpha = 0.26f,
-		)
-	}
-
-	private fun drawWorkbenchInfo() {
+	/** 上游 GunPropertyDiagrams.draw */
+	private fun drawPropertyDiagrams() {
+		drawRect(PANEL_LEFT, PANEL_TOP, PANEL_LEFT + PANEL_WIDTH, GunPropertyDiagrams.hideButtonY(), 0xAF222222.toInt())
 		val gunStack = currentGunStack()
-		val fireModeText = I18n.format("gui.tacz.gun_refit.property_diagrams.fire_mode") + fireModeText(currentIGun()?.getFireMode(gunStack) ?: FireMode.UNKNOWN)
-		val currentAttachment = if (selectedType == AttachmentType.NONE) ItemStack.EMPTY else LegacyGunRefitRuntime.displayedAttachment(gunStack, selectedType)
-		val currentAttachmentName = when {
-			selectedType == AttachmentType.NONE -> I18n.format("tooltip.tacz.attachment.none")
-			currentAttachment.isEmpty -> I18n.format("tooltip.tacz.attachment.none")
-			else -> currentAttachment.displayName
-		}
-		val slotLabel = if (selectedType == AttachmentType.NONE) I18n.format("tooltip.tacz.attachment.none") else attachmentTypeLabel(selectedType)
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, fireModeText, 24f, 50f, 0xEAEAEA)
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, "$slotLabel: $currentAttachmentName", 24f, 62f, 0xD7E6FF)
-	}
-
-	private fun drawAttachmentPanelBackdrop() {
-		val left = attachmentPanelLeft()
-		val right = attachmentPanelRight()
-		val top = attachmentPanelTop()
-		val bottom = attachmentPanelBottom()
-		drawPanel(left, top, right, bottom)
-
-		val header = if (selectedType == AttachmentType.NONE) I18n.format("key.tacz.refit.desc") else attachmentTypeLabel(selectedType)
-		val pageText = if (selectedType == AttachmentType.NONE) "" else "${currentPage + 1}/${inventoryMaxPage() + 1}"
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, header, (left + 8).toFloat(), (top + 8).toFloat(), 0xE9E9E9)
-		if (pageText.isNotBlank()) {
-			TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, pageText, (right - 64).toFloat(), (top + 8).toFloat(), 0xC7D3EA)
-		}
-
-		if (selectedType != AttachmentType.NONE) {
-			val attachment = LegacyGunRefitRuntime.displayedAttachment(currentGunStack(), selectedType)
-			if (!attachment.isEmpty) {
-				drawGuiStackIcon(attachment, left + 8, top + 24)
-			}
-			val currentAttachmentName = if (attachment.isEmpty) I18n.format("tooltip.tacz.attachment.none") else attachment.displayName
-			TACZAsciiFontHelper.drawStringWithShadow(
-				fontRenderer,
-				TACZAsciiFontHelper.trimStringToWidth(fontRenderer, currentAttachmentName, ATTACHMENT_PANEL_WIDTH - 36),
-				(left + 30).toFloat(),
-				(top + 29).toFloat(),
-				0xD7E6FF,
-			)
-		}
-
-		if (selectedType != AttachmentType.NONE && inventoryButtons.isEmpty()) {
-			TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, I18n.format("tooltip.tacz.attachment.none"), left + ATTACHMENT_PANEL_WIDTH / 2, top + 82, 0xFF8888)
+		val fireMode = currentIGun()?.getFireMode(gunStack) ?: return
+		val fireModeLine = I18n.format("gui.tacz.gun_refit.property_diagrams.fire_mode") + fireModeText(fireMode)
+		var y = PANEL_TOP + 5
+		TACZAsciiFontHelper.drawString(fontRenderer, fireModeLine, PANEL_LEFT + 5 + 12, y, DIAGRAM_TEXT_COLOR)
+		GunPropertyDiagrams.lines(gunStack).forEach { line ->
+			y += 10
+			drawPropertyLine(line, y)
 		}
 	}
 
-	private fun drawStatsPanel(mouseX: Int, mouseY: Int) {
-		val currentStats = computeStats(currentGunStack()) ?: return
-		val previewStats = computeStats(hoveredPreviewGunStack(mouseX, mouseY)) ?: currentStats
-		val panelLeft = 11
-		val panelTop = 11
-		val panelWidth = 288
-		val nameTextX = panelLeft + 5
-		val barX = panelLeft + 83
-		val barWidth = 120
-		val valueX = panelLeft + 210
-
-		val rows = buildStatRows(currentStats, previewStats)
-		val panelHeight = propertyDiagramHeight(rows.size)
-		drawRect(panelLeft, panelTop, panelLeft + panelWidth, panelTop + panelHeight, 0xAF222222.toInt())
-		val fireModeLine = I18n.format("gui.tacz.gun_refit.property_diagrams.fire_mode") + fireModeText(currentStats.fireMode)
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, fireModeLine, (nameTextX + 12).toFloat(), (panelTop + 5).toFloat(), 0xCCCCCC)
-		rows.forEachIndexed { index, row ->
-			drawStatRow(row, nameTextX, panelTop + 15 + index * 10, barX, barWidth, valueX)
+	private fun drawPropertyLine(line: GunPropertyDiagrams.Line, y: Int) {
+		TACZAsciiFontHelper.drawString(fontRenderer, I18n.format(line.titleKey), PANEL_LEFT + 5, y, DIAGRAM_TEXT_COLOR)
+		val barLeft = PANEL_LEFT + 83
+		val barRight = barLeft + DIAGRAM_BAR_WIDTH
+		val baseEnd = barLeft + (DIAGRAM_BAR_WIDTH * line.basePercent).toInt()
+		val modifiedEnd = (baseEnd + (DIAGRAM_BAR_WIDTH * line.deltaPercent).toInt()).coerceIn(barLeft, barRight)
+		drawRect(barLeft, y + 2, barRight, y + 6, 0xFF000000.toInt())
+		drawRect(barLeft, y + 2, baseEnd, y + 6, 0xFFFFFFFF.toInt())
+		if (modifiedEnd != baseEnd) {
+			val color = if (line.improved) 0xFF55FF55.toInt() else 0xFFFF5555.toInt()
+			drawRect(minOf(baseEnd, modifiedEnd), y + 2, maxOf(baseEnd, modifiedEnd), y + 6, color)
 		}
-	}
-
-	private fun buildStatRows(current: ComputedStats, preview: ComputedStats): List<StatRow> {
-		return listOf(
-			statRow("gui.tacz.gun_refit.property_diagrams.ammo_capacity", current.ammoCapacity, preview.ammoCapacity, false, "", 100f),
-			statRow("gui.tacz.gun_refit.property_diagrams.sprint_time", current.sprintTime, preview.sprintTime, true, "s", 1.0f),
-			statRow("gui.tacz.gun_refit.property_diagrams.ads", current.adsTime, preview.adsTime, true, "s", 1.0f),
-			statRow("gui.tacz.gun_refit.property_diagrams.rpm", current.rpm, preview.rpm, false, "", 1400f),
-			statRow("gui.tacz.gun_refit.property_diagrams.damage", current.damage, preview.damage, false, "", 30f),
-			statRow("gui.tacz.gun_refit.property_diagrams.ammo_speed", current.ammoSpeed, preview.ammoSpeed, false, "m/s", 1000f),
-			statRow("gui.tacz.gun_refit.property_diagrams.armor_ignore", current.armorIgnorePercent, preview.armorIgnorePercent, false, "%", 100f),
-			statRow("gui.tacz.gun_refit.property_diagrams.head_shot", current.headShotMultiplier, preview.headShotMultiplier, false, "x", 4f),
-			statRow("gui.tacz.gun_refit.property_diagrams.hipfire_inaccuracy", current.hipfireInaccuracy, preview.hipfireInaccuracy, true, "", 10f),
-			statRow("gui.tacz.gun_refit.property_diagrams.aim_inaccuracy", current.aimInaccuracy, preview.aimInaccuracy, true, "", 4f),
-			statRow("gui.tacz.gun_refit.property_diagrams.pitch", current.recoilPitch, preview.recoilPitch, true, "", 2f),
-			statRow("gui.tacz.gun_refit.property_diagrams.yaw", current.recoilYaw, preview.recoilYaw, true, "", 2f),
-			statRow("gui.tacz.gun_refit.property_diagrams.weight", current.weight, preview.weight, true, "", 12f),
-		)
-	}
-
-	private fun statRow(labelKey: String, base: Float, current: Float, lowerIsBetter: Boolean, unit: String, floorMax: Float): StatRow {
-		return StatRow(
-			label = I18n.format(labelKey),
-			base = base,
-			current = current,
-			maxValue = max(floorMax, max(base, current).coerceAtLeast(0.001f)),
-			lowerIsBetter = lowerIsBetter,
-			unit = unit,
-		)
-	}
-
-	private fun drawStatRow(row: StatRow, x: Int, y: Int, barX: Int, barWidth: Int, valueX: Int) {
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, row.label, x.toFloat(), y.toFloat(), 0xCCCCCC)
-		val barY = y + 2
-		val baseRatio = normalizedRatio(row.base, row.maxValue, row.lowerIsBetter)
-		val currentRatio = normalizedRatio(row.current, row.maxValue, row.lowerIsBetter)
-		val baseFill = (barWidth * baseRatio).toInt().coerceIn(0, barWidth)
-		val currentFill = (barWidth * currentRatio).toInt().coerceIn(0, barWidth)
-
-		drawRect(barX, barY, barX + barWidth, barY + 4, 0xFF000000.toInt())
-		drawRect(barX, barY, barX + baseFill, barY + 4, 0xFFFFFFFF.toInt())
-		if (currentFill != baseFill) {
-			val start = minOf(baseFill, currentFill)
-			val end = maxOf(baseFill, currentFill)
-			val improved = currentFill > baseFill
-			val deltaColor = if (improved) 0xFF55FF55.toInt() else 0xFFFF5555.toInt()
-			drawRect(barX + start, barY, barX + end, barY + 4, deltaColor)
-		}
-
-		val delta = row.current - row.base
-		val valueText = when {
-			abs(delta) < 0.0001f -> "${formatNumber(row.current)}${row.unit}"
-			else -> {
-				val sign = if (delta > 0f) "+" else ""
-				val colorCode = if (isPositiveDelta(row.lowerIsBetter, delta)) "§a" else "§c"
-				"${formatNumber(row.current)}${row.unit} ${colorCode}(${sign}${formatNumber(delta)}${row.unit})"
-			}
-		}
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, valueText, valueX.toFloat(), y.toFloat(), 0xCCCCCC)
-	}
-
-	private fun drawColorPreview() {
-		val currentColor = currentEditableLaserColor() ?: return
-		val left = width - 140
-		val top = height - 66
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, "H", (left - 12).toFloat(), (top + 4).toFloat(), 0xF3EFE0)
-		TACZAsciiFontHelper.drawStringWithShadow(fontRenderer, "S", (left - 12).toFloat(), (top + 20).toFloat(), 0xF3EFE0)
-		drawRect(left + 124, top + 2, left + 140, top + 18, 0xFF000000.toInt() or (currentColor and 0xFFFFFF))
+		TACZAsciiFontHelper.drawString(fontRenderer, line.text, PANEL_LEFT + 210, y, DIAGRAM_TEXT_COLOR)
 	}
 
 	private fun renderHoveredTooltips(mouseX: Int, mouseY: Int) {
@@ -764,9 +624,6 @@ internal class GunRefitScreen : GuiScreen() {
 				val tooltipFlag = if (mc.gameSettings.advancedItemTooltips) ITooltipFlag.TooltipFlags.ADVANCED else ITooltipFlag.TooltipFlags.NORMAL
 				val tooltipLines = stack.getTooltip(mc.player, tooltipFlag)
 				TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, tooltipLines, Runnable { renderToolTip(stack, mouseX, mouseY) })
-			} else {
-				val lines = listOf(attachmentTypeLabel(button.type))
-				TACZAsciiFontHelper.runWithTemporaryUnicodeFlagDisabled(fontRenderer, lines, Runnable { drawHoveringText(lines, mouseX, mouseY) })
 			}
 			return
 		}
@@ -784,35 +641,8 @@ internal class GunRefitScreen : GuiScreen() {
 		if (lines.isNotEmpty() && isBuiltinOemCandidate(candidate)) {
 			lines[0] = lines[0] + I18n.format("gui.tacz.refit.builtin_suffix")
 		}
-		val currentStats = computeStats(currentGunStack()) ?: return lines
-		val previewStats = computeStats(buildPreviewGunStack(candidate.stack)) ?: return lines
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.ammo_capacity"), currentStats.ammoCapacity, previewStats.ammoCapacity, "")
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.damage"), currentStats.damage, previewStats.damage, "")
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.ammo_speed"), currentStats.ammoSpeed, previewStats.ammoSpeed, "m/s")
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.armor_ignore"), currentStats.armorIgnorePercent, previewStats.armorIgnorePercent, "%")
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.head_shot"), currentStats.headShotMultiplier, previewStats.headShotMultiplier, "x")
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.hipfire_inaccuracy"), currentStats.hipfireInaccuracy, previewStats.hipfireInaccuracy, "", lowerIsBetter = true)
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.aim_inaccuracy"), currentStats.aimInaccuracy, previewStats.aimInaccuracy, "", lowerIsBetter = true)
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.pitch"), currentStats.recoilPitch, previewStats.recoilPitch, "", lowerIsBetter = true)
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.yaw"), currentStats.recoilYaw, previewStats.recoilYaw, "", lowerIsBetter = true)
-		appendDeltaLine(lines, I18n.format("gui.tacz.gun_refit.property_diagrams.weight"), currentStats.weight, previewStats.weight, "", lowerIsBetter = true)
+		lines += GunPropertyDiagrams.compare(currentGunStack(), buildPreviewGunStack(candidate.stack))
 		return lines
-	}
-
-	private fun appendDeltaLine(lines: MutableList<String>, label: String, before: Float, after: Float, unit: String, lowerIsBetter: Boolean = false) {
-		val delta = after - before
-		if (abs(delta) < 0.0001f) {
-			return
-		}
-		val positive = isPositiveDelta(lowerIsBetter, delta)
-		val sign = if (delta > 0f) "+" else ""
-		val color = if (positive) "§a" else "§c"
-		lines += "$color$label $sign${formatNumber(delta)}$unit"
-	}
-
-	private fun hoveredPreviewGunStack(mouseX: Int, mouseY: Int): ItemStack {
-		val hoveredAttachment = inventoryButtons.firstOrNull { it.contains(mouseX, mouseY) }?.candidate?.stack
-		return hoveredAttachment?.let(::buildPreviewGunStack) ?: currentGunStack()
 	}
 
 	private fun buildPreviewGunStack(attachmentStack: ItemStack): ItemStack {
@@ -831,22 +661,17 @@ internal class GunRefitScreen : GuiScreen() {
 			return emptyList()
 		}
 		val gunStack = currentGunStack()
-		val candidates = if (player.capabilities.isCreativeMode) {
-			LegacyGunRefitRuntime.compatibleCreativeAttachments(gunStack, type)
-				.map { stack -> RefitCandidate(stack = stack) }
-		} else {
-			val slots = (0 until player.inventory.sizeInventory)
-				.asSequence()
-				.filter { slotIndex -> slotIndex != player.inventory.currentItem }
-				.map { slotIndex -> LegacyRefitInventorySlot(slotIndex, player.inventory.getStackInSlot(slotIndex)) }
-				.toList()
-			val inventoryCandidates = LegacyGunRefitRuntime.compatibleInventorySlots(gunStack, type, slots)
-				.map { slot -> RefitCandidate(stack = slot.stack, inventorySlotIndex = slot.slotIndex) }
-			// 原厂（OEM）配件不需要物品，直接列在背包候选之后（上游 1.2.0）
-			val shownIds = inventoryCandidates.mapNotNull { candidateAttachmentId(it) }.toSet()
-			inventoryCandidates + LegacyGunRefitRuntime.virtualOemAttachments(gunStack, type, shownIds)
-				.map { stack -> RefitCandidate(stack = stack, virtualOem = true) }
-		}
+		val slots = (0 until player.inventory.sizeInventory)
+			.asSequence()
+			.filter { slotIndex -> slotIndex != player.inventory.currentItem }
+			.map { slotIndex -> LegacyRefitInventorySlot(slotIndex, player.inventory.getStackInSlot(slotIndex)) }
+			.toList()
+		val inventoryCandidates = LegacyGunRefitRuntime.compatibleInventorySlots(gunStack, type, slots)
+			.map { slot -> RefitCandidate(stack = slot.stack, inventorySlotIndex = slot.slotIndex) }
+		// 原厂（OEM）配件不需要物品，直接列在背包候选之后（上游 1.2.0）
+		val shownIds = inventoryCandidates.mapNotNull { candidateAttachmentId(it) }.toSet()
+		val candidates = inventoryCandidates + LegacyGunRefitRuntime.virtualOemAttachments(gunStack, type, shownIds)
+			.map { stack -> RefitCandidate(stack = stack) }
 		// 标注为内置原厂配件的排在最前，其余保持原有顺序
 		return candidates.sortedBy { candidate -> if (isBuiltinOemCandidate(candidate)) 0 else 1 }
 	}
@@ -860,10 +685,10 @@ internal class GunRefitScreen : GuiScreen() {
 	private fun sendInstallCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? {
 		val attachmentId = candidateAttachmentId(candidate) ?: return null
 		val slotIndex = candidate.inventorySlotIndex
-		val message = when {
-			candidate.virtualOem -> ClientMessageInstallVirtualAttachment(player.inventory.currentItem, selectedType, attachmentId)
-			slotIndex != null -> ClientMessageRefitGun(slotIndex, player.inventory.currentItem, selectedType)
-			else -> ClientMessageRefitGunCreative(attachmentId, player.inventory.currentItem, selectedType)
+		val message = if (slotIndex != null) {
+			ClientMessageRefitGun(slotIndex, player.inventory.currentItem, selectedType)
+		} else {
+			ClientMessageInstallVirtualAttachment(player.inventory.currentItem, selectedType, attachmentId)
 		}
 		TACZClientGunSoundCoordinator.playRefitSound(candidate.stack, player, SoundManager.INSTALL_SOUND)
 		TACZNetworkHandler.sendToServer(message)
@@ -933,55 +758,6 @@ internal class GunRefitScreen : GuiScreen() {
 		iGun.installAttachment(gunStack, attachment)
 	}
 
-	private fun computeStats(gunStack: ItemStack): ComputedStats? {
-		val iGun = IGun.getIGunOrNull(gunStack) ?: return null
-		val gunId = iGun.getGunId(gunStack)
-		val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-		val gunEntry = snapshot.guns[gunId] ?: return null
-		val gunData = GunDataAccessor.getGunData(gunId) ?: return null
-		val fireMode = iGun.getFireMode(gunStack)
-		// 与实际射击使用同一套解析/汇总逻辑，避免面板数值与战斗数值分叉
-		val adjust = TACZGunPropertyResolver.parseFireModeAdjust(gunEntry.data.raw, fireMode)
-		val attachmentIds = TACZGunPropertyResolver.collectAttachmentIds(gunStack, iGun)
-
-		val adsModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "ads")
-		val rpmModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "rpm")
-		val damageModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "damage")
-		val ammoSpeedModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "ammo_speed")
-		val armorIgnoreModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "armor_ignore")
-		val headShotModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "head_shot")
-		val weightModifiers = TACZGunPropertyResolver.collectNumericModifiers(snapshot, gunId, attachmentIds, "weight_modifier")
-		val inaccuracyModifiers = TACZGunPropertyResolver.collectInaccuracyModifiers(snapshot, gunId, attachmentIds)
-		val recoilModifiers = TACZGunPropertyResolver.collectRecoilModifiers(snapshot, gunId, attachmentIds)
-		val inaccuracyDefaults = TACZGunPropertyResolver.parseInaccuracyDefaults(gunEntry.data.raw, adjust)
-		val recoilDefaults = TACZGunPropertyResolver.parseRecoilDefaults(gunEntry.data.raw)
-		val recoilCache = TACZAttachmentModifierRegistry.evalRecoil(recoilModifiers, recoilDefaults.first, recoilDefaults.second)
-		val finalInaccuracy = TACZAttachmentModifierRegistry.evalInaccuracy(inaccuracyModifiers, inaccuracyDefaults)
-
-		val ammoSpeedBase = gunData.bulletData.speed + adjust.ammoSpeed
-		val damageBase = gunData.bulletData.damage + adjust.damage
-		val armorIgnoreBase = (gunData.bulletData.extraDamageData?.armorIgnore ?: 0f) + adjust.armorIgnore
-		val headShotBase = (gunData.bulletData.extraDamageData?.headShotMultiplier ?: 1.0f) + adjust.headShot
-		val rpmBase = (gunData.roundsPerMinute + adjust.rpm).coerceAtLeast(0)
-
-		return ComputedStats(
-			fireMode = fireMode,
-			ammoCapacity = LegacyGunRefitRuntime.computeAmmoCapacity(gunStack).toFloat(),
-			sprintTime = gunData.sprintTimeS.coerceAtLeast(0f),
-			adsTime = TACZAttachmentModifierRegistry.evalNumeric(adsModifiers, gunData.aimTimeS.toDouble()).toFloat().coerceAtLeast(0f),
-			rpm = TACZAttachmentModifierRegistry.evalNumeric(rpmModifiers, rpmBase.toDouble()).toFloat().coerceAtLeast(0f),
-			damage = TACZAttachmentModifierRegistry.evalNumeric(damageModifiers, damageBase.toDouble()).toFloat().coerceAtLeast(0f),
-			ammoSpeed = TACZAttachmentModifierRegistry.evalNumeric(ammoSpeedModifiers, ammoSpeedBase.toDouble()).toFloat().coerceAtLeast(0f),
-			armorIgnorePercent = (TACZAttachmentModifierRegistry.evalNumeric(armorIgnoreModifiers, armorIgnoreBase.toDouble()).toFloat() * 100.0f).coerceAtLeast(0f),
-			headShotMultiplier = TACZAttachmentModifierRegistry.evalNumeric(headShotModifiers, headShotBase.toDouble()).toFloat().coerceAtLeast(0f),
-			hipfireInaccuracy = (finalInaccuracy["stand"] ?: 0f).coerceAtLeast(0f),
-			aimInaccuracy = (finalInaccuracy["aim"] ?: 0f).coerceAtLeast(0f),
-			recoilPitch = recoilCache.left().eval(recoilDefaults.first.toDouble()).toFloat().coerceAtLeast(0f),
-			recoilYaw = recoilCache.right().eval(recoilDefaults.second.toDouble()).toFloat().coerceAtLeast(0f),
-			weight = TACZAttachmentModifierRegistry.evalNumeric(weightModifiers, gunEntry.data.weight.toDouble()).toFloat().coerceAtLeast(0f),
-		)
-	}
-
 	private fun attachmentTypeLabel(type: AttachmentType): String {
 		return if (type == AttachmentType.NONE) {
 			I18n.format("tooltip.tacz.attachment.none")
@@ -1000,22 +776,9 @@ internal class GunRefitScreen : GuiScreen() {
 		return I18n.format(key)
 	}
 
-	private fun statsPanelRight(): Int {
-		val maxRight = attachmentPanelLeft() - 8
-		return minOf(maxRight, 20 + STATS_PANEL_WIDTH)
-	}
-
-	private fun attachmentPanelLeft(): Int = width - UI_MARGIN - ATTACHMENT_PANEL_WIDTH
-
 	private fun attachmentColumnLeft(): Int = width - 30
 
 	private fun attachmentColumnTop(): Int = 50
-
-	private fun attachmentPanelRight(): Int = width - UI_MARGIN
-
-	private fun attachmentPanelTop(): Int = ATTACH_PANEL_TOP
-
-	private fun attachmentPanelBottom(): Int = height - ATTACH_PANEL_BOTTOM_MARGIN
 
 	private fun isMouseInAttachmentPanel(mouseX: Int, mouseY: Int): Boolean =
 		mouseX in attachmentColumnLeft() until (attachmentColumnLeft() + SLOT_SIZE) &&
@@ -1025,14 +788,6 @@ internal class GunRefitScreen : GuiScreen() {
 		val left = width - SLOT_BAR_RIGHT_MARGIN - SLOT_SIZE * SLOT_DISPLAY_ORDER.size
 		val right = width - SLOT_BAR_RIGHT_MARGIN
 		return mouseX in left until right && mouseY in SLOT_BAR_Y until (SLOT_BAR_Y + SLOT_SIZE)
-	}
-
-	private fun drawPanel(left: Int, top: Int, right: Int, bottom: Int, fillColor: Int = 0x55191E2B) {
-		drawRect(left, top, right, bottom, fillColor)
-		drawHorizontalLine(left, right - 1, top, 0xFFF3EFE0.toInt())
-		drawHorizontalLine(left, right - 1, bottom - 1, 0xAA4A4A4A.toInt())
-		drawVerticalLine(left, top, bottom - 1, 0xFFF3EFE0.toInt())
-		drawVerticalLine(right - 1, top, bottom - 1, 0xAA4A4A4A.toInt())
 	}
 
 	private fun captureAndApplyViewFocusLock() {
@@ -1088,23 +843,6 @@ internal class GunRefitScreen : GuiScreen() {
 			return
 		}
 		KeyBinding.setKeyBindState(binding.keyCode, false)
-	}
-
-	private fun drawTextureRegion(
-		texture: ResourceLocation,
-		x: Int,
-		y: Int,
-		width: Int,
-		height: Int,
-		textureWidth: Float,
-		textureHeight: Float,
-		alpha: Float,
-	) {
-		mc.textureManager.bindTexture(texture)
-		GlStateManager.enableBlend()
-		GlStateManager.color(1f, 1f, 1f, alpha)
-		Gui.drawModalRectWithCustomSizedTexture(x, y, 0f, 0f, width, height, textureWidth, textureHeight)
-		GlStateManager.color(1f, 1f, 1f, 1f)
 	}
 
 	private fun drawGuiStackIcon(stack: ItemStack, x: Int, y: Int) {
@@ -1172,65 +910,15 @@ internal class GunRefitScreen : GuiScreen() {
 		tessellator.draw()
 	}
 
-	private fun normalizedRatio(value: Float, maxValue: Float, lowerIsBetter: Boolean): Float {
-		if (maxValue <= 0f) {
-			return 0f
-		}
-		val ratio = (value / maxValue).coerceIn(0f, 1f)
-		return if (lowerIsBetter) 1f - ratio else ratio
-	}
-
-	private fun isPositiveDelta(lowerIsBetter: Boolean, delta: Float): Boolean =
-		if (lowerIsBetter) delta < 0f else delta > 0f
-
-	private fun formatNumber(value: Float): String {
-		val rounded = String.format(Locale.ROOT, "%.2f", value)
-		return rounded.replace(Regex("\\.00$"), "").replace(Regex("(\\.[0-9])0$"), "$1")
-	}
-
 	private fun floorMod(value: Int, mod: Int): Int {
 		val remainder = value % mod
 		return if (remainder < 0) remainder + mod else remainder
 	}
 
-	private fun propertyDiagramHeight(rowCount: Int): Int = 10 + (rowCount + 1) * 10 + 4
-
-	private fun hidePropertiesButtonY(): Int {
-		val stats = computeStats(currentGunStack()) ?: return 11
-		return 11 + propertyDiagramHeight(buildStatRows(stats, stats).size) - 1
-	}
-
-	private data class ComputedStats(
-		val fireMode: FireMode,
-		val ammoCapacity: Float,
-		val sprintTime: Float,
-		val adsTime: Float,
-		val rpm: Float,
-		val damage: Float,
-		val ammoSpeed: Float,
-		val armorIgnorePercent: Float,
-		val headShotMultiplier: Float,
-		val hipfireInaccuracy: Float,
-		val aimInaccuracy: Float,
-		val recoilPitch: Float,
-		val recoilYaw: Float,
-		val weight: Float,
-	)
-
-	private data class StatRow(
-		val label: String,
-		val base: Float,
-		val current: Float,
-		val maxValue: Float,
-		val lowerIsBetter: Boolean,
-		val unit: String,
-	)
-
 	private data class RefitCandidate(
 		val stack: ItemStack,
+		/** 背包槽位；为空时是原厂（OEM）配件，不消耗物品，由服务端生成 */
 		val inventorySlotIndex: Int? = null,
-		/** 原厂（OEM）配件：不消耗物品，由服务端生成 */
-		val virtualOem: Boolean = false,
 	)
 
 	private interface RefitTooltipButton {
@@ -1336,13 +1024,14 @@ internal class GunRefitScreen : GuiScreen() {
 				return
 			}
 			hovered = contains(mouseX, mouseY)
-			val fill = if (hovered) 0xAF303030.toInt() else 0xAF222222.toInt()
-			drawRect(x, y, x + width, y + height, fill)
-			val border = if (hovered) 0xFFF3EFE0.toInt() else 0xFF5A5A5A.toInt()
-			drawHorizontalLine(x, x + width - 1, y, border)
-			drawHorizontalLine(x, x + width - 1, y + height - 1, border)
-			drawVerticalLine(x, y, y + height - 1, border)
-			drawVerticalLine(x + width - 1, y, y + height - 1, border)
+			drawRect(x, y, x + width, y + height, 0xAF222222.toInt())
+			if (hovered) {
+				val border = 0xFFF3EFE0.toInt()
+				drawHorizontalLine(x, x + width - 1, y, border)
+				drawHorizontalLine(x, x + width - 1, y + height - 1, border)
+				drawVerticalLine(x, y, y + height - 1, border)
+				drawVerticalLine(x + width - 1, y, y + height - 1, border)
+			}
 			TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, displayString, x + width / 2, y + (height - 8) / 2, 0xF3EFE0)
 		}
 
@@ -1391,14 +1080,14 @@ internal class GunRefitScreen : GuiScreen() {
 		override fun contains(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
 	}
 
+	/** 上游 LaserColorSlider（ForgeSlider）：原版样式滑块，步长 0.01，中间显示数值 */
 	private inner class ColorSliderButton(
 		id: Int,
 		x: Int,
 		y: Int,
-		width: Int,
 		value: Double,
 		private val onValueChanged: () -> Unit,
-	) : GuiButton(id, x, y, width, 12, "") {
+	) : GuiButton(id, x, y, 120, 16, "") {
 		var sliderValue: Double = value.coerceIn(0.0, 1.0)
 			private set
 		private var dragging: Boolean = false
@@ -1408,9 +1097,16 @@ internal class GunRefitScreen : GuiScreen() {
 				return
 			}
 			hovered = contains(mouseX, mouseY)
-			drawRect(x, y + 5, x + width, y + 7, 0x66FFFFFF)
-			val knobX = x + (sliderValue * (width - 6)).roundToInt()
-			drawRect(knobX, y + 2, knobX + 6, y + 10, if (hovered || dragging) 0xFFF3EFE0.toInt() else 0xFFAAAAAA.toInt())
+			if (dragging) {
+				updateValue(mouseX)
+			}
+			GlStateManager.color(1f, 1f, 1f, 1f)
+			GuiUtils.drawContinuousTexturedBox(BUTTON_TEXTURES, x, y, 0, 46, width, height, 200, 20, 2, 3, 2, 2, zLevel)
+			val handleV = if (hovered || dragging) 86 else 66
+			val handleX = x + (sliderValue * (width - HANDLE_WIDTH)).toInt()
+			GuiUtils.drawContinuousTexturedBox(BUTTON_TEXTURES, handleX, y, 0, handleV, HANDLE_WIDTH, height, 200, 20, 2, 3, 2, 2, zLevel)
+			val text = String.format(Locale.ROOT, "%.2f", sliderValue)
+			TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, text, x + width / 2, y + (height - 8) / 2, 0xFFFFFF)
 		}
 
 		override fun mousePressed(mc: Minecraft, mouseX: Int, mouseY: Int): Boolean {
@@ -1420,13 +1116,6 @@ internal class GunRefitScreen : GuiScreen() {
 				updateValue(mouseX)
 			}
 			return pressed
-		}
-
-		override fun mouseDragged(mc: Minecraft, mouseX: Int, mouseY: Int) {
-			if (visible && dragging) {
-				updateValue(mouseX)
-			}
-			super.mouseDragged(mc, mouseX, mouseY)
 		}
 
 		override fun mouseReleased(mouseX: Int, mouseY: Int) {
@@ -1442,7 +1131,11 @@ internal class GunRefitScreen : GuiScreen() {
 		}
 
 		private fun updateValue(mouseX: Int) {
-			setSliderValue((mouseX - x).toDouble() / (width - 6).toDouble())
+			val raw = (mouseX - (x + HANDLE_WIDTH / 2)).toDouble() / (width - HANDLE_WIDTH).toDouble()
+			val snapped = Math.round(raw.coerceIn(0.0, 1.0) * 100.0) / 100.0
+			if (snapped != sliderValue) {
+				setSliderValue(snapped)
+			}
 		}
 
 		private fun contains(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
@@ -1465,23 +1158,15 @@ internal class GunRefitScreen : GuiScreen() {
 		private const val SLOT_ICON_DRAW_SIZE: Int = 14
 		private const val SLOT_ICON_TEXTURE_WIDTH: Int = SLOT_ICON_UV_SIZE * 7
 
-		private const val TACZ_WORKBENCH_TOTAL_WIDTH: Int = 344
-		private const val TACZ_WORKBENCH_TOTAL_HEIGHT: Int = 187
-		private const val TACZ_WORKBENCH_SIDE_WIDTH: Int = 134
-		private const val TACZ_WORKBENCH_MAIN_WIDTH: Int = 208
-		private const val TACZ_WORKBENCH_MAIN_HEIGHT: Int = 160
-		private const val TACZ_WORKBENCH_MAIN_OFFSET_X: Int = 136
-		private const val TACZ_WORKBENCH_MAIN_OFFSET_Y: Int = 27
+		private const val PANEL_LEFT: Int = 11
+		private const val PANEL_TOP: Int = 11
+		private const val PANEL_WIDTH: Int = 288
+		private const val DIAGRAM_BAR_WIDTH: Int = 120
+		private const val DIAGRAM_TEXT_COLOR: Int = 0xCCCCCC
+		private const val HANDLE_WIDTH: Int = 8
 
-		private const val UI_MARGIN: Int = 16
-		private const val TOP_BAR_TOP: Int = 16
-		private const val TOP_BAR_BOTTOM: Int = 42
 		private const val SLOT_BAR_Y: Int = 10
 		private const val SLOT_BAR_RIGHT_MARGIN: Int = 12
-		private const val ATTACH_PANEL_TOP: Int = 46
-		private const val ATTACH_PANEL_BOTTOM_MARGIN: Int = 24
-		private const val ATTACHMENT_PANEL_WIDTH: Int = 220
-		private const val STATS_PANEL_WIDTH: Int = 320
 
 		private val SLOT_DISPLAY_ORDER: List<AttachmentType> = listOf(
 			AttachmentType.SCOPE,
@@ -1492,8 +1177,6 @@ internal class GunRefitScreen : GuiScreen() {
 			AttachmentType.EXTENDED_MAG,
 		)
 
-		private val TACZ_WORKBENCH_MAIN_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/gun_smith_table.png")
-		private val TACZ_WORKBENCH_SIDE_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/gun_smith_table_side.png")
 		private val TACZ_REFIT_SLOT_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/refit_slot.png")
 		private val TACZ_REFIT_SLOT_ICONS_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/refit_slot_icons.png")
 		private val TACZ_REFIT_TURN_PAGE_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/refit_turn_page.png")

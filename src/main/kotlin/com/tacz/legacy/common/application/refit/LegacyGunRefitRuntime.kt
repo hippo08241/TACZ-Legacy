@@ -59,27 +59,6 @@ internal object LegacyGunRefitRuntime {
         }
     }
 
-    fun compatibleCreativeAttachments(
-        gunStack: ItemStack,
-        selectedType: AttachmentType,
-    ): List<ItemStack> {
-        if (selectedType == AttachmentType.NONE) {
-            return emptyList()
-        }
-        val iGun = IGun.getIGunOrNull(gunStack) ?: return emptyList()
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        return TACZGunPackPresentation.sortedAttachments(snapshot)
-            .asSequence()
-            .filter { attachment -> AttachmentType.fromSerializedName(attachment.index.type) == selectedType }
-            .map { attachment ->
-                ItemStack(LegacyItems.ATTACHMENT).apply {
-                    LegacyItems.ATTACHMENT.setAttachmentId(this, attachment.id)
-                }
-            }
-            .filter { attachmentStack -> iGun.allowAttachment(gunStack, attachmentStack) }
-            .toList()
-    }
-
     /**
      * 改装界面里可直接装上的原厂（OEM）配件（上游 GunRefitScreen.getVirtualOemAttachments）。
      * 已在背包候选里出现的、当前已装上的、以及不被允许的配件不列出；按配件 sort 排序。

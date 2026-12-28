@@ -501,7 +501,8 @@ internal object FocusedSmokeClientHooks {
             refitPropertiesToggleTriggered = true
             val hidden = refitScreen.triggerFocusedSmokeToggleProperties()
             TACZLegacy.logger.info("[FocusedSmoke] REFIT_PROPERTIES_TOGGLE hidden={}", hidden)
-            val restored = refitScreen.triggerFocusedSmokeToggleProperties()
+            // 有停留时间时保持属性图展开，便于截图检查
+            val restored = if (refitHoldMs > 0L) hidden else refitScreen.triggerFocusedSmokeToggleProperties()
             TACZLegacy.logger.info("[FocusedSmoke] REFIT_PROPERTIES_TOGGLE hidden={}", restored)
         }
         if (!refitFocusTriggered && elapsedMs() >= REFIT_FOCUS_DELAY_MS) {
