@@ -97,8 +97,15 @@ public class ServerMessageSound() : IMessage {
                     fallbackDisplayId ?: message.gunDisplayId
                 }
                 val display = TACZClientAssetManager.getGunDisplayInstance(displayId) ?: return@addScheduledTask
-                val soundId = display.getSound(message.soundName) ?: return@addScheduledTask
-                GunSoundPlayManager.playNetworkSound(entity, soundId, message.volume, message.pitch, message.distance)
+                val sound = display.getSoundData(message.soundName) ?: return@addScheduledTask
+                val random = entity.world.rand
+                GunSoundPlayManager.playNetworkSound(
+                    entity,
+                    sound.sound,
+                    sound.resolveVolume(random, message.volume),
+                    sound.resolvePitch(random, message.pitch),
+                    message.distance,
+                )
             }
             return null
         }

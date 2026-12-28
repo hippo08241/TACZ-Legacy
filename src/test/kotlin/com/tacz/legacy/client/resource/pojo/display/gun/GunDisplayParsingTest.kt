@@ -88,8 +88,61 @@ class GunDisplayParsingTest {
         val display = gson.fromJson(json, GunDisplay::class.java)
         assertNotNull(display.sounds)
         assertEquals(2, display.sounds!!.size)
-        assertEquals(ResourceLocation("tacz", "gun/sound/test_shoot"), display.sounds!!["shoot"])
-        assertEquals(ResourceLocation("tacz", "gun/sound/test_reload"), display.sounds!!["reload_norm"])
+        assertEquals(ResourceLocation("tacz", "gun/sound/test_shoot"), display.sounds!!["shoot"]!!.sound)
+        assertEquals(ResourceLocation("tacz", "gun/sound/test_reload"), display.sounds!!["reload_norm"]!!.sound)
+        assertNull(display.sounds!!["shoot"]!!.volume)
+    }
+
+    @Test
+    fun `parse 1_2_0 sound objects with volume pitch and random ranges`() {
+        val json = """
+        {
+          "sounds": {
+            "shoot": {"id": "minecraft:entity.cat.ambient", "volume": 0.8, "pitch": 1.2, "volume_random_range": 0.1, "pitch_random_range": 0.05},
+            "reload_empty": {"id": "tacz:ak47/ak47_reload_empty"},
+            "inspect": "tacz:ak47/ak47_inspect"
+          }
+        }
+        """.trimIndent()
+
+        val sounds = gson.fromJson(json, GunDisplay::class.java).sounds!!
+        val shoot = sounds["shoot"]!!
+        assertEquals(ResourceLocation("minecraft", "entity.cat.ambient"), shoot.sound)
+        assertEquals(0.8f, shoot.volume!!, 1e-6f)
+        assertEquals(1.2f, shoot.pitch!!, 1e-6f)
+        assertEquals(0.1f, shoot.volumeRandomRange, 1e-6f)
+        assertEquals(0.05f, shoot.pitchRandomRange, 1e-6f)
+        assertNull(sounds["reload_empty"]!!.volume)
+        assertEquals(ResourceLocation("tacz", "ak47/ak47_inspect"), sounds["inspect"]!!.sound)
+    }
+
+    @Test
+    fun `sound object validation matches upstream`() {
+        for (bad in listOf("""{"volume": 1}""", """{"id": "a:b", "volume": -1}""", """{"id": "a:b", "pitch": 0}""",
+            """{"id": "a:b", "pitch_random_range": -0.1}""", "3")) {
+            val result = runCatching { gson.fromJson("""{"sounds": {"shoot": $bad}}""", GunDisplay::class.java) }
+            assertTrue("should reject $bad", result.isFailure)
+        }
+    }
+
+    @Test
+    fun `sound data resolves volume and pitch like upstream`() {
+        val random = java.util.Random(7)
+        val plain = com.tacz.legacy.client.resource.pojo.display.SoundData.of(ResourceLocation("tacz", "x"))
+        assertEquals(0.8f, plain.resolveVolume(random, 0.8f), 0f)
+        assertEquals(0.95f, plain.resolvePitch(random, 0.95f), 0f)
+        val ranged = com.tacz.legacy.client.resource.pojo.display.SoundData.of(ResourceLocation("tacz", "x"), 0.5f, 1.5f, 0.2f, 0.1f)
+        repeat(50) {
+            val volume = ranged.resolveVolume(random, 0.8f)
+            val pitch = ranged.resolvePitch(random, 0.9f)
+            assertTrue(volume in 0.3f..0.7f)
+            assertTrue(pitch in 1.4f..1.6f)
+        }
+        val negative = com.tacz.legacy.client.resource.pojo.display.SoundData.of(ResourceLocation("tacz", "x"), 0.05f, 0.01f, 0.5f, 0.5f)
+        repeat(50) {
+            assertTrue(negative.resolveVolume(random, 1f) >= 0f)
+            assertTrue(negative.resolvePitch(random, 1f) > 0f)
+        }
     }
 
     @Test

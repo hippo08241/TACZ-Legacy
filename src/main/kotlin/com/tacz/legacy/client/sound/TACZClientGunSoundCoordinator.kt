@@ -2,6 +2,7 @@ package com.tacz.legacy.client.sound
 
 import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.resource.GunDisplayInstance
+import com.tacz.legacy.client.resource.pojo.display.SoundData
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.sound.SoundManager
@@ -33,7 +34,7 @@ internal object TACZClientGunSoundCoordinator {
     internal fun playShootSound(entity: Entity, display: GunDisplayInstance?, gunData: GunCombatData) {
         playFireSound(
             entity = entity,
-            soundId = display?.getSound(SoundManager.SHOOT_SOUND),
+            sound = display?.getSoundData(SoundManager.SHOOT_SOUND),
             volume = 0.8f,
             pitch = randomizedPitch(entity),
             distance = (LegacyConfigManager.common.defaultGunFireSoundDistance * gunData.fireSoundMultiplier)
@@ -45,7 +46,7 @@ internal object TACZClientGunSoundCoordinator {
     internal fun playSilenceSound(entity: Entity, display: GunDisplayInstance?, gunData: GunCombatData) {
         playFireSound(
             entity = entity,
-            soundId = display?.getSound(SoundManager.SILENCE_SOUND),
+            sound = display?.getSoundData(SoundManager.SILENCE_SOUND),
             volume = 0.6f,
             pitch = randomizedPitch(entity),
             distance = (LegacyConfigManager.common.defaultGunSilenceSoundDistance * gunData.silenceSoundMultiplier)
@@ -58,9 +59,9 @@ internal object TACZClientGunSoundCoordinator {
         if (!drySoundTrack) {
             return
         }
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(SoundManager.DRY_FIRE_SOUND),
+            display?.getSoundData(SoundManager.DRY_FIRE_SOUND),
             1.0f,
             randomizedPitch(entity),
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -69,9 +70,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playReloadSound(entity: Entity, display: GunDisplayInstance?, noAmmo: Boolean) {
-        tmpSoundInstance = GunSoundPlayManager.playClientSound(
+        tmpSoundInstance = play(
             entity,
-            display?.getSound(if (noAmmo) SoundManager.RELOAD_EMPTY_SOUND else SoundManager.RELOAD_TACTICAL_SOUND),
+            display?.getSoundData(if (noAmmo) SoundManager.RELOAD_EMPTY_SOUND else SoundManager.RELOAD_TACTICAL_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -79,9 +80,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playInspectSound(entity: Entity, display: GunDisplayInstance?, noAmmo: Boolean) {
-        tmpSoundInstance = GunSoundPlayManager.playClientSound(
+        tmpSoundInstance = play(
             entity,
-            display?.getSound(if (noAmmo) SoundManager.INSPECT_EMPTY_SOUND else SoundManager.INSPECT_SOUND),
+            display?.getSoundData(if (noAmmo) SoundManager.INSPECT_EMPTY_SOUND else SoundManager.INSPECT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -89,9 +90,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playBoltSound(entity: Entity, display: GunDisplayInstance?) {
-        tmpSoundInstance = GunSoundPlayManager.playClientSound(
+        tmpSoundInstance = play(
             entity,
-            display?.getSound(SoundManager.BOLT_SOUND),
+            display?.getSoundData(SoundManager.BOLT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -99,9 +100,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playDrawSound(entity: Entity, display: GunDisplayInstance?) {
-        tmpSoundInstance = GunSoundPlayManager.playClientSound(
+        tmpSoundInstance = play(
             entity,
-            display?.getSound(SoundManager.DRAW_SOUND),
+            display?.getSoundData(SoundManager.DRAW_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -109,9 +110,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playPutAwaySound(entity: Entity, display: GunDisplayInstance?) {
-        tmpSoundInstance = GunSoundPlayManager.playClientSound(
+        tmpSoundInstance = play(
             entity,
-            display?.getSound(SoundManager.PUT_AWAY_SOUND),
+            display?.getSoundData(SoundManager.PUT_AWAY_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -125,9 +126,9 @@ internal object TACZClientGunSoundCoordinator {
             GunAnimationConstant.INPUT_BAYONET_STOCK -> SoundManager.MELEE_STOCK
             else -> SoundManager.MELEE_PUSH
         }
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(key),
+            display?.getSoundData(key),
             1.0f,
             randomizedPitch(entity),
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -135,9 +136,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playFireSelectSound(entity: Entity, display: GunDisplayInstance?) {
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(SoundManager.FIRE_SELECT),
+            display?.getSoundData(SoundManager.FIRE_SELECT),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -145,9 +146,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playHeadHitSound(entity: Entity, display: GunDisplayInstance?) {
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(SoundManager.HEAD_HIT_SOUND),
+            display?.getSoundData(SoundManager.HEAD_HIT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -155,9 +156,9 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playFleshHitSound(entity: Entity, display: GunDisplayInstance?) {
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(SoundManager.FLESH_HIT_SOUND),
+            display?.getSoundData(SoundManager.FLESH_HIT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -165,17 +166,32 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playKillSound(entity: Entity, display: GunDisplayInstance?) {
-        GunSoundPlayManager.playClientSound(
+        play(
             entity,
-            display?.getSound(SoundManager.KILL_SOUND),
+            display?.getSoundData(SoundManager.KILL_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
         )
     }
 
-    private fun playFireSound(entity: Entity, soundId: net.minecraft.util.ResourceLocation?, volume: Float, pitch: Float, distance: Int) {
-        GunSoundPlayManager.playClientSound(entity, soundId, volume, pitch, distance)
+    private fun playFireSound(entity: Entity, sound: SoundData?, volume: Float, pitch: Float, distance: Int) {
+        play(entity, sound, volume, pitch, distance)
+    }
+
+    /** 上游 playClientSound(entity, SoundData, ...)：显示文件里的响度/音调设置覆盖默认值，再加随机范围。 */
+    private fun play(entity: Entity, sound: SoundData?, volume: Float, pitch: Float, distance: Int): TACZClientSoundHandle? {
+        if (sound == null) {
+            return null
+        }
+        val random = entity.world.rand
+        return GunSoundPlayManager.playClientSound(
+            entity,
+            sound.sound,
+            sound.resolveVolume(random, volume),
+            sound.resolvePitch(random, pitch),
+            distance,
+        )
     }
 
     private fun randomizedPitch(entity: Entity): Float = 0.9f + entity.world.rand.nextFloat() * 0.125f

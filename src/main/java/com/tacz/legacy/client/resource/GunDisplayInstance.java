@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.resource;
 
+import com.tacz.legacy.client.resource.pojo.display.SoundData;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tacz.legacy.TACZLegacy;
@@ -49,7 +50,7 @@ public class GunDisplayInstance {
     private @Nullable LodModel lodModel;
     private @Nullable LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
     private @Nullable LuaTable stateMachineParam;
-    private Map<String, ResourceLocation> sounds = Maps.newHashMap();
+    private Map<String, SoundData> sounds = Maps.newHashMap();
     private @Nullable GunTransform transform;
     private @Nullable ShellEjection shellEjection;
     private ResourceLocation modelTexture;
@@ -193,14 +194,26 @@ public class GunDisplayInstance {
         }
     }
 
+    /** 上游 1.2.0：显示文件写了音效时，缺少的默认音效（空击、切换模式、命中、击杀、近战）用模组自带音效补上。 */
     private void checkSounds(GunDisplay display) {
-        Map<String, ResourceLocation> soundMaps = display.getSounds();
-        if (soundMaps != null && !soundMaps.isEmpty()) {
-            soundMaps.putIfAbsent(SoundManager.HEAD_HIT_SOUND, new ResourceLocation(TACZLegacy.MOD_ID, SoundManager.HEAD_HIT_SOUND));
-            soundMaps.putIfAbsent(SoundManager.FLESH_HIT_SOUND, new ResourceLocation(TACZLegacy.MOD_ID, SoundManager.FLESH_HIT_SOUND));
-            soundMaps.putIfAbsent(SoundManager.KILL_SOUND, new ResourceLocation(TACZLegacy.MOD_ID, SoundManager.KILL_SOUND));
-            sounds.putAll(soundMaps);
+        sounds = Maps.newHashMap();
+        Map<String, SoundData> soundMaps = display.getSounds();
+        if (soundMaps == null || soundMaps.isEmpty()) {
+            return;
         }
+        sounds.putAll(soundMaps);
+        sounds.putIfAbsent(SoundManager.DRY_FIRE_SOUND, defaultSound(SoundManager.DRY_FIRE_SOUND));
+        sounds.putIfAbsent(SoundManager.FIRE_SELECT, defaultSound(SoundManager.FIRE_SELECT));
+        sounds.putIfAbsent(SoundManager.HEAD_HIT_SOUND, defaultSound(SoundManager.HEAD_HIT_SOUND));
+        sounds.putIfAbsent(SoundManager.FLESH_HIT_SOUND, defaultSound(SoundManager.FLESH_HIT_SOUND));
+        sounds.putIfAbsent(SoundManager.KILL_SOUND, defaultSound(SoundManager.KILL_SOUND));
+        sounds.putIfAbsent(SoundManager.MELEE_BAYONET, defaultSound("melee_bayonet/melee_bayonet_01"));
+        sounds.putIfAbsent(SoundManager.MELEE_STOCK, defaultSound("melee_stock/melee_stock_01"));
+        sounds.putIfAbsent(SoundManager.MELEE_PUSH, defaultSound("melee_stock/melee_stock_02"));
+    }
+
+    private static SoundData defaultSound(String path) {
+        return SoundData.of(new ResourceLocation(TACZLegacy.MOD_ID, path));
     }
 
     private void checkTransform(GunDisplay display) {
@@ -285,12 +298,20 @@ public class GunDisplayInstance {
         return stateMachineParam;
     }
 
+    /** 音效 id（不含响度/音调设置）。 */
     @Nullable
     public ResourceLocation getSound(String name) {
+        SoundData data = sounds.get(name);
+        return data == null ? null : data.getSound();
+    }
+
+    /** 上游 getSounds(name)：带响度/音调设置的音效。 */
+    @Nullable
+    public SoundData getSoundData(String name) {
         return sounds.get(name);
     }
 
-    public Map<String, ResourceLocation> getSounds() {
+    public Map<String, SoundData> getSounds() {
         return sounds;
     }
 

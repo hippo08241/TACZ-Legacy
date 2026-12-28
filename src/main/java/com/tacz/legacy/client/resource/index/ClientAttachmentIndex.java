@@ -48,6 +48,7 @@ public class ClientAttachmentIndex {
     private float[] viewsFov;
     @Nullable
     private LaserConfig laserConfig;
+    private java.util.Map<String, com.tacz.legacy.client.resource.pojo.display.SoundData> sounds = java.util.Collections.emptyMap();
 
     private ClientAttachmentIndex() {
     }
@@ -68,6 +69,9 @@ public class ClientAttachmentIndex {
         index.fov = display.getFov();
         index.viewsFov = normalizeViewsFov(display.getViewsFov(), index.views.length, index.fov);
         index.laserConfig = display.getLaserConfig();
+        if (display.getSounds() != null) {
+            index.sounds = new java.util.HashMap<>(display.getSounds());
+        }
         index.attachmentModel = loadAttachmentModel(display.getModel(), assets, index.scope, index.sight);
         checkTextShow(display, index.attachmentModel);
         index.lodModel = loadLodModel(display.getAttachmentLod(), assets, index.scope, index.sight);
@@ -218,6 +222,11 @@ public class ClientAttachmentIndex {
 
     public int[] getViews() {
         return Arrays.copyOf(views, views.length);
+    }
+
+    /** 部件音效（install / uninstall 等）。 */
+    public java.util.Map<String, com.tacz.legacy.client.resource.pojo.display.SoundData> getSounds() {
+        return sounds;
     }
 
     public boolean isScope() {

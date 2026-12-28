@@ -6,6 +6,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.sound.SoundManager
 import io.netty.buffer.ByteBuf
 import net.minecraft.client.Minecraft
+import com.tacz.legacy.client.resource.pojo.display.SoundData
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.common.network.ByteBufUtils
 import net.minecraftforge.fml.common.network.simpleimpl.IMessage
@@ -41,14 +42,21 @@ public class ServerMessageGunUnload() : IMessage {
             mc.addScheduledTask {
                 val player = mc.player ?: return@addScheduledTask
                 val display = TACZClientAssetManager.getGunDisplayInstance(ResourceLocation(message.gunDisplayId))
-                val sound = display?.getSound(SoundManager.UNLOAD_SOUND) ?: DEFAULT_UNLOAD_SOUND
-                GunSoundPlayManager.playNetworkSound(player, sound, 1.0f, 1.0f, LegacyConfigManager.common.defaultGunOtherSoundDistance)
+                val sound = display?.getSoundData(SoundManager.UNLOAD_SOUND) ?: DEFAULT_UNLOAD_SOUND
+                val random = player.world.rand
+                GunSoundPlayManager.playNetworkSound(
+                    player,
+                    sound.sound,
+                    sound.resolveVolume(random, 1.0f),
+                    sound.resolvePitch(random, 1.0f),
+                    LegacyConfigManager.common.defaultGunOtherSoundDistance,
+                )
             }
             return null
         }
     }
 
     private companion object {
-        private val DEFAULT_UNLOAD_SOUND = ResourceLocation("tacz", "attachments/attachment_general_uninstall")
+        private val DEFAULT_UNLOAD_SOUND = SoundData.of(ResourceLocation("tacz", "attachments/attachment_general_uninstall"))
     }
 }

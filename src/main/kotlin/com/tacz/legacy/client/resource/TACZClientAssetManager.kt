@@ -420,9 +420,9 @@ internal object TACZClientAssetManager {
                 val display = DISPLAY_GSON.fromJson(def.raw, GunDisplay::class.java)
                 display.init()
                 gunDisplays[id] = display
-                display.sounds?.forEach { (soundKey, soundId) ->
-                    registerSoundReference(soundId, sourceType = "gun-display", ownerId = id, key = soundKey)
-                    registerSoundReference(soundId, sourceType = "server-sound", ownerId = id, key = soundKey)
+                display.sounds?.forEach { (soundKey, sound) ->
+                    registerSoundReference(sound.sound, sourceType = "gun-display", ownerId = id, key = soundKey)
+                    registerSoundReference(sound.sound, sourceType = "server-sound", ownerId = id, key = soundKey)
                 }
             } catch (e: Exception) {
                 TACZLegacy.logger.warn(MARKER, "Failed to parse gun display: {}", id, e)
@@ -510,8 +510,8 @@ internal object TACZClientAssetManager {
                 val display = DISPLAY_GSON.fromJson(def.raw, AttachmentDisplay::class.java)
                 display.init()
                 attachmentDisplays[id] = display
-                display.sounds?.forEach { (soundKey, soundId) ->
-                    registerSoundReference(soundId, sourceType = "attachment-display", ownerId = id, key = soundKey)
+                display.sounds?.forEach { (soundKey, sound) ->
+                    registerSoundReference(sound.sound, sourceType = "attachment-display", ownerId = id, key = soundKey)
                 }
             } catch (e: Exception) {
                 TACZLegacy.logger.warn(MARKER, "Failed to parse attachment display: {}", id, e)
