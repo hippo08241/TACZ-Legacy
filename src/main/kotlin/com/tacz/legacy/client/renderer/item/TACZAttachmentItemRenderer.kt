@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.block.model.ItemCameraTransforms
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer
 import net.minecraft.item.ItemStack
+import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 
@@ -43,6 +44,20 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
         val display: AttachmentDisplay = TACZClientAssetManager.getAttachmentDisplay(displayId) ?: return
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
+        if (transformType == TransformType.FIXED) {
+            // 上游 attachment.json 的 fixed 变换：绕物品中心转 180°（1.12 的 handlePerspective 在 FIXED 下忽略 JSON 变换）
+            GlStateManager.pushMatrix()
+            GlStateManager.translate(0.5f, 0.5f, 0.5f)
+            GlStateManager.rotate(180f, 0f, 1f, 0f)
+            GlStateManager.translate(-0.5f, -0.5f, -0.5f)
+            render(display, attachmentId, transformType)
+            GlStateManager.popMatrix()
+        } else {
+            render(display, attachmentId, transformType)
+        }
+    }
+
+    private fun render(display: AttachmentDisplay, attachmentId: ResourceLocation, transformType: TransformType) {
 
         // 展示框与工作台预览（FIXED）和上游一样渲染 3D 模型，其余展示场合用平面图标
         if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) && transformType != TransformType.FIXED) {

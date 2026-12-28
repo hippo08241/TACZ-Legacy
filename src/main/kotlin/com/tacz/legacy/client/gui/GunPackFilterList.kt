@@ -6,6 +6,7 @@ import net.minecraft.client.audio.PositionedSoundRecord
 import net.minecraft.client.gui.FontRenderer
 import net.minecraft.client.gui.Gui
 import net.minecraft.client.gui.GuiTextField
+import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.resources.I18n
 import net.minecraft.init.SoundEvents
 import net.minecraftforge.fml.relauncher.Side
@@ -156,11 +157,16 @@ internal class GunPackFilterList(
         if (y + BOX_SIZE < top || y > top + HEIGHT) {
             return
         }
-        Gui.drawRect(x, y, x + BOX_SIZE, y + BOX_SIZE, 0xFFA0A0A0.toInt())
-        Gui.drawRect(x + 1, y + 1, x + BOX_SIZE - 1, y + BOX_SIZE - 1, 0xFF000000.toInt())
+        // 上游复选框是 20x20 的图缩小一半，线条只有半个像素宽
+        GlStateManager.pushMatrix()
+        GlStateManager.translate(x.toFloat(), y.toFloat(), 0f)
+        GlStateManager.scale(0.5f, 0.5f, 1f)
+        Gui.drawRect(0, 0, BOX_SIZE * 2, BOX_SIZE * 2, 0xFF000000.toInt())
+        Gui.drawRect(1, 1, BOX_SIZE * 2 - 1, BOX_SIZE * 2 - 1, 0xFF2C2C2C.toInt())
         if (checked) {
-            CHECK_MARK.forEach { (dx, dy) -> Gui.drawRect(x + dx, y + dy, x + dx + 1, y + dy + 2, 0xFFE0E0E0.toInt()) }
+            CHECK_MARK.forEach { (row, start, end) -> Gui.drawRect(start, row, end, row + 1, 0xFFFFFFFF.toInt()) }
         }
+        GlStateManager.popMatrix()
         TACZAsciiFontHelper.drawStringWithShadow(font, label, (x + 24).toFloat(), (y + 1).toFloat(), TEXT_COLOR)
     }
 
@@ -183,6 +189,11 @@ internal class GunPackFilterList(
         /** 搜索框、按手持物品、全选 */
         const val FIXED_ROWS: Int = 3
         const val TEXT_COLOR: Int = 0xE0E0E0
-        val CHECK_MARK: List<Pair<Int, Int>> = listOf(2 to 4, 3 to 5, 4 to 6, 5 to 5, 6 to 3, 7 to 2)
+
+        /** 对勾：行、起点、终点（半像素） */
+        val CHECK_MARK: List<Triple<Int, Int, Int>> = listOf(
+            Triple(7, 15, 17), Triple(8, 13, 16), Triple(9, 12, 14), Triple(10, 4, 5), Triple(10, 11, 13),
+            Triple(11, 5, 7), Triple(11, 10, 12), Triple(12, 6, 8), Triple(12, 9, 11), Triple(13, 7, 10), Triple(14, 8, 10),
+        )
     }
 }

@@ -3,6 +3,7 @@ package com.tacz.legacy.client.model;
 import com.tacz.legacy.client.model.bedrock.BedrockCubePerFace;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
 import com.tacz.legacy.client.resource.pojo.model.FaceUVsItem;
+import net.minecraft.client.renderer.GlStateManager;
 
 /**
  * A simple flat-quad model used for GUI slot rendering of ammo/attachment items.
@@ -26,6 +27,9 @@ public class SlotModel {
      * Render the flat quad. Caller must bind texture and set up GL state.
      */
     public void render() {
+        // 上游用不剔除背面的 entityTranslucent：旋转预览、展示框与掉落物会看到图标的背面
+        GlStateManager.disableCull();
         bone.render();
+        GlStateManager.enableCull();
     }
 }

@@ -42,11 +42,6 @@ public final class BeamRenderer {
     public static final ResourceLocation LASER_BEAM_TEXTURE = new ResourceLocation(TACZLegacy.MOD_ID, "textures/entity/beam.png");
     private static final LaserConfig DEFAULT_LASER_CONFIG = new LaserConfig();
     private static final float VIEW_OFFSET_SCALE = 0.99975586F;
-    private static final float DEPTH_BIAS_FACTOR = -1.0F;
-    private static final float DEPTH_BIAS_UNITS = -10.0F;
-    private static final float MIN_HANDHELD_RENDER_WIDTH = 0.03F;
-    private static final float HANDHELD_CORE_LINE_WIDTH = 3.5F;
-    private static final int HANDHELD_CORE_LINE_END_ALPHA = 192;
     private static final FloatBuffer MODEL_VIEW_BUFFER = BufferUtils.createFloatBuffer(16);
     private static final FloatBuffer PROJECTION_BUFFER = BufferUtils.createFloatBuffer(16);
     private static final IntBuffer VIEWPORT_BUFFER = BufferUtils.createIntBuffer(16);
@@ -115,8 +110,7 @@ public final class BeamRenderer {
         LaserConfig laserConfig = getLaserConfig(stack);
         float length = context.isFirstPerson() ? laserConfig.getLength() : laserConfig.getLengthThird();
         float width = context.isFirstPerson() ? laserConfig.getWidth() : laserConfig.getWidthThird();
-        float renderWidth = getRenderableWidth(context, width);
-        if (length <= 0.0f || renderWidth <= 0.0f) {
+        if (length <= 0.0f || width <= 0.0f) {
             return;
         }
 
@@ -136,18 +130,14 @@ public final class BeamRenderer {
                 bedrockPart.translateAndRotateAndScale();
             }
 
-            // Upstream uses VIEW_OFFSET_Z_LAYERING so the beam is not swallowed by
-            // coplanar/self-occluding item geometry. 1.12.2 has no RenderType
-            // layering shard, so approximate it with a tiny model-view shrink plus
-            // classic polygon offset depth bias.
-            GlStateManager.scale(VIEW_OFFSET_SCALE, VIEW_OFFSET_SCALE, VIEW_OFFSET_SCALE);
-            GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
-            GL11.glPolygonOffset(DEPTH_BIAS_FACTOR, DEPTH_BIAS_UNITS);
+            applyViewOffset();
 
             minecraft.getTextureManager().bindTexture(LASER_BEAM_TEXTURE);
             GlStateManager.disableLighting();
             GlStateManager.disableCull();
             GlStateManager.enableBlend();
+            // 1.12 默认是 GL_FLAT：整个四边形取最后一个顶点的颜色，而它的透明度是 0，光束会完全看不见
+            GlStateManager.shadeModel(GL11.GL_SMOOTH);
             GlStateManager.tryBlendFuncSeparate(
                     GlStateManager.SourceFactor.SRC_ALPHA,
                     GlStateManager.DestFactor.ONE,
@@ -159,15 +149,13 @@ public final class BeamRenderer {
             Tessellator tessellator = Tessellator.getInstance();
             BufferBuilder buffer = tessellator.getBuffer();
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-            stringVertex(-length, renderWidth, buffer, red, green, blue, fadeOut);
+            stringVertex(-length, width, buffer, red, green, blue, fadeOut);
             tessellator.draw();
-            renderVisibilityCoreLine(tessellator, context, length, red, green, blue, fadeOut);
 
-            logFocusedSmokeBeamRender(stack, context, length, renderWidth, color, fadeOut, path);
-            logFocusedSmokeBeamScreenProjection(stack, context, length, renderWidth, path);
+            logFocusedSmokeBeamRender(stack, context, length, width, color, fadeOut, path);
+            logFocusedSmokeBeamScreenProjection(stack, context, length, width, path);
         } finally {
-            GL11.glPolygonOffset(0.0F, 0.0F);
-            GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+            GlStateManager.shadeModel(GL11.GL_FLAT);
             GlStateManager.bindTexture(previousTexture);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, previousBrightnessX, previousBrightnessY);
             GlStateManager.tryBlendFuncSeparate(
@@ -182,39 +170,14 @@ public final class BeamRenderer {
         }
     }
 
-    private static float getRenderableWidth(RenderContext context, float configuredWidth) {
-        if (context.isFirstPerson() || context == RenderContext.THIRD_PERSON_RIGHT_HAND) {
-            return Math.max(configuredWidth, MIN_HANDHELD_RENDER_WIDTH);
-        }
-        return configuredWidth;
-    }
-
-    private static void renderVisibilityCoreLine(
-            Tessellator tessellator,
-            RenderContext context,
-            float length,
-            int red,
-            int green,
-            int blue,
-            boolean fadeOut
-    ) {
-        if (!(context.isFirstPerson() || context == RenderContext.THIRD_PERSON_RIGHT_HAND)) {
-            return;
-        }
-
-        float previousLineWidth = GL11.glGetFloat(GL11.GL_LINE_WIDTH);
-        GlStateManager.disableTexture2D();
-        GL11.glLineWidth(HANDHELD_CORE_LINE_WIDTH);
-        try {
-            BufferBuilder buffer = tessellator.getBuffer();
-            buffer.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-            buffer.pos(0.0D, 0.0D, 0.0D).color(red, green, blue, 255).endVertex();
-            buffer.pos(0.0D, 0.0D, -length).color(red, green, blue, fadeOut ? HANDHELD_CORE_LINE_END_ALPHA : 255).endVertex();
-            tessellator.draw();
-        } finally {
-            GL11.glLineWidth(previousLineWidth);
-            GlStateManager.enableTexture2D();
-        }
+    /** 上游 VIEW_OFFSET_Z_LAYERING：整个视图以相机为中心略微缩小，光束不会被共面的枪体挡住 */
+    private static void applyViewOffset() {
+        MODEL_VIEW_BUFFER.clear();
+        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, MODEL_VIEW_BUFFER);
+        MODEL_VIEW_BUFFER.rewind();
+        GlStateManager.loadIdentity();
+        GlStateManager.scale(VIEW_OFFSET_SCALE, VIEW_OFFSET_SCALE, VIEW_OFFSET_SCALE);
+        GlStateManager.multMatrix(MODEL_VIEW_BUFFER);
     }
 
     private static LaserConfig getLaserConfig(@Nullable ItemStack stack) {
