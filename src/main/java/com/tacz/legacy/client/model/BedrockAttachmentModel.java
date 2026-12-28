@@ -10,6 +10,7 @@ import com.tacz.legacy.client.model.bedrock.BedrockCubePerFace;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
 import com.tacz.legacy.client.model.bedrock.ModelRendererWrapper;
 import com.tacz.legacy.client.model.functional.BeamRenderer;
+import com.tacz.legacy.client.model.functional.RangefinderImpactPredictionRender;
 import com.tacz.legacy.client.model.functional.TextShowRender;
 import com.tacz.legacy.client.renderer.scope.ScopeLensRenderer;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
@@ -21,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.item.ItemStack;
@@ -53,6 +55,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
     private static final String SCOPE_VIEW_NODE = "scope_view";
     private static final String SCOPE_BODY_NODE = "scope_body";
     private static final String OCULAR_RING_NODE = "ocular_ring";
+    private static final String RANGEFINDER_IMPACT_PREDICTION_NODE = "rangefinder_impact_prediction_pos";
     private static final String DIVISION_NODE = "division";
     private static final String OCULAR_NODE = "ocular";
     private static final String OCULAR_SCOPE_NODE = "ocular_scope";
@@ -205,6 +208,10 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
     public void setTextShowList(Map<String, TextShow> textShowList) {
         textShowList.forEach((name, textShow) -> setFunctionalRenderer(name,
             bedrockPart -> new TextShowRender(this, textShow, currentGunItem)));
+        boolean hasRangefinder = textShowList.values().stream().anyMatch(textShow -> textShow.getRangefinder() != null);
+        if (hasRangefinder && modelMap.containsKey(RANGEFINDER_IMPACT_PREDICTION_NODE)) {
+            setFunctionalRenderer(RANGEFINDER_IMPACT_PREDICTION_NODE, bedrockPart -> new RangefinderImpactPredictionRender(this));
+        }
     }
 
     public void render(@Nullable ItemStack attachmentItem, @Nullable ItemStack currentGunItem) {
@@ -382,7 +389,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
         try {
             for (int i = 0; i < divisionNodePaths.size(); i++) {
                 GL11.glStencilFunc(GL11.GL_EQUAL, i + 1, 0xFF);
-                renderTempPart(divisionNodePaths.get(i));
+                renderDivision(divisionNodePaths.get(i));
             }
         } finally {
             GlStateManager.enableDepth();
@@ -430,7 +437,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
         for (int i = 0; i < ocularNodePaths.size() && i < divisionNodePaths.size(); i++) {
             if (selective && !scopeOcularFlags.get(i)) {
                 GL11.glStencilFunc(GL11.GL_EQUAL, i + 1, 0xFF);
-                renderTempPart(divisionNodePaths.get(i));
+                renderDivision(divisionNodePaths.get(i));
                 continue;
             }
             GL11.glStencilFunc(GL11.GL_EQUAL, i + 1, 0xFF);
@@ -443,7 +450,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
                 boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds);
                 logFocusedSmokeLens(i, lensBounds, applied, radius);
             }
-            renderTempPart(divisionNodePaths.get(i));
+            renderDivision(divisionNodePaths.get(i));
         }
     }
 
@@ -548,6 +555,24 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             return new Vector3f(matrix.m30(), matrix.m31(), matrix.m32());
         } finally {
             GlStateManager.popMatrix();
+        }
+    }
+
+    /**
+     * 分划及其上的文字、弹着点方框（上游 captureLensDivision）：功能渲染立即执行，留在镜片的模板范围内；
+     * 若拖到整个模型画完之后，会被镜身内部写入的深度挡住。
+     */
+    private void renderDivision(List<BedrockPart> path) {
+        List<IFunctionalRenderer> previous = delegateRenderers;
+        delegateRenderers = new ArrayList<>();
+        try {
+            renderTempPart(path);
+            int light = (int) OpenGlHelper.lastBrightnessX | ((int) OpenGlHelper.lastBrightnessY << 16);
+            for (IFunctionalRenderer renderer : delegateRenderers) {
+                renderer.render(light);
+            }
+        } finally {
+            delegateRenderers = previous;
         }
     }
 

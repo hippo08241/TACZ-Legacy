@@ -39,7 +39,17 @@ public class TextShowRender implements IFunctionalRenderer {
 
     @Override
     public void render(int light) {
-        String text = PapiManager.getTextShow(textShow.getTextKey(), gunStack);
+        // 与上游一致，只有第一人称显示模型上的文字
+        if (!BeamRenderer.getRenderContext().isFirstPerson()) {
+            return;
+        }
+        String text;
+        RangefinderManager.setCurrentConfig(textShow.getRangefinder());
+        try {
+            text = PapiManager.getTextShow(textShow.getTextKey(), gunStack);
+        } finally {
+            RangefinderManager.setCurrentConfig(null);
+        }
         if (StringUtils.isBlank(text)) {
             return;
         }

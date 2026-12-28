@@ -366,6 +366,8 @@ GRADLE_CMD=(
   "-Dtacz.focusedSmoke.tooltipPreview=${FOCUSED_SMOKE_TOOLTIP_PREVIEW:-false}"
   "-Dtacz.focusedSmoke.displayCaseTest=${FOCUSED_SMOKE_DISPLAY_CASE_TEST:-false}"
   "-Dtacz.focusedSmoke.ammoStorageGui=${FOCUSED_SMOKE_AMMO_STORAGE_GUI:-false}"
+  "-Dtacz.focusedSmoke.guiStages=${FOCUSED_SMOKE_GUI_STAGES:-}"
+  "-Dtacz.focusedSmoke.hitTargetDistance=${FOCUSED_SMOKE_HIT_TARGET_DISTANCE:-8}"
   "-Dtacz.focusedSmoke.craftPreviewRecipe=${FOCUSED_SMOKE_CRAFT_PREVIEW_RECIPE:-}"
   "-Dtacz.focusedSmoke.craftBlockId=${FOCUSED_SMOKE_CRAFT_BLOCK_ID:-}"
   "-Dtacz.focusedSmoke.scriptRecipeTest=${FOCUSED_SMOKE_SCRIPT_RECIPE_TEST:-false}"
@@ -383,6 +385,10 @@ GRADLE_CMD=(
 )
 if [[ -n "$WORLD_TIME" ]]; then
   GRADLE_CMD+=("-Dtacz.focusedSmoke.worldTime=${WORLD_TIME}")
+fi
+# 例如 "--width 1708 --height 960"：放大窗口检查细小的瞄具文字
+if [[ -n "${FOCUSED_SMOKE_CLIENT_ARGS:-}" ]]; then
+  GRADLE_CMD+=("--args=${FOCUSED_SMOKE_CLIENT_ARGS}")
 fi
 if [[ -n "$REGULAR_GUN" ]]; then
   GRADLE_CMD+=("-Dtacz.focusedSmoke.regularGun=${REGULAR_GUN}")

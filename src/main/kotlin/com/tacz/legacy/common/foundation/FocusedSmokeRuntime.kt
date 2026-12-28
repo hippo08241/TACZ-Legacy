@@ -1645,7 +1645,7 @@ internal object FocusedSmokeRuntime {
     private fun spawnHitFeedbackTarget(player: EntityPlayerMP, regularGunId: ResourceLocation) {
         val world = player.serverWorld
         val look = player.lookVec.normalize()
-        val spawnDistance = 8.0
+        val spawnDistance = System.getProperty("tacz.focusedSmoke.hitTargetDistance")?.toDoubleOrNull() ?: 8.0
         val target = EntityPigZombie(world).apply {
             setNoAI(true)
             setPosition(

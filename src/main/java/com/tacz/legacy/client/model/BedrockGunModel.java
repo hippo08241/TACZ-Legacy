@@ -15,6 +15,7 @@ import com.tacz.legacy.client.model.functional.LeftHandRender;
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender;
 import com.tacz.legacy.client.model.functional.RightHandRender;
 import com.tacz.legacy.client.model.functional.ShellRender;
+import com.tacz.legacy.client.model.functional.RangefinderImpactPredictionRender;
 import com.tacz.legacy.client.model.functional.TextShowRender;
 import com.tacz.legacy.client.resource.pojo.display.gun.ShellEjection;
 import com.tacz.legacy.client.model.listener.model.ModelAdditionalMagazineListener;
@@ -80,6 +81,7 @@ import static com.tacz.legacy.client.model.GunModelConstant.THIRD_PERSON_HAND_OR
  * visibility.
  */
 public class BedrockGunModel extends BedrockAnimatedModel {
+    private static final String RANGEFINDER_IMPACT_PREDICTION_NODE = "rangefinder_impact_prediction_pos";
     private final EnumMap<AttachmentType, List<BedrockPart>> refitAttachmentViewPath = new EnumMap<>(AttachmentType.class);
     private final EnumMap<AttachmentType, ItemStack> currentAttachmentItem = new EnumMap<>(AttachmentType.class);
     private final Set<String> adapterToRender = new HashSet<>();
@@ -202,6 +204,10 @@ public class BedrockGunModel extends BedrockAnimatedModel {
     public void setTextShowList(Map<String, TextShow> textShowList) {
         textShowList.forEach((name, textShow) ->
                 this.setFunctionalRenderer(name, bedrockPart -> new TextShowRender(this, textShow, currentGunItem)));
+        boolean hasRangefinder = textShowList.values().stream().anyMatch(textShow -> textShow.getRangefinder() != null);
+        if (hasRangefinder && modelMap.containsKey(RANGEFINDER_IMPACT_PREDICTION_NODE)) {
+            setFunctionalRenderer(RANGEFINDER_IMPACT_PREDICTION_NODE, bedrockPart -> new RangefinderImpactPredictionRender(this));
+        }
     }
 
     private void allAttachmentRender() {

@@ -26,6 +26,9 @@ public class TextShow {
     @SerializedName("text")
     private String textKey = StringUtils.EMPTY;
 
+    @SerializedName("rangefinder")
+    private Rangefinder rangefinder;
+
     private transient volatile int colorInt = 0xFFFFFF;
 
     public float getScale() {
@@ -50,6 +53,11 @@ public class TextShow {
 
     public int getTextLight() {
         return textLight;
+    }
+
+    /** 测距仪配置；不是测距文字时为 null */
+    public Rangefinder getRangefinder() {
+        return rangefinder;
     }
 
     public int getColorInt() {
