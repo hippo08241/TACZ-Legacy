@@ -67,6 +67,8 @@ internal data class ClientConfigValues(
     var renderMuzzleSmoke: Boolean = true,
     var enableExperimentalScopeLens: Boolean = true,
     var enableScopeThermal: Boolean = true,
+    var scopeThermalBlacklist: List<String> = listOf("minecraft:armor_stand"),
+    var scopeThermalWhitelist: List<String> = emptyList(),
     var gunHurtBobMultiplier: Double = 0.1,
     var disableThirdPersonOffhandAndHotbarGunRender: Boolean = false,
     var enableTaczIdInTooltip: Boolean = true,

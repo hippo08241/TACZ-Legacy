@@ -235,5 +235,6 @@ internal object LegacyConfigManager {
             blockBlacklist = server.interactKeyBlacklistBlocks,
             entityBlacklist = server.interactKeyBlacklistEntities,
         )
+        ThermalImagingConfigRead.reload(client.scopeThermalBlacklist, client.scopeThermalWhitelist)
     }
 }

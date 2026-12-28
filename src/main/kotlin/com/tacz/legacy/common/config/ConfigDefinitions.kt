@@ -88,6 +88,16 @@ internal object ConfigDefinitions {
             "Allow thermal imaging for attachments whose display selects a thermal vision mode. Disabling this uses their normal optical lens. Requires EnableExperimentalScopeLens.",
             ClientConfigValues::enableScopeThermal,
         ),
+        StringListOption(
+            "ScopeThermalBlacklist", "render",
+            "Entity IDs that never show as heat sources in thermal scopes, e.g. minecraft:armor_stand. Players are minecraft:player. Takes precedence over ScopeThermalWhitelist.",
+            ClientConfigValues::scopeThermalBlacklist,
+        ),
+        StringListOption(
+            "ScopeThermalWhitelist", "render",
+            "Non-living entity IDs that also show as heat sources in thermal scopes. Living entities are heat sources unless blacklisted.",
+            ClientConfigValues::scopeThermalWhitelist,
+        ),
         BooleanOption(
             "RenderMuzzleSmoke", "render", "Whether or not to render the renew (snowstorm particle) muzzle smoke. Disable this if translucent smoke has issues with shaders.",
             ClientConfigValues::renderMuzzleSmoke,

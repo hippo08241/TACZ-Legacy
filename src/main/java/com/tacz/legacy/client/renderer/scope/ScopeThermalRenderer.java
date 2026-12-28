@@ -9,6 +9,7 @@ import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
 import com.tacz.legacy.common.config.LegacyConfigManager;
+import com.tacz.legacy.common.config.ThermalImagingConfigRead;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -16,8 +17,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityLivingBase;
-import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
@@ -40,7 +39,7 @@ import java.util.List;
  * 上游录制本帧实体的原始绘制；1.12 没有可包装的缓冲源，这里在世界渲染末尾用原版“发光描边”同样的方式
  * （{@code RenderManager#setRenderOutlines}）把热源实体再画一遍纯白剪影到遮罩纹理里。遮罩借用场景深度缓冲
  * （只读、带深度偏移），所以墙后的实体不会显示。描边模式不画名字、阴影、火焰和盔甲/手持物品层，
- * 因此遮罩只有身体轮廓。热源规则同上游默认标签：所有生物，盔甲架除外。
+ * 因此遮罩只有身体轮廓。热源规则见 {@link ThermalImagingConfigRead}（上游的实体标签改为客户端配置的黑/白名单）。
  */
 public final class ScopeThermalRenderer {
     private static final String SHADER_ROOT = "/assets/tacz/shaders/legacy/";
@@ -133,15 +132,15 @@ public final class ScopeThermalRenderer {
         return lens != null && lens.getVisionMode().isThermal();
     }
 
-    /** 上游 ThermalImagingHelper.isHeatSource 的默认规则（黑名单只有盔甲架，白名单为空）。 */
+    /** 上游 ScopeThermalRenderer.wrap 的条件；实体类型规则见 {@link ThermalImagingConfigRead}（配置中的黑/白名单）。 */
     static boolean isHeatSource(Entity entity, Entity camera) {
-        if (!(entity instanceof EntityLivingBase) || entity instanceof EntityArmorStand) {
-            return false;
-        }
         if (entity == camera || !entity.isEntityAlive() || entity.isInvisible()) {
             return false;
         }
-        return !(entity instanceof EntityPlayer) || !((EntityPlayer) entity).isSpectator();
+        if (entity instanceof EntityPlayer && ((EntityPlayer) entity).isSpectator()) {
+            return false;
+        }
+        return ThermalImagingConfigRead.isHeatSource(entity);
     }
 
     private static boolean renderMask(float partialTicks) {
