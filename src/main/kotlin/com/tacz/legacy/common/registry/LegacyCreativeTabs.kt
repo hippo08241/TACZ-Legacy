@@ -140,6 +140,9 @@ internal object LegacyCreativeTabs {
         return arrayOf(PARTS, specificTab)
     }
 
+    /** 是否本模组的标签页 */
+    internal fun isOwnTab(tab: CreativeTabs): Boolean = tab is DynamicIconTab
+
     internal fun gunTypeForTab(tab: CreativeTabs): String? = gunTabsByType.entries.firstOrNull { it.value === tab }?.key
 
     internal fun attachmentTypeForTab(tab: CreativeTabs): AttachmentType? =

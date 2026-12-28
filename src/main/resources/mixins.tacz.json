@@ -17,7 +17,8 @@
     "client.ItemRendererMixin",
     "client.ModelBipedGunPoseMixin",
     "client.LayerHeldItemMixin",
-    "client.ActiveRenderInfoAccessor"
+    "client.ActiveRenderInfoAccessor",
+    "client.GuiContainerCreativeAccessor"
   ],
   "server": []
 }

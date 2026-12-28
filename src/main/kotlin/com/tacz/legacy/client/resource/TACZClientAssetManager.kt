@@ -291,8 +291,11 @@ internal object TACZClientAssetManager {
             attachmentDisplays = attachmentDisplays.values,
             blockDisplays = blockDisplays.values,
         )
-        // 粒子贴图随定义一起加载
-        val loadPlan = basePlan.copy(textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture })
+        // 粒子贴图随定义一起加载；枪包图标用于创造模式物品栏的枪包筛选
+        val packLogos = snapshot.packInfos.mapNotNull { (namespace, info) -> info.logoTexture(namespace) }
+        val loadPlan = basePlan.copy(
+            textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture } + packLogos,
+        )
 
         // Load assets from each pack
         for (pack in snapshot.packs.values) {

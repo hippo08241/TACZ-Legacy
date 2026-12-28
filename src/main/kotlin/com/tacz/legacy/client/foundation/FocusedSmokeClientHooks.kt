@@ -178,6 +178,7 @@ internal object FocusedSmokeClientHooks {
                 TACZLegacy.logger.info("[FocusedSmoke] GUN_SHOW_READY offhand={} slot0={}", passedPlayer.heldItemOffhand.item, passedPlayer.inventory.getStackInSlot(0).item)
             }
             step = Step.COMPLETE
+            GuiStageSmoke.tick(mc)
             // 截图模式（延长了枪口火焰显示）下不恢复“失焦暂停”，否则 Xvfb 下会立即弹出暂停菜单挡住画面
             if (java.lang.Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L) <= 50L) {
                 restorePauseOnLostFocus(mc)

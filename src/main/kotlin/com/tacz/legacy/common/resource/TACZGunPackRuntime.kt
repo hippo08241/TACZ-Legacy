@@ -51,7 +51,15 @@ internal data class TACZPackInfo(
     val date: String = "1919-08-10",
     @SerializedName("url")
     val url: String? = null,
-)
+    @SerializedName("logo")
+    val logo: String? = null,
+) {
+    /** 枪包图标的贴图位置（完整路径，上游 getLogo）；没有填命名空间时取枪包自己的 */
+    fun logoTexture(namespace: String): ResourceLocation? {
+        val raw = logo?.takeIf(String::isNotBlank) ?: return null
+        return ResourceLocation(if (':' in raw) raw else "$namespace:$raw")
+    }
+}
 
 internal data class TACZGunIndexDefinition(
     @SerializedName("name")
