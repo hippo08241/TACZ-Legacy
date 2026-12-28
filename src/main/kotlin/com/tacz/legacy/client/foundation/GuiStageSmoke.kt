@@ -1,18 +1,22 @@
 package com.tacz.legacy.client.foundation
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.gui.inventory.GuiContainerCreative
+import net.minecraft.client.settings.KeyBinding
 import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.item.ItemStack
+import net.minecraft.util.math.BlockPos
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 
@@ -21,6 +25,8 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * - creative:<标签页名>：打开创造模式物品栏的该标签页
  * - button:<序号>：点击当前界面上第几个可见的按钮
  * - ammo_storage：在玩家旁边放一个装满多种弹药的储存箱并打开
+ * - block:<方块 ID>：关闭界面，在准星前方 3 格放一个方块（检查交互提示）
+ * - interact：按一次交互键
  */
 @SideOnly(Side.CLIENT)
 internal object GuiStageSmoke {
@@ -48,6 +54,8 @@ internal object GuiStageSmoke {
         "creative" -> openCreativeTab(mc, stage.substringAfter(':'))
         "button" -> pressButton(mc, stage.substringAfter(':').toInt())
         "ammo_storage" -> openAmmoStorage(mc)
+        "block" -> placeBlockAhead(mc, stage.substringAfter(':'))
+        "interact" -> pressInteractKey(mc)
         else -> error("unknown stage")
     }
 
@@ -88,5 +96,23 @@ internal object GuiStageSmoke {
             player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
         }
         return true
+    }
+
+    private fun placeBlockAhead(mc: Minecraft, blockId: String): Any {
+        mc.player.closeScreen()
+        mc.displayGuiScreen(null)
+        val block = Block.getBlockFromName(blockId) ?: error("no block")
+        val pos = BlockPos(mc.player.getPositionEyes(1f).add(mc.player.lookVec.scale(3.0)))
+        val server = mc.integratedServer ?: error("no server")
+        val dimension = mc.player.dimension
+        server.addScheduledTask { server.getWorld(dimension).setBlockState(pos, block.defaultState) }
+        return pos
+    }
+
+    private fun pressInteractKey(mc: Minecraft): Any {
+        // Xvfb 下窗口没有焦点，输入处理会被跳过
+        mc.inGameHasFocus = true
+        KeyBinding.onTick(LegacyKeyBindings.INTERACT.keyCode)
+        return mc.objectMouseOver?.typeOfHit.toString()
     }
 }
