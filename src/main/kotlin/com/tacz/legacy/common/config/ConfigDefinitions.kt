@@ -98,6 +98,26 @@ internal object ConfigDefinitions {
             "Non-living entity IDs that also show as heat sources in thermal scopes. Living entities are heat sources unless blacklisted.",
             ClientConfigValues::scopeThermalWhitelist,
         ),
+        IntOption(
+            "HitSoundConcurrencyLimit", "sound",
+            "Max active hit marker sounds for the same entity and sound id. 0 disables this limit.",
+            ClientConfigValues::hitSoundConcurrencyLimit, 0, 128,
+        ),
+        IntOption(
+            "DefaultSoundConcurrencyLimit", "sound",
+            "Max active normal gun sounds for the same entity and sound id. 0 disables this limit.",
+            ClientConfigValues::defaultSoundConcurrencyLimit, 0, 128,
+        ),
+        IntOption(
+            "HighFrequencySoundConcurrencyLimit", "sound",
+            "Max active high-frequency gun sounds, such as shooting and animation keyframe sounds, for the same entity and sound id. 0 disables this limit.",
+            ClientConfigValues::highFrequencySoundConcurrencyLimit, 0, 128,
+        ),
+        BooleanOption(
+            "FirstPersonAnimationSoundTracking", "sound",
+            "Play your own gun and animation keyframe sounds from your eye position instead of directly under you. This can improve compatibility with physical sound mods, but may introduce slight stereo drift while moving.",
+            ClientConfigValues::firstPersonAnimationSoundTracking,
+        ),
         BooleanOption(
             "RenderMuzzleSmoke", "render", "Whether or not to render the renew (snowstorm particle) muzzle smoke. Disable this if translucent smoke has issues with shaders.",
             ClientConfigValues::renderMuzzleSmoke,

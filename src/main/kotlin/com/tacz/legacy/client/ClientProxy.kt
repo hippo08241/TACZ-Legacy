@@ -82,6 +82,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.renderer.other.GunHurtBobTweak::class.java)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.particle.ParticleEventHandler::class.java)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer::class.java)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.sound.GunSoundPlayManager::class.java)
     }
 
     override fun preInit(): Unit {

@@ -7,6 +7,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.GunCombatData
 import com.tacz.legacy.sound.SoundManager
 import net.minecraft.entity.Entity
+import net.minecraft.util.ResourceLocation
 import kotlin.math.roundToInt
 
 internal object TACZClientGunSoundCoordinator {
@@ -152,6 +153,7 @@ internal object TACZClientGunSoundCoordinator {
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
+            GunSoundPlayManager::playHitSound,
         )
     }
 
@@ -162,6 +164,7 @@ internal object TACZClientGunSoundCoordinator {
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
+            GunSoundPlayManager::playHitSound,
         )
     }
 
@@ -175,23 +178,25 @@ internal object TACZClientGunSoundCoordinator {
         )
     }
 
+    /** 上游 playShootSound/playSilenceSound：高频上限，固定在开火位置。 */
     private fun playFireSound(entity: Entity, sound: SoundData?, volume: Float, pitch: Float, distance: Int) {
-        play(entity, sound, volume, pitch, distance)
+        play(entity, sound, volume, pitch, distance, GunSoundPlayManager::playFireSound)
     }
 
     /** 上游 playClientSound(entity, SoundData, ...)：显示文件里的响度/音调设置覆盖默认值，再加随机范围。 */
-    private fun play(entity: Entity, sound: SoundData?, volume: Float, pitch: Float, distance: Int): TACZClientSoundHandle? {
+    private fun play(
+        entity: Entity,
+        sound: SoundData?,
+        volume: Float,
+        pitch: Float,
+        distance: Int,
+        player: (Entity, ResourceLocation, Float, Float, Int) -> TACZClientSoundHandle? = GunSoundPlayManager::playClientSound,
+    ): TACZClientSoundHandle? {
         if (sound == null) {
             return null
         }
         val random = entity.world.rand
-        return GunSoundPlayManager.playClientSound(
-            entity,
-            sound.sound,
-            sound.resolveVolume(random, volume),
-            sound.resolvePitch(random, pitch),
-            distance,
-        )
+        return player(entity, sound.sound, sound.resolveVolume(random, volume), sound.resolvePitch(random, pitch), distance)
     }
 
     private fun randomizedPitch(entity: Entity): Float = 0.9f + entity.world.rand.nextFloat() * 0.125f

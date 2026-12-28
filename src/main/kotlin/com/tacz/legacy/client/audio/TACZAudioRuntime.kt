@@ -2,7 +2,6 @@ package com.tacz.legacy.client.audio
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.sound.TACZClientSoundHandle
-import com.tacz.legacy.client.sound.GunSoundPlayManager
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import net.minecraft.client.Minecraft
 import net.minecraft.entity.Entity
@@ -31,9 +30,29 @@ internal object TACZAudioRuntime {
     @Volatile
     private var legacyResourceResolverForTesting: ((ResourceLocation) -> Boolean)? = null
 
+    @Volatile
+    private var soundEventResolverForTesting: ((ResourceLocation) -> Boolean)? = null
+
+    /** 上游 SOUND_RESOURCE_EXISTS_CACHE：枪包/类路径中是否有该音效的 ogg（重载时清空）。 */
+    private val resourceExistsCache = ConcurrentHashMap<ResourceLocation, Boolean>()
+
+    /** 上游 MISSING_SOUND_WARNED：缺少音源与音效事件的警告每个 id 只打一次。 */
+    private val missingSoundWarned = ConcurrentHashMap.newKeySet<ResourceLocation>()
+
+    /** 1.12 原版声音系统的提交入口；{@code taczFile} 为 false 时按 sounds.json 中的音效事件播放。 */
+    fun interface VanillaSoundSubmitter {
+        fun submit(taczFile: Boolean): TACZClientSoundHandle?
+    }
+
     @JvmStatic
     fun setLegacyResourceResolverForTesting(resolver: ((ResourceLocation) -> Boolean)?) {
         legacyResourceResolverForTesting = resolver
+        resourceExistsCache.clear()
+    }
+
+    @JvmStatic
+    fun setSoundEventResolverForTesting(resolver: ((ResourceLocation) -> Boolean)?) {
+        soundEventResolverForTesting = resolver
     }
 
     @JvmStatic
@@ -46,6 +65,8 @@ internal object TACZAudioRuntime {
             recentSubmissions.clear()
         }
         focusedSmokeRequestKeys.clear()
+        resourceExistsCache.clear()
+        missingSoundWarned.clear()
         logManifestSummary(manifest)
     }
 
@@ -56,6 +77,8 @@ internal object TACZAudioRuntime {
             recentSubmissions.clear()
         }
         focusedSmokeRequestKeys.clear()
+        resourceExistsCache.clear()
+        missingSoundWarned.clear()
     }
 
     @JvmStatic
@@ -77,7 +100,7 @@ internal object TACZAudioRuntime {
         pitch: Float,
         distance: Int,
         origin: TACZAudioRequestOrigin,
-        legacyBackend: GunSoundPlayManager.SoundPlaybackBackend,
+        legacyBackend: VanillaSoundSubmitter,
     ): TACZClientSoundHandle? {
         val backendMode = resolveBackendMode()
         val descriptor = manifest.entries[soundId]
@@ -85,7 +108,7 @@ internal object TACZAudioRuntime {
             TACZAudioBackendMode.VANILLA_MINECRAFT -> {
                 val legacyGate = evaluateVanillaBackendGate(soundId, descriptor)
                 val instance = if (legacyGate.allowed) {
-                    legacyBackend.play(entity, soundId, volume, pitch, distance, origin)
+                    legacyBackend.submit(legacyGate.taczFile)
                 } else {
                     null
                 }
@@ -159,6 +182,7 @@ internal object TACZAudioRuntime {
         return when (probeStatus) {
             TACZAudioProbeStatus.SUPPORTED_OGG_VORBIS -> VanillaBackendGate(
                 allowed = true,
+                taczFile = true,
                 notes = (listOf("legacy-backend-submission") + baseNotes).joinToString("; "),
             )
 
@@ -166,22 +190,57 @@ internal object TACZAudioRuntime {
             TACZAudioProbeStatus.UNTRACKED,
             -> {
                 val fallbackAsset = resolveVanillaAssetLocation(soundId)
-                if (legacyResourceExists(fallbackAsset)) {
-                    VanillaBackendGate(
+                when {
+                    legacyResourceExists(fallbackAsset) -> VanillaBackendGate(
                         allowed = true,
+                        taczFile = true,
                         notes = (listOf("legacy-backend-submission", "classpath-fallback=$fallbackAsset") + baseNotes).joinToString("; "),
                     )
-                } else {
-                    VanillaBackendGate(
-                        allowed = false,
-                        notes = (listOf("legacy-backend-blocked", fallbackAsset.toString()) + baseNotes).joinToString("; "),
+                    // 上游 1.2.0：没有 tacz_sounds 音源时回退到 sounds.json 中注册的同名音效事件
+                    soundEventExists(soundId) -> VanillaBackendGate(
+                        allowed = true,
+                        taczFile = false,
+                        notes = (listOf("legacy-backend-submission", "sound-event-fallback") + baseNotes).joinToString("; "),
                     )
+                    else -> {
+                        warnMissingSound(soundId, fallbackAsset)
+                        VanillaBackendGate(
+                            allowed = false,
+                            taczFile = false,
+                            notes = (listOf("legacy-backend-blocked", fallbackAsset.toString()) + baseNotes).joinToString("; "),
+                        )
+                    }
                 }
             }
 
             else -> VanillaBackendGate(
                 allowed = false,
+                taczFile = false,
                 notes = (listOf("legacy-backend-blocked", "status=$probeStatus") + baseNotes).joinToString("; "),
+            )
+        }
+    }
+
+    private fun soundEventExists(soundId: ResourceLocation): Boolean {
+        soundEventResolverForTesting?.let { resolver ->
+            return resolver(soundId)
+        }
+        return try {
+            Minecraft.getMinecraft()?.soundHandler?.getAccessor(soundId) != null
+        } catch (_: NoClassDefFoundError) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun warnMissingSound(soundId: ResourceLocation, asset: ResourceLocation) {
+        if (missingSoundWarned.add(soundId)) {
+            TACZLegacy.logger.warn(
+                MARKER,
+                "[TACZ Sound] Missing tacz_sounds resource and fallback sound event, skipped. sound={}, path={}",
+                soundId,
+                asset,
             )
         }
     }
@@ -193,14 +252,15 @@ internal object TACZAudioRuntime {
         legacyResourceResolverForTesting?.let { resolver ->
             return resolver(assetLocation)
         }
-        return try {
-            Minecraft.getMinecraft()?.resourceManager?.getResource(assetLocation) != null
-        } catch (_: NoClassDefFoundError) {
-            false
-        } catch (_: IllegalStateException) {
-            false
-        } catch (_: Exception) {
-            false
+        return resourceExistsCache.getOrPut(assetLocation) {
+            try {
+                // getResource는 스트림을 연다: 확인 후 바로 닫는다
+                Minecraft.getMinecraft()?.resourceManager?.getResource(assetLocation)?.use { true } ?: false
+            } catch (_: NoClassDefFoundError) {
+                false
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 
@@ -321,6 +381,7 @@ internal object TACZAudioRuntime {
 
     private data class VanillaBackendGate(
         val allowed: Boolean,
+        val taczFile: Boolean,
         val notes: String,
     )
 }

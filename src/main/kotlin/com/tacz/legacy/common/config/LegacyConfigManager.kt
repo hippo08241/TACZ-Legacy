@@ -194,6 +194,18 @@ internal object LegacyConfigManager {
     fun isScopeLensEnabledForJava(): Boolean = client.enableExperimentalScopeLens
 
     @JvmStatic
+    fun hitSoundConcurrencyLimitForJava(): Int = client.hitSoundConcurrencyLimit
+
+    @JvmStatic
+    fun defaultSoundConcurrencyLimitForJava(): Int = client.defaultSoundConcurrencyLimit
+
+    @JvmStatic
+    fun highFrequencySoundConcurrencyLimitForJava(): Int = client.highFrequencySoundConcurrencyLimit
+
+    @JvmStatic
+    fun isFirstPersonAnimationSoundTrackingForJava(): Boolean = client.firstPersonAnimationSoundTracking
+
+    @JvmStatic
     fun isScopeThermalEnabledForJava(): Boolean = client.enableScopeThermal
 
     private fun loadCommonConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {

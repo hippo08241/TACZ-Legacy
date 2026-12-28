@@ -44,7 +44,7 @@ public class ServerMessageGunUnload() : IMessage {
                 val display = TACZClientAssetManager.getGunDisplayInstance(ResourceLocation(message.gunDisplayId))
                 val sound = display?.getSoundData(SoundManager.UNLOAD_SOUND) ?: DEFAULT_UNLOAD_SOUND
                 val random = player.world.rand
-                GunSoundPlayManager.playNetworkSound(
+                GunSoundPlayManager.playClientSound(
                     player,
                     sound.sound,
                     sound.resolveVolume(random, 1.0f),

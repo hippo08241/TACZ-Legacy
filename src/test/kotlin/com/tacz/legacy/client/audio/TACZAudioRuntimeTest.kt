@@ -157,7 +157,7 @@ class TACZAudioRuntimeTest {
             pitch = 1f,
             distance = 16,
             origin = TACZAudioRequestOrigin.ANIMATION,
-            legacyBackend = GunSoundPlayManager.SoundPlaybackBackend { _, _, _, _, _, _ ->
+            legacyBackend = TACZAudioRuntime.VanillaSoundSubmitter { _ ->
                 backendCalled = true
                 null
             },
@@ -172,6 +172,43 @@ class TACZAudioRuntimeTest {
         assertEquals(TACZAudioSubmissionDisposition.DROPPED, submission.disposition)
         assertTrue(submission.notes?.contains("legacy-backend-blocked") == true)
         assertTrue(submission.notes?.contains("example:sounds/missing/test.ogg") == true)
+    }
+
+    @Test
+    fun `vanilla backend falls back to a registered sound event when no tacz sound file exists`() {
+        System.setProperty("tacz.audio.backend", "vanilla-minecraft")
+        TACZAudioRuntime.setLegacyResourceResolverForTesting { false }
+        TACZAudioRuntime.setSoundEventResolverForTesting { it == ResourceLocation("minecraft", "entity.cat.ambient") }
+        try {
+            val soundId = ResourceLocation("minecraft", "entity.cat.ambient")
+            TACZAudioRuntime.reload(emptyList(), emptyMap())
+            val submitted = mutableListOf<Boolean>()
+            TACZAudioRuntime.play(
+                entity = null,
+                soundId = soundId,
+                volume = 1f,
+                pitch = 1f,
+                distance = 16,
+                origin = TACZAudioRequestOrigin.GENERIC,
+                legacyBackend = TACZAudioRuntime.VanillaSoundSubmitter { taczFile ->
+                    submitted += taczFile
+                    null
+                },
+            )
+            assertEquals(listOf(false), submitted)
+            assertTrue(TACZAudioRuntime.getRecentSubmissions().single().notes?.contains("sound-event-fallback") == true)
+
+            // tacz_sounds 파일이 있으면 파일을 우선
+            TACZAudioRuntime.setLegacyResourceResolverForTesting { true }
+            TACZAudioRuntime.play(null, soundId, 1f, 1f, 16, TACZAudioRequestOrigin.GENERIC,
+                TACZAudioRuntime.VanillaSoundSubmitter { taczFile ->
+                    submitted += taczFile
+                    null
+                })
+            assertEquals(listOf(false, true), submitted)
+        } finally {
+            TACZAudioRuntime.setSoundEventResolverForTesting(null)
+        }
     }
 
     private fun createIdentificationOnlyVorbisOgg(sampleRate: Int, channels: Int): ByteArray {

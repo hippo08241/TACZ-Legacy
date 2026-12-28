@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.event
 
+import com.tacz.legacy.sound.SoundManager
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.sound.GunSoundPlayManager
@@ -105,6 +106,7 @@ public class ServerMessageSound() : IMessage {
                     sound.resolveVolume(random, message.volume),
                     sound.resolvePitch(random, message.pitch),
                     message.distance,
+                    message.soundName == SoundManager.SHOOT_3P_SOUND || message.soundName == SoundManager.SILENCE_3P_SOUND,
                 )
             }
             return null
