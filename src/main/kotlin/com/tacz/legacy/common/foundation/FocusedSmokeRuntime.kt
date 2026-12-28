@@ -273,6 +273,7 @@ internal object FocusedSmokeRuntime {
     private const val TRACER_SIZE_MULTIPLIER_PROPERTY: String = "tacz.focusedSmoke.tracerSizeMultiplier"
     private const val TRACER_LENGTH_MULTIPLIER_PROPERTY: String = "tacz.focusedSmoke.tracerLengthMultiplier"
     private const val HIT_FEEDBACK_TARGET_PROPERTY: String = "tacz.focusedSmoke.hitFeedbackTarget"
+    private const val SIDE_TARGETS_PROPERTY: String = "tacz.focusedSmoke.sideTargets"
     private const val DUPLICATE_GUN_PROPERTY: String = "tacz.focusedSmoke.duplicateGun"
     internal const val DUPLICATE_GUN_SLOT: Int = 2
     private const val GHOST_STRESS_PROPERTY: String = "tacz.focusedSmoke.ghostShotStress"
@@ -515,6 +516,10 @@ internal object FocusedSmokeRuntime {
 
     internal val hitFeedbackTargetEnabled: Boolean
         get() = System.getProperty(HIT_FEEDBACK_TARGET_PROPERTY, "false").toBoolean()
+
+    /** 정면을 비켜 양옆에 세워 둘 무적 좀비 피그맨 수(열화상 렌즈 영역 밖 확인용, 기본 0). */
+    internal val sideTargetCount: Int
+        get() = (System.getProperty(SIDE_TARGETS_PROPERTY, "0").toIntOrNull() ?: 0).coerceIn(0, 16)
 
     internal val bulletSpeedMultiplier: Float
         get() = parsePositiveFloatProperty(BULLET_SPEED_MULTIPLIER_PROPERTY)
@@ -854,6 +859,9 @@ internal object FocusedSmokeRuntime {
 
         player.inventory.markDirty()
         player.inventoryContainer.detectAndSendChanges()
+        if (sideTargetCount > 0) {
+            spawnSideTargets(player, sideTargetCount)
+        }
         if (hitFeedbackTargetEnabled) {
             spawnHitFeedbackTarget(player, plan.regularGunId)
         }
@@ -1599,6 +1607,32 @@ internal object FocusedSmokeRuntime {
         place(dragon.dragonPartTail3, -7.0, 0.0)
         place(dragon.dragonPartWing1, 0.0, 4.0)
         place(dragon.dragonPartWing2, 0.0, -4.0)
+    }
+
+    private fun spawnSideTargets(player: EntityPlayerMP, count: Int) {
+        val world = player.serverWorld
+        val look = player.lookVec
+        val forward = net.minecraft.util.math.Vec3d(look.x, 0.0, look.z).normalize()
+        val right = net.minecraft.util.math.Vec3d(-forward.z, 0.0, forward.x)
+        val ids = ArrayList<Int>()
+        for (i in 0 until count) {
+            // 12칸 앞, 좌우로 번갈아 2·4·6…칸
+            val lateral = (i / 2 + 1) * 2.0 * (if (i % 2 == 0) 1.0 else -1.0)
+            val target = EntityPigZombie(world).apply {
+                setNoAI(true)
+                setEntityInvulnerable(true)
+                setPosition(
+                    player.posX + forward.x * 12.0 + right.x * lateral,
+                    player.posY,
+                    player.posZ + forward.z * 12.0 + right.z * lateral,
+                )
+                rotationYaw = player.rotationYaw + 180.0f
+                renderYawOffset = rotationYaw
+            }
+            world.spawnEntity(target)
+            ids += target.entityId
+        }
+        logOnce("side-targets", "SIDE_TARGETS_READY count=$count ids=${ids.joinToString(",")}")
     }
 
     private fun spawnHitFeedbackTarget(player: EntityPlayerMP, regularGunId: ResourceLocation) {
