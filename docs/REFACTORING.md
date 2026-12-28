@@ -24,7 +24,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P6 | 클라이언트 입력·사격 조율 | `client/gameplay`, `input` | 완료, master 병합 |
 | P7 | 애니메이션 (상태 머신, Lua) | `api/client/animation` | 완료, master 병합 |
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | 완료, master 병합 |
-| P9 | 사운드 | `client/sound` | 완료, 병합 대기 (`refactor/p9-sound`) |
+| P9 | 사운드 | `client/sound` | 완료, master 병합 |
 | P10 | GUI·HUD | `client/gui` | |
 | P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | |
 | P12 | 호환·믹스인 | `compat`, `mixin` | |
