@@ -1,0 +1,342 @@
+package com.tacz.legacy.client.foundation
+
+import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.api.item.attachment.AttachmentType
+import com.tacz.legacy.api.item.gun.FireMode
+import com.tacz.legacy.client.animation.screen.RefitTransform
+import com.tacz.legacy.client.event.LegacyHitFeedbackState
+import com.tacz.legacy.client.gui.GunRefitScreen
+import com.tacz.legacy.client.gui.GunSmithTableScreen
+import com.tacz.legacy.common.block.LegacyBlocks
+import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
+import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
+import com.tacz.legacy.common.foundation.GunTime
+import com.tacz.legacy.common.gui.LegacyGuiIds
+import com.tacz.legacy.common.item.LegacyItems
+import net.minecraft.block.Block
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Gui
+import net.minecraft.client.gui.GuiScreen
+import net.minecraft.client.gui.ScaledResolution
+import net.minecraft.client.gui.inventory.GuiContainerCreative
+import net.minecraft.client.renderer.GlStateManager
+import net.minecraft.client.tutorial.TutorialSteps
+import net.minecraft.creativetab.CreativeTabs
+import net.minecraft.entity.player.EntityPlayerMP
+import net.minecraft.init.Blocks
+import net.minecraft.item.ItemStack
+import net.minecraft.util.EnumHand
+import net.minecraft.util.ResourceLocation
+import net.minecraft.util.ScreenShotHelper
+import net.minecraft.util.math.BlockPos
+import net.minecraftforge.client.event.GuiScreenEvent
+import net.minecraftforge.client.event.RenderGameOverlayEvent
+import net.minecraftforge.client.event.RenderHandEvent
+import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.fml.common.eventhandler.EventPriority
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+import net.minecraftforge.fml.common.gameevent.TickEvent
+import net.minecraftforge.fml.relauncher.Side
+import net.minecraftforge.fml.relauncher.SideOnly
+import org.lwjgl.opengl.Display
+import org.lwjgl.opengl.GL11
+import java.io.File
+import javax.imageio.ImageIO
+
+/**
+ * 与原作逐屏对照用：设置 tacz.focusedSmoke.parityOut 后，测试通过时依次打开各界面，
+ * 在纯灰背景上按固定的旋转相位保存帧缓冲。步骤名称与原作一侧的截图工具相同。
+ */
+@SideOnly(Side.CLIENT)
+internal object GuiParityCapture {
+    private const val GRAY: Int = 0xFF808080.toInt()
+    private val outputDir: File? = System.getProperty("tacz.focusedSmoke.parityOut")?.takeIf(String::isNotBlank)?.let(::File)
+
+    private class Step(
+        val name: String,
+        val waitMs: Long,
+        val phase: Long = -1L,
+        val mouse: Pair<Int, Int> = 2 to 238,
+        val fill: Boolean = true,
+        val setup: () -> Unit = {},
+    )
+
+    private val mc: Minecraft get() = Minecraft.getMinecraft()
+    private var steps: List<Step> = emptyList()
+    private var index = 0
+    private var enteredAt = 0L
+    private var entered = false
+    private var capturing: Step? = null
+    private var captured = false
+
+    val active: Boolean get() = outputDir != null
+
+    fun tick() {
+        if (outputDir == null || mc.player == null) {
+            return
+        }
+        if (steps.isEmpty()) {
+            outputDir.mkdirs()
+            steps = buildSteps().filter { it.name.isEmpty() || Regex(System.getProperty("tacz.focusedSmoke.parityOnly").orEmpty().ifEmpty { ".*" }).matches(it.name) }
+            mc.gameSettings.tutorialStep = TutorialSteps.NONE
+            mc.tutorial.setStep(TutorialSteps.NONE)
+            mc.toastGui.clear()
+            mc.gameSettings.viewBobbing = false
+            MinecraftForge.EVENT_BUS.register(this)
+        }
+        val step = steps.getOrNull(index) ?: return
+        val now = System.currentTimeMillis()
+        if (!entered) {
+            entered = true
+            enteredAt = now
+            captured = false
+            runCatching {
+                step.setup()
+                moveMouse(step)
+            }.onFailure { TACZLegacy.logger.error("[FocusedSmoke] PARITY_STEP_FAIL {}", step.name, it) }
+        } else if (now - enteredAt >= step.waitMs) {
+            if (step.name.isNotEmpty() && !captured) {
+                capturing = step
+                return
+            }
+            capturing = null
+            entered = false
+            if (++index == steps.size) {
+                TACZLegacy.logger.info("[FocusedSmoke] PARITY_DONE")
+            }
+        }
+    }
+
+    // ---------------- 场景 ----------------
+
+    private fun buildSteps(): List<Step> = buildList {
+        fun silent(waitMs: Long, setup: () -> Unit) = add(Step("", waitMs, setup = setup))
+        fun centered(x: Int, y: Int, width: Int, height: Int) = (427 - width) / 2 + x to (240 - height) / 2 + y
+        fun smith(recipe: String, name: String) {
+            silent(200) { (mc.currentScreen as GunSmithTableScreen).selectRecipeForTest(id(recipe)) }
+            for (i in listOf(0, 2)) add(Step("${name}_p$i", 60, phase = i * 1000L))
+        }
+        silent(500) { hold(ItemStack.EMPTY); placeTable("gun_smith_table") }
+        silent(1200) { openTable() }
+        listOf("ak47", "glock_17", "ai_awp", "m249", "rpg7").forEach { smith("gun/$it", "smith_gun_$it") }
+        add(Step("smith_filter", 500, phase = 0) { click(centered(-6, 4, 344, 186)) })
+        add(Step("smith_result_tip", 500, phase = 0, mouse = centered(144 + 30, 66 + 17 + 8, 344, 186)) { click(centered(-6, 4, 344, 186)) })
+        add(Step("smith_ing_tip", 60, phase = 0, mouse = centered(254 + 8, 62 + 8, 344, 186)))
+        silent(800) { mc.player.closeScreen(); placeTable("attachment_workbench") }
+        silent(1200) { openTable() }
+        listOf("scope_acog_ta31", "muzzle_silencer_ursus", "extended_mag_1", "sight_uh1").forEach { smith("attachments/$it", "smith_att_$it") }
+        silent(800) { mc.player.closeScreen(); placeTable("ammo_workbench") }
+        silent(1200) { openTable() }
+        listOf("762x39", "12g", "rpg_rocket").forEach { smith("ammo/$it", "smith_ammo_$it") }
+        silent(1200) { mc.player.closeScreen(); hold(m4()); placeTable("gun_smith_table") }
+        add(Step("smith_empty", 1500) { openTable() })
+
+        silent(1500) { mc.player.closeScreen() }
+        add(Step("refit_overview", 2500, fill = false) { mc.displayGuiScreen(GunRefitScreen()) })
+        listOf(AttachmentType.SCOPE, AttachmentType.MUZZLE, AttachmentType.STOCK, AttachmentType.GRIP, AttachmentType.LASER, AttachmentType.EXTENDED_MAG)
+            .forEach { type -> add(Step("refit_${type.name.lowercase()}", 1500, fill = false) { refitView(type) }) }
+        add(Step("refit_none", 1500, fill = false) { refitView(AttachmentType.NONE) })
+        // 枪会随待机动画轻微晃动：连拍一段，用来区分晃动与真正的位置差异
+        repeat(16) { add(Step("sway_$it", 170, fill = false)) }
+        add(Step("refit_diagrams", 500, fill = false) { click(150 to 18) })
+        add(Step("refit_slot_tip", 500, mouse = 427 - 30 + 9 to 19, fill = false))
+        silent(300) { click(150 to 215) }
+
+        silent(300) { mc.displayGuiScreen(null) }
+        add(Step("storage", 1500) { openStorage() })
+        add(Step("storage_cap_tip", 300, mouse = centered(60, 25, 176, 194)))
+        add(Step("storage_ammo_tip", 300, mouse = centered(16, 52, 176, 194)))
+
+        add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
+        add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
+        add(Step("creative_other", 800) { openCreative("tacz.other") })
+
+        fun tip(name: String, stack: () -> ItemStack) = add(Step(name, 400) { mc.displayGuiScreen(TipScreen(stack())) })
+        tip("tip_gun_ak47") { gun("ak47", FireMode.AUTO, 30) }
+        tip("tip_gun_m4") { m4() }
+        tip("tip_att_scope") { attachment("scope_acog_ta31") }
+        tip("tip_att_mag") { attachment("extended_mag_1") }
+        tip("tip_att_laser") { attachment("laser_compact") }
+        tip("tip_ammo") { ammo("762x39", 1) }
+        tip("tip_table") { ItemStack(LegacyItems.GUN_SMITH_TABLE).also { LegacyItems.GUN_SMITH_TABLE.setBlockId(it, id("gun_smith_table")) } }
+        tip("tip_ammobox") { ItemStack(LegacyItems.AMMO_BOX) }
+        tip("tip_ammobox_full") {
+            ItemStack(LegacyItems.AMMO_BOX).also { LegacyItems.AMMO_BOX.setAmmoId(it, id("762x39")); LegacyItems.AMMO_BOX.setAmmoCount(it, 120) }
+        }
+        tip("tip_storage") { ItemStack(LegacyItems.AMMO_STORAGE) }
+
+        silent(1500) {
+            mc.displayGuiScreen(null)
+            hold(gun("ak47", FireMode.AUTO, 30))
+            server { it.inventory.setInventorySlotContents(3, ammo("762x39", 60)) }
+        }
+        add(Step("hud_ak47", 1500))
+        add(Step("hud_low", 1500) { hold(gun("ak47", FireMode.SEMI, 3)) })
+        add(Step("hud_burst", 1500) { hold(gun("m16a4", FireMode.BURST, 30)) })
+        add(Step("hud_minigun", 1500) { hold(gun("minigun", FireMode.AUTO, 30)) })
+        add(Step("hud_heat", 1500) { server { player -> player.heldItemMainhand.let { (it.item as IGun).setHeatAmount(it, 450f) } } })
+        add(Step("hud_empty", 1500) { hold(gun("ak47", FireMode.AUTO, 0)) })
+        add(Step("hud_kill", 250) { repeat(3) { LegacyHitFeedbackState.markKill(3000L) } })
+        add(Step("hud_interact_chest", 1500) { ahead(Blocks.CHEST) })
+        add(Step("hud_interact_table", 1500) { ahead(LegacyBlocks.GUN_SMITH_TABLE) })
+    }
+
+    private class TipScreen(private val stack: ItemStack) : GuiScreen() {
+        override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) = renderToolTip(stack, 20, 30)
+        override fun doesGuiPauseGame(): Boolean = false
+    }
+
+    private fun id(path: String) = ResourceLocation("tacz", path)
+
+    private fun gun(path: String, mode: FireMode, ammo: Int): ItemStack = ItemStack(LegacyItems.MODERN_KINETIC_GUN).also {
+        val gun = LegacyItems.MODERN_KINETIC_GUN
+        gun.setGunId(it, id(path))
+        gun.setFireMode(it, mode)
+        gun.setCurrentAmmoCount(it, ammo)
+        gun.setBulletInBarrel(it, false)
+    }
+
+    private fun attachment(path: String): ItemStack = ItemStack(LegacyItems.ATTACHMENT).also { LegacyItems.ATTACHMENT.setAttachmentId(it, id(path)) }
+
+    private fun ammo(path: String, count: Int): ItemStack = ItemStack(LegacyItems.AMMO, count).also { LegacyItems.AMMO.setAmmoId(it, id(path)) }
+
+    private fun m4(): ItemStack = gun("m4a1", FireMode.AUTO, 30).also { stack ->
+        listOf("scope_acog_ta31", "muzzle_silencer_ursus", "oem_stock_tactical", "laser_compact", "extended_mag_1")
+            .forEach { LegacyItems.MODERN_KINETIC_GUN.installAttachment(stack, attachment(it)) }
+    }
+
+    // ---------------- 动作 ----------------
+
+    private fun server(action: (EntityPlayerMP) -> Unit) {
+        val server = mc.integratedServer ?: return
+        val uuid = mc.player.uniqueID
+        server.addScheduledTask {
+            val player = server.playerList.getPlayerByUUID(uuid)
+            action(player)
+            player.inventoryContainer.detectAndSendChanges()
+        }
+    }
+
+    private fun hold(stack: ItemStack) = server { player ->
+        player.setHeldItem(EnumHand.MAIN_HAND, stack.copy())
+        player.inventory.setInventorySlotContents(3, player.inventory.getStackInSlot(3))
+    }
+
+    private fun tablePos(player: net.minecraft.entity.Entity) = BlockPos(player).up(4)
+
+    private fun placeTable(blockId: String) = server { player ->
+        val pos = tablePos(player)
+        player.world.setBlockState(pos, LegacyBlocks.GUN_SMITH_TABLE.defaultState)
+        (player.world.getTileEntity(pos) as GunSmithTableTileEntity).let {
+            it.blockId = id(blockId)
+            it.markDirty()
+        }
+        val state = player.world.getBlockState(pos)
+        player.world.notifyBlockUpdate(pos, state, state, 3)
+    }
+
+    private fun openTable() = server { player ->
+        tablePos(player).let { player.openGui(TACZLegacy, LegacyGuiIds.GUN_SMITH_TABLE, player.world, it.x, it.y, it.z) }
+    }
+
+    private fun openStorage() = server { player ->
+        val pos = BlockPos(player).up(3)
+        player.world.setBlockState(pos, LegacyBlocks.AMMO_STORAGE.defaultState)
+        val storage = player.world.getTileEntity(pos) as AmmoStorageTileEntity
+        listOf("9mm", "762x39", "556x45", "12g", "338", "50bmg", "45acp").forEachIndexed { i, path ->
+            repeat(1 shl i) { storage.insert(ammo(path, 1).apply { count = maxStackSize }, false) }
+        }
+        player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
+    }
+
+    /** 仅在开发环境（MCP 名称）运行 */
+    private fun openCreative(label: String) {
+        val screen = GuiContainerCreative(mc.player)
+        mc.displayGuiScreen(screen)
+        GuiContainerCreative::class.java.getDeclaredMethod("setCurrentCreativeTab", CreativeTabs::class.java)
+            .apply { isAccessible = true }
+            .invoke(screen, CreativeTabs.CREATIVE_TAB_ARRAY.first { it.tabLabel == label })
+    }
+
+    private fun ahead(block: Block) {
+        val pos = BlockPos(mc.player.getPositionEyes(1f).add(mc.player.lookVec.scale(3.0)))
+        server { it.world.setBlockState(pos, block.defaultState) }
+    }
+
+    private fun refitView(type: AttachmentType) {
+        RefitTransform.changeRefitScreenView(type)
+        (mc.currentScreen as GunRefitScreen).refreshFromServer()
+    }
+
+    private fun click(at: Pair<Int, Int>) {
+        val screen = mc.currentScreen ?: return
+        GuiScreen::class.java.getDeclaredMethod("mouseClicked", Int::class.java, Int::class.java, Int::class.java)
+            .apply { isAccessible = true }
+            .invoke(screen, at.first, at.second, 0)
+    }
+
+    private fun moveMouse(step: Step) {
+        val scale = ScaledResolution(mc).scaleFactor
+        val x = Display.getX() + step.mouse.first * scale + 1
+        val y = Display.getY() + step.mouse.second * scale + 1
+        // 先移开再移到目标：位置没有变化时不会产生鼠标事件
+        ProcessBuilder("xdotool", "mousemove", "${Display.getX() + 20}", "${Display.getY() + 20}", "mousemove", "$x", "$y").start().waitFor()
+    }
+
+    // ---------------- 截图 ----------------
+
+    private fun waitPhase() {
+        val phase = capturing?.phase?.takeIf { it >= 0 } ?: return
+        val until = System.currentTimeMillis() + 9000
+        while (System.currentTimeMillis() < until) {
+            val since = Math.floorMod(GunTime.nowMillis() - phase, 8000L)
+            if (since < 8) {
+                return
+            }
+            Thread.sleep(if (since < 7900) minOf(8000 - since - 60, 200) else 1)
+        }
+    }
+
+    private fun fillScreen() {
+        GlStateManager.disableDepth()
+        Gui.drawRect(0, 0, 2000, 2000, GRAY)
+        GlStateManager.enableDepth()
+        GlStateManager.color(1f, 1f, 1f, 1f)
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    fun onScreen(event: GuiScreenEvent.DrawScreenEvent.Pre) {
+        waitPhase()
+        if (steps.getOrNull(index)?.fill != false) {
+            fillScreen()
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    fun onOverlay(event: RenderGameOverlayEvent.Pre) {
+        if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.currentScreen == null) {
+            fillScreen()
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    fun onHand(event: RenderHandEvent) {
+        if (mc.currentScreen is GunRefitScreen) {
+            GlStateManager.clearColor(0.5f, 0.5f, 0.5f, 1f)
+            GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT)
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    fun onRenderTick(event: TickEvent.RenderTickEvent) {
+        val step = capturing ?: return
+        if (event.phase != TickEvent.Phase.END || captured) {
+            return
+        }
+        captured = true
+        val image = ScreenShotHelper.createScreenshot(mc.displayWidth, mc.displayHeight, mc.framebuffer)
+        ImageIO.write(image, "png", File(outputDir, "${step.name}.png"))
+        TACZLegacy.logger.info("[FocusedSmoke] PARITY_SHOT {} phase={} screen={}", step.name, GunTime.nowMillis() % 8000, mc.currentScreen?.javaClass?.simpleName)
+    }
+}
