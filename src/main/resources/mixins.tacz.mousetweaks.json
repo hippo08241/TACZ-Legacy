@@ -5,6 +5,7 @@
   "refmap": "mixins.tacz.refmap.json",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "MouseTweaksGuiContainerHandlerMixin",
     "MouseTweaksMainMixin"
   ],
   "injectors": {
