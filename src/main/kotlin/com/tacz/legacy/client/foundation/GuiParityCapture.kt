@@ -14,6 +14,9 @@ import com.tacz.legacy.client.event.LegacyHitFeedbackState
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.gui.RecipeViewerHooks
+import com.tacz.legacy.client.gui.config.LegacyConfigScreen
+import com.tacz.legacy.common.config.LegacyConfigManager
+import net.minecraftforge.fml.relauncher.ReflectionHelper
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
 import com.tacz.legacy.common.block.LegacyBlocks
@@ -45,6 +48,7 @@ import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Blocks
 import net.minecraft.item.ItemStack
 import net.minecraft.tileentity.TileEntityChest
+import net.minecraft.network.play.client.CPacketPlayerDigging
 import net.minecraft.util.EnumFacing
 import net.minecraft.util.EnumHand
 import net.minecraft.util.ResourceLocation
@@ -55,6 +59,8 @@ import net.minecraftforge.client.event.GuiScreenEvent
 import net.minecraftforge.client.event.RenderGameOverlayEvent
 import net.minecraftforge.client.event.RenderHandEvent
 import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.fml.client.config.GuiConfig
+import net.minecraftforge.fml.client.config.GuiConfigEntries
 import net.minecraftforge.fml.common.Loader
 import net.minecraftforge.fml.common.eventhandler.EventPriority
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
@@ -73,6 +79,9 @@ import javax.imageio.ImageIO
 @SideOnly(Side.CLIENT)
 internal object GuiParityCapture {
     private const val GRAY: Int = 0xFF808080.toInt()
+
+    /** 三个都装了才检查与其他模组的连接 */
+    private val COMPAT_MODS: List<String> = listOf("carryon", "shouldersurfing", "controllable")
     private val outputDir: File? = System.getProperty("tacz.focusedSmoke.parityOut")?.takeIf(String::isNotBlank)?.let(::File)
 
     private class Step(
@@ -131,6 +140,23 @@ internal object GuiParityCapture {
             if (++index == steps.size) {
                 TACZLegacy.logger.info("[FocusedSmoke] PARITY_DONE")
             }
+        }
+    }
+
+    private fun openConfigCategory(name: String) {
+        mc.displayGuiScreen(LegacyConfigScreen(null))
+        pressConfigEntry(name)
+    }
+
+    /** 点击当前配置界面里的一项 */
+    private fun pressConfigEntry(name: String) {
+        val entries = (mc.currentScreen as GuiConfig).entryList.listEntries
+        val index = entries.indexOfFirst { it.configElement.name == name }
+        when (val entry = entries[index]) {
+            is GuiConfigEntries.CategoryEntry -> mc.displayGuiScreen(
+                ReflectionHelper.getPrivateValue<GuiScreen, GuiConfigEntries.CategoryEntry>(GuiConfigEntries.CategoryEntry::class.java, entry, "childScreen"),
+            )
+            is GuiConfigEntries.ButtonEntry -> entry.valueButtonPressed(index)
         }
     }
 
@@ -281,6 +307,42 @@ internal object GuiParityCapture {
         add(Step("hud_kill", 250) { repeat(3) { LegacyHitFeedbackState.markKill(3000L) } })
         add(Step("hud_interact_chest", 1500) { ahead(Blocks.CHEST) })
         add(Step("hud_interact_table", 1500) { ahead(LegacyBlocks.GUN_SMITH_TABLE) })
+
+        add(Step("config_root", 800, fill = false) { mc.displayGuiScreen(LegacyConfigScreen(null)) })
+        listOf("key", "render", "gun", "other").forEach { name ->
+            add(Step("config_$name", 600, fill = false) { openConfigCategory("config.tacz.${if (name == "gun" || name == "other") "common" else "client"}.$name") })
+        }
+        add(Step("config_crosshair", 600, fill = false) { openConfigCategory("config.tacz.client.render"); pressConfigEntry("CrosshairType") })
+
+        // 两把同型号的枪互换：枪的 ID 不变，也要重新切枪
+        // 先正常关闭容器：前面直接换掉创造模式界面时，客户端仍以为它开着，副手格子的更新会写进它的第一格
+        silent(500) { mc.player.closeScreen(); hold(ItemStack.EMPTY) }
+        silent(2500) { hold(gun("m4a1", FireMode.AUTO, 30)); server { it.setHeldItem(EnumHand.OFF_HAND, gun("m4a1", FireMode.AUTO, 7)) } }
+        var drawBefore = 0L
+        silent(600) {
+            drawBefore = IGunOperator.fromLivingEntity(mc.player).getDataHolder().drawTimestamp
+            mc.connection!!.sendPacket(CPacketPlayerDigging(CPacketPlayerDigging.Action.SWAP_HELD_ITEMS, BlockPos.ORIGIN, EnumFacing.DOWN))
+        }
+        silent(100) {
+            val stack = mc.player.heldItemMainhand
+            val ammo = (stack.item as? IGun)?.getCurrentAmmoCount(stack)
+            val redrawn = IGunOperator.fromLivingEntity(mc.player).getDataHolder().drawTimestamp != drawBefore
+            TACZLegacy.logger.info("[FocusedSmoke] SWAP_HANDS_{} ammo={} redrawn={}", if (ammo == 7 && redrawn) "PASS" else "FAIL", ammo, redrawn)
+            server { it.setHeldItem(EnumHand.OFF_HAND, ItemStack.EMPTY) }
+        }
+
+        if (COMPAT_MODS.all(Loader::isModLoaded)) {
+            silent(1500) { mc.displayGuiScreen(null); CompatScene.checkCarryOn(); hold(ItemStack.EMPTY) }
+            silent(300) { CompatScene.setFocused(true); CompatScene.checkButtonsWithoutGun(); hold(m4()) }
+            val crosshair = LegacyConfigManager.client.crosshairType
+            silent(2500) { CompatScene.setShoulderSurfing(true); LegacyConfigManager.client.crosshairType = "CIRCLE_3" }
+            add(Step("compat_shoulder", 1000, fill = false) { CompatScene.checkButtonsWhileHoldingGun(aiming = false) })
+            add(Step("compat_shoulder_aim", 1500, fill = false) { aiming = true })
+            silent(300) { CompatScene.checkButtonsWhileHoldingGun(aiming = true) }
+            silent(1500) { aiming = false; CompatScene.setShoulderSurfing(false); LegacyConfigManager.client.crosshairType = crosshair }
+            silent(400) { CompatScene.pressReload() }
+            silent(3000) { CompatScene.checkReloading(); CompatScene.setFocused(false) }
+        }
 
         if (System.getProperty("tacz.focusedSmoke.parityOnly").orEmpty().let { it.isEmpty() || it.contains("advancements") }) {
             AdvancementScene.steps().forEach { (wait, action) -> silent(wait, action) }

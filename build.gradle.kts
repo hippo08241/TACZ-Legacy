@@ -204,6 +204,8 @@ dependencies {
     // 어깨 시점과 컨트롤러 (선택 의존성): 설치되어 있을 때만 관련 클래스를 부른다
     compileOnly(rfg.deobf("curse.maven:shoulder-surfing-reloaded-243190:5183202"))
     compileOnly(rfg.deobf("curse.maven:controllable-317269:3222475"))
+    // 테스트 장면(CompatScene)에서 들기 금지 목록을 확인하는 데만 쓴다
+    compileOnly(rfg.deobf("curse.maven:carry-on-274259:4507139"))
     // 기어가기 자세 제공 (선택 의존성): 설치되어 있으면 TACZ 기어가기 키가 Aqua Acrobatics의 강제 기어가기를 사용한다
     compileOnly(rfg.deobf("curse.maven:aqua-acrobatics-321792:5225456"))
     if (project.findProperty("tacz.devAquaAcrobatics")?.toString()?.toBoolean() == true) {
