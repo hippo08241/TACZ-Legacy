@@ -1,11 +1,16 @@
 #version 120
 // 移植自上游 TACZ 1.2.0 scope_lens.fsh（GLSL 150 → 120）。
-// 1.12 版没有镜片轮廓距离场（ContourReady 恒为 0），使用上游的椭圆近似；热成像目标遮罩未实现时 ThermalReady 为 0。
+// 没有镜片轮廓距离场时 ContourReady 为 0，退回椭圆近似；本帧没有热成像目标遮罩时 ThermalReady 为 0。
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
+uniform sampler2D Sampler2;
 uniform vec2 ScreenSize;
 uniform vec2 LensCenter;
 uniform vec2 LensRadius;
+uniform int ContourReady;
+uniform vec4 ContourRect;
+uniform vec2 ContourSize;
+uniform float ContourTextureSize;
 uniform float Distortion;
 uniform float Aberration;
 uniform float EdgeWidth;
@@ -45,7 +50,19 @@ vec3 ironbow(float heat) {
 }
 
 float distanceToEdge(vec2 uv) {
-    return 1.0 - clamp(length((uv - LensCenter) / max(LensRadius, vec2(0.00001))), 0.0, 1.0);
+    if (ContourReady == 0) {
+        return 1.0 - clamp(length((uv - LensCenter) / max(LensRadius, vec2(0.00001))), 0.0, 1.0);
+    }
+    vec2 cellSize = ContourRect.zw / ContourSize;
+    vec2 cell = clamp(floor((gl_FragCoord.xy - ContourRect.xy) / cellSize), vec2(0.0), ContourSize - 1.0);
+    vec4 bytes = floor(texture2D(Sampler2, (cell + 0.5) / ContourTextureSize) * 255.0 + 0.5);
+    vec2 seed = vec2(bytes.r * 256.0 + bytes.g, bytes.b * 256.0 + bytes.a) - 1.0;
+    // 画面内没有镜片外的像素（例如镜片充满屏幕）：没有可见的边缘
+    if (seed.x < 0.0) return 1e6;
+    vec2 exterior = ContourRect.xy + (seed + 0.5) * cellSize;
+    float pixels = max(length(gl_FragCoord.xy - exterior) - 0.5 * min(cellSize.x, cellSize.y), 0.0);
+    // 相对镜片短边的一半，过渡宽度随镜片大小而不是分辨率变化
+    return pixels / max(min(LensRadius.x * ScreenSize.x, LensRadius.y * ScreenSize.y), 1.0);
 }
 
 void main() {

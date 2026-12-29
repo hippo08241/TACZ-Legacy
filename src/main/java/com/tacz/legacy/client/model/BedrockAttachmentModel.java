@@ -447,7 +447,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             // 镜片后处理（上游 1.2.0）：只处理已透视的区域，分划随后照常绘制，不受畸变/着色影响
             if (radius > 0.001f && scopeLens != null) {
                 float[] lensBounds = computeLensBounds(ocularNodePaths.get(i));
-                boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds);
+                boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds, i + 1);
                 logFocusedSmokeLens(i, lensBounds, applied, radius);
             }
             renderDivision(divisionNodePaths.get(i));

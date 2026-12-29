@@ -85,12 +85,14 @@ public class BedrockPart {
         this.translateAndRotateAndScale();
 
         boolean needsLightRestore = false;
+        boolean shaded = false;
         float prevBrightnessX = 0;
         float prevBrightnessY = 0;
         if (subtreeIlluminated && !inheritedIllumination) {
             prevBrightnessX = OpenGlHelper.lastBrightnessX;
             prevBrightnessY = OpenGlHelper.lastBrightnessY;
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
+            shaded = beginUnshaded();
             needsLightRestore = true;
         }
 
@@ -110,9 +112,25 @@ public class BedrockPart {
 
         if (needsLightRestore) {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, prevBrightnessX, prevBrightnessY);
+            endUnshaded(shaded);
         }
 
         GlStateManager.popMatrix();
+    }
+
+    /** 发光部件不受方向光影响，始终是贴图原色（上游 UnshadedVertexConsumer）。返回之前是否开着光照 */
+    protected static boolean beginUnshaded() {
+        boolean shaded = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        if (shaded) {
+            GlStateManager.disableLighting();
+        }
+        return shaded;
+    }
+
+    protected static void endUnshaded(boolean shaded) {
+        if (shaded) {
+            GlStateManager.enableLighting();
+        }
     }
 
     public void translateAndRotateAndScale() {

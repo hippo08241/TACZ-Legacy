@@ -4,6 +4,7 @@ import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
 import com.tacz.legacy.common.config.LegacyConfigManager;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import org.apache.commons.io.IOUtils;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.ContextCapabilities;
@@ -11,6 +12,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GLContext;
 
 import java.io.InputStream;
@@ -24,7 +26,7 @@ import java.nio.charset.StandardCharsets;
  * 上游在整帧手部渲染后统一处理并重绘分划；这里在画完目镜遮罩、画分划之前，
  * 在已经设好的模板（镜片透视区域）内就地处理：先把当前画面拷到纹理，再用镜片着色器画一张全屏四边形，
  * 最后照常画分划，所以分划不会被畸变/着色，效果与上游一致。
- * 1.12 版不生成镜片轮廓距离场（使用上游的椭圆近似）。热成像目标遮罩见 {@link ScopeThermalRenderer}。
+ * 镜片边缘的距离见 {@link ScopeLensContour}，热成像目标遮罩见 {@link ScopeThermalRenderer}。
  */
 public final class ScopeLensRenderer {
     private static final String SHADER_ROOT = "/assets/tacz/shaders/legacy/";
@@ -51,6 +53,11 @@ public final class ScopeLensRenderer {
     private static int uSensorTime;
     private static int uSampler0;
     private static int uSampler1;
+    private static int uSampler2;
+    private static int uContourReady;
+    private static int uContourRect;
+    private static int uContourSize;
+    private static int uContourTextureSize;
 
     private ScopeLensRenderer() {
     }
@@ -59,9 +66,10 @@ public final class ScopeLensRenderer {
      * 在当前模板测试（已设为镜片透视区域）内应用镜片效果。
      *
      * @param bounds 镜片在屏幕上的范围 {minU, minV, maxU, maxV}（0..1）
+     * @param stencil 这片目镜的模板值；当前模板测试应为它的按位取反（透视区域）
      * @return 是否已处理
      */
-    public static boolean apply(ScopeLensConfig config, float[] bounds) {
+    public static boolean apply(ScopeLensConfig config, float[] bounds, int stencil) {
         if (config == null || bounds == null || !LegacyConfigManager.isScopeLensEnabledForJava()) {
             return false;
         }
@@ -96,7 +104,9 @@ public final class ScopeLensRenderer {
         int previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int previousFramebuffer = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         int previousMaskUnitTexture = -1;
+        int previousContourUnitTexture = -1;
         try {
             ensureScreenTexture(width, height);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, screenTexture);
@@ -116,8 +126,24 @@ public final class ScopeLensRenderer {
             GlStateManager.disableCull();
             GlStateManager.disableLighting();
 
+            ScopeLensContour.Lookup contour = usesEdge(config) ? ScopeLensContour.prepare(stencil, width, height, bounds) : null;
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, previousFramebuffer);
+            GL11.glViewport(0, 0, width, height);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, screenTexture);
+
             GL20.glUseProgram(program);
             GL20.glUniform1i(uSampler0, 0);
+            GL20.glUniform1i(uSampler2, 2);
+            GL20.glUniform1i(uContourReady, contour == null ? 0 : 1);
+            if (contour != null) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE2);
+                previousContourUnitTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, contour.texture);
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+                GL20.glUniform4f(uContourRect, contour.x, contour.y, contour.width, contour.height);
+                GL20.glUniform2f(uContourSize, contour.mapWidth, contour.mapHeight);
+                GL20.glUniform1f(uContourTextureSize, ScopeLensContour.MAX_SIZE);
+            }
             boolean thermal = config.getVisionMode().isThermal() && ScopeThermalRenderer.isReady();
             if (thermal) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -143,15 +169,15 @@ public final class ScopeLensRenderer {
             GL20.glUniform1f(uVisionNoise, config.getVisionNoise());
             GL20.glUniform1f(uSensorTime, (System.currentTimeMillis() % 60000L) / 1000f);
 
-            GL11.glBegin(GL11.GL_QUADS);
-            GL11.glVertex2f(-1, -1);
-            GL11.glVertex2f(1, -1);
-            GL11.glVertex2f(1, 1);
-            GL11.glVertex2f(-1, 1);
-            GL11.glEnd();
+            ScopeLensContour.drawQuad(-1, -1, 1, 1);
             return true;
         } finally {
             GL20.glUseProgram(previousProgram);
+            if (previousContourUnitTexture >= 0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE2);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousContourUnitTexture);
+                GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            }
             if (previousMaskUnitTexture >= 0) {
                 GL13.glActiveTexture(GL13.GL_TEXTURE1);
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousMaskUnitTexture);
@@ -170,6 +196,10 @@ public final class ScopeLensRenderer {
             if (lighting) GlStateManager.enableLighting(); else GlStateManager.disableLighting();
             GL13.glActiveTexture(previousActiveTexture);
         }
+    }
+
+    private static boolean usesEdge(ScopeLensConfig config) {
+        return config.getEdgeWidth() > 0.0f || config.getVignetteStrength() > 0.0f && config.getVignetteWidth() > 0.0f;
     }
 
     private static void ensureScreenTexture(int width, int height) {
@@ -220,6 +250,11 @@ public final class ScopeLensRenderer {
             uSensorTime = GL20.glGetUniformLocation(created, "SensorTime");
             uSampler0 = GL20.glGetUniformLocation(created, "Sampler0");
             uSampler1 = GL20.glGetUniformLocation(created, "Sampler1");
+            uSampler2 = GL20.glGetUniformLocation(created, "Sampler2");
+            uContourReady = GL20.glGetUniformLocation(created, "ContourReady");
+            uContourRect = GL20.glGetUniformLocation(created, "ContourRect");
+            uContourSize = GL20.glGetUniformLocation(created, "ContourSize");
+            uContourTextureSize = GL20.glGetUniformLocation(created, "ContourTextureSize");
             program = created;
             failed = false;
             TACZLegacy.logger.info("Scope lens shader ready");

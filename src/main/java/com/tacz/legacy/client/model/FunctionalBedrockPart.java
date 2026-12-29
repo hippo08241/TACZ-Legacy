@@ -60,9 +60,11 @@ public class FunctionalBedrockPart extends BedrockPart {
 
         int cubePackedLight = (int) prevBX | ((int) prevBY << 16);
         boolean subtreeIlluminated = inheritedIllumination || illuminated;
+        boolean shaded = false;
         if (subtreeIlluminated && !inheritedIllumination) {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
             cubePackedLight = 240 | (240 << 16);
+            shaded = beginUnshaded();
         }
 
         GlStateManager.pushMatrix();
@@ -85,6 +87,7 @@ public class FunctionalBedrockPart extends BedrockPart {
 
         if (subtreeIlluminated && !inheritedIllumination) {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, prevBX, prevBY);
+            endUnshaded(shaded);
         }
 
         GlStateManager.popMatrix();
