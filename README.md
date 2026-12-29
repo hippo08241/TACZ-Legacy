@@ -88,6 +88,21 @@ table.removeByOutput(table.gun('tacz:ak47'))   // 아이템으로 제거할 때�
 table.removeAll()
 ```
 
+## 함께 쓰면 연동되는 모드 (모두 선택)
+
+| 모드 | 연동 내용 |
+|---|---|
+| JEI / HEI | 제작대 제작법, 총·부착물·탄약 조회 페이지 |
+| Aqua Acrobatics | 엎드리기 |
+| Controllable 0.11.x | 컨트롤러로 총 조작, 사격 진동 |
+| Shoulder Surfing Reloaded 2.9.x | 어깨 시점에서 조준점 표시 |
+| Carry On | TACZ 블록을 들어 옮기지 못하게 함 |
+| Mouse Tweaks | 탄약통 오른쪽 클릭이 겹쳐 처리되지 않게 함 |
+| CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
+| GregTech CEu / Lumenized | 발광 효과 |
+
+---
+
 ## 문서 안내
 
 - 프로젝트 개요: `PROJECT_OVERVIEW.md`
