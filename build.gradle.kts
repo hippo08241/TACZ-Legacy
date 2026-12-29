@@ -191,7 +191,11 @@ dependencies {
     implementation(rfg.deobf("curse.maven:ctm-267602:2915363"))
     implementation(rfg.deobf("curse.maven:codechickenlib-242818:2779848"))
     
-    compileOnly(rfg.deobf("curse.maven:mouse-tweaks-461660:5876158"))
+    // 호환성 테스트용: -Ptacz.devMods=항목,항목 으로 개발 클라이언트에 다른 모드를 넣는다.
+    // 항목은 "curse.maven:이름-프로젝트:파일" 좌표 또는 이미 개발용 이름으로 바뀐 jar의 경로
+    project.findProperty("tacz.devMods")?.toString()?.split(',')?.filter(String::isNotBlank)?.forEach { mod ->
+        if (mod.startsWith("curse.maven:")) runtimeOnly(rfg.deobf(mod)) else runtimeOnly(files(mod))
+    }
     // JEI/HEI 兼容（可选依赖，仅编译期使用 API）
     compileOnly(rfg.deobf("curse.maven:had-enough-items-557549:4543375"))
     if (project.findProperty("tacz.devHei")?.toString()?.toBoolean() == true) {

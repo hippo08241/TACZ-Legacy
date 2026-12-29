@@ -1,10 +1,13 @@
 {
-  "required": true,
+  "required": false,
   "minVersion": "0.8",
   "package": "com.tacz.legacy.mixin.compat.mousetweaks",
-  "refmap": "mixins.tacz_legacy.refmap.json",
+  "refmap": "mixins.tacz.refmap.json",
   "compatibilityLevel": "JAVA_8",
-  "mixins": [
-    "MixinMTMain"
-  ]
+  "client": [
+    "MouseTweaksMainMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
 }
