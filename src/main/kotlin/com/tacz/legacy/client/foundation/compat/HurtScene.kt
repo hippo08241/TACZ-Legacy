@@ -40,10 +40,13 @@ internal object HurtScene {
         add(Action(2500) { prepare("rpg7", FireMode.SEMI) })
         add(Action(2500) { shoot() })
         add(Action(200) { report("rpg7") })
+        add(Action(2500) { prepare("m4a1", FireMode.SEMI, distance = 1.6) })
+        repeat(3) { add(Action(1500) { CompatSuite.server { IGunOperator.fromLivingEntity(it).melee() } }) }
+        add(Action(200) { report("melee") })
         add(Action(300) { CompatSuite.server { target?.setDead() }; MinecraftForge.EVENT_BUS.unregister(HurtScene) })
     }
 
-    private fun prepare(gun: String, mode: FireMode) {
+    private fun prepare(gun: String, mode: FireMode, distance: Double = 5.0) {
         hits = 0; expected = 0f; damageEvents = 0; shots = 0
         mc.displayGuiScreen(null)
         mc.player.rotationPitch = 4f
@@ -60,7 +63,7 @@ internal object HurtScene {
             val origin = BlockPos(player)
             BlockPos.getAllInBox(origin.add(-3, 0, -9), origin.add(3, 3, -1)).forEach { player.world.setBlockState(it, Blocks.AIR.defaultState, 2) }
             target = EntityHusk(player.world).apply {
-                setPositionAndRotation(player.posX, player.posY, player.posZ - 5, 0f, 0f)
+                setPositionAndRotation(player.posX, player.posY, player.posZ - distance, 0f, 0f)
                 setNoAI(true)
                 getEntityAttribute(SharedMonsterAttributes.MAX_HEALTH).baseValue = HEALTH
                 getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).baseValue = 1.0
@@ -84,7 +87,7 @@ internal object HurtScene {
         val zombie = target ?: return@server
         val lost = zombie.maxHealth - zombie.health
         val ok = hits > 0 && kotlin.math.abs(lost - expected) < maxOf(1f, expected * 0.02f)
-        CompatSuite.log("HURT $gun ${if (gun == "rpg7") "INFO" else if (ok) "PASS" else "FAIL"} shots=$shots hits=$hits damageEvents=$damageEvents expected=$expected lost=$lost")
+        CompatSuite.log("HURT $gun ${if (gun == "rpg7" || gun == "melee") "INFO" else if (ok) "PASS" else "FAIL"} shots=$shots hits=$hits damageEvents=$damageEvents expected=$expected lost=$lost")
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

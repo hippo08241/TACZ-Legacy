@@ -18,10 +18,12 @@ import net.minecraft.util.text.TextComponentTranslation
  */
 internal object BulletDamageSources {
     internal const val DEATH_MESSAGE_KEY: String = "death.attack.tacz.bullet"
+    /** 每种弹药有自己的伤害类型名（SRP 按名称适应伤害），都以此开头 */
+    internal const val TYPE_PREFIX: String = "tacz_bullet_"
     private const val HUNGER_DAMAGE: Float = 0.05f
 
     internal fun damageTypeFor(ammoId: ResourceLocation): String =
-        "tacz_bullet_${ammoId.namespace}_${ammoId.path}".replace(Regex("[^a-zA-Z0-9_]"), "_")
+        "$TYPE_PREFIX${ammoId.namespace}_${ammoId.path}".replace(Regex("[^a-zA-Z0-9_]"), "_")
 
     /**
      * @param directFromOwner 为 true 时以射手作为直接伤害来源（给会躲避间接伤害的实体，例如 1.12 的末影人）

@@ -7,9 +7,11 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
+import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
 import net.minecraftforge.fml.common.Mod
 import net.minecraftforge.fml.common.SidedProxy
 import net.minecraftforge.fml.common.event.FMLInitializationEvent
+import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent
@@ -77,6 +79,11 @@ public object TACZLegacy {
         proxy.postInit()
         AquaAcrobaticsCompat.postInit()
         logger.info("[FoundationSmoke] POSTINIT complete.")
+    }
+
+    @Mod.EventHandler
+    public fun loadComplete(event: FMLLoadCompleteEvent): Unit {
+        HurtTimerCompat.init()
     }
 
     @Mod.EventHandler
