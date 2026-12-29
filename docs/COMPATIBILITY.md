@@ -1,0 +1,133 @@
+# 다른 모드와의 호환성
+
+배포 jar를 실제 포지 1.12.2-14.23.5.2860(자바 8) 또는 Cleanroom(자바 25) 클라이언트에서 다른 모드와 함께 실행해 확인한 기록이다.
+**다른 모드의 파일은 고치지 않는다.** TACZ 쪽에서 할 수 있는 처리만 한다. 다른 모드 사이의 문제와 상대 모드의 사전(oreDict) 누락은 고치지 않는다.
+
+마지막 확인: 2026-12-29. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
+
+## 확인한 버전
+
+"맞춤 처리"가 있는 모드는 갱신될 때마다 다시 확인해야 한다. "없음"인 모드는 따로 넣은 코드가 없다.
+
+### 렌더링
+
+| 모드 | 확인한 버전 | 결과 | 맞춤 처리 |
+|---|---|---|---|
+| Celeritas | 2.6.0-autobuild.be19e824 | 정상 | 없음 |
+| OptiFine | HD_U_G6_pre1, 셰이더 없음 / BSL 10.1.10 / MakeUp UltraFast 9.6c | 정상 | `integration/shaderpack` |
+| Demonica | 0.9.1(소스 빌드, S8TNLib 0.4.0-SNAPSHOT, Celeritas 2.5.0 d94ec1e5 포함), 셰이더 없음 / MakeUp 9.6c. Cleanroom 0.7.21-alpha | 정상 | `integration/shaderpack` |
+| Nothirium + Naughthirium | 0.4.9-beta + 3.0.0 (RenderLib 1.4.5) | 정상 | 없음 |
+| VintageHorizons | 1.2.4(소스 빌드), Cleanroom 0.6.13-alpha | 정상 | 없음 |
+| Lumenized | 1.0.4 (CTM 1.0.2.31, CodeChickenLib 3.2.3.358) | 정상 | `integration/lumenized` |
+| Lumenized + Celeritas | 위 버전 | 정상 | `LumenizedTextureUnits` |
+| CrankShaft | 1.2.0, Cleanroom 0.7.21-alpha | 정상 | `client/util/SceneFramebuffer` |
+
+- Demonica, CrankShaft는 자바 25용 Cleanroom 모드라 포지에서는 실행되지 않는다. VintageHorizons는 GLFW를 쓰는 Cleanroom 0.6 이하용이고,
+  SDL로 바뀐 0.7에서는 TACZ와 상관없이 월드에 들어갈 때 튕긴다.
+
+### 제작법 보기와 조작
+
+| 모드 | 확인한 버전 | 결과 | 맞춤 처리 |
+|---|---|---|---|
+| JEI | 4.24.0.1043 | 정상 | `integration/jei` |
+| Had Enough Items | 4.39.1 | 정상 | `integration/jei` |
+| Mouse Tweaks | 2.10, 2.10.1 | 정상 | `mixin/compat/mousetweaks` |
+| Mouse Tweaks Unofficial | 3.1.5, 3.2.1 | 정상 | `mixin/compat/mousetweaks` |
+
+### 최적화
+
+| 모드 | 확인한 버전 | 결과 | 맞춤 처리 |
+|---|---|---|---|
+| VintageFix | 0.7.2 | 정상 | 없음 |
+| Chibi | 5.34 | 정상 | 없음 |
+| Alfheim | 1.7 (Red Core 0.7.1) | 정상 | 없음 |
+| StellarCore | 1.6.14 (ConfigAnytime 3.0) | 정상 | 없음 |
+
+### 전투와 기타
+
+| 모드 | 확인한 버전 | 결과 | 맞춤 처리 |
+|---|---|---|---|
+| Worse Hurt Timer | 1.5.0.3 | 정상 | `integration/hurttimer` |
+| Better Hurt Timer | 1.5.0.6 | 정상 | 없음 |
+| Better Combat Rebirth | 1.5.6 | 정상 | `mixin/compat/bettercombat` |
+| Immersive Combat | 12-13-25 | 정상 | `mixin/compat/bettercombat` |
+| Fluidlogged API | 3.3.3 | 정상 | 없음 |
+| Friendly Chests | 2.0.1 | 정상 | 없음 |
+| Universal Tweaks | 1.21.0 | 정상 | 없음 |
+| Sound Physics Remixin | 1.3.2-beta | 정상 (아래 "알려진 한계") | 없음 |
+
+Celeritas, Lumenized, JEI, Mouse Tweaks, VintageFix, StellarCore, Alfheim, Universal Tweaks, Fluidlogged API, Friendly Chests, Sound Physics Remixin,
+Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 같은 장면으로 확인했다.
+
+### 백포트 (대체 재료 대신 원본 아이템 사용)
+
+1.12에 없는 제작 재료는 평소 다른 아이템으로 대신한다(구리 → 레드스톤 블록, 네더라이트 → 위더 스켈레톤 머리, 자수정 → 네더 석영,
+버섯불 → 바다 랜턴, 우는 흑요석 → 흑요석). 아래 모드가 원본 아이템을 추가하면 그 아이템을 쓰고, 실제로 제작되는 것까지 확인했다.
+처리는 `ModernMaterials` 한 곳에 있다. 광물 사전에 이름이 있으면 그 이름으로, 없으면 아이템 ID로 찾는다.
+
+| 모드 | 확인한 버전 |
+|---|---|
+| Backport Core / Buzzy Bees / Nether Update | 1.9.4 / 1.4.3 / 1.5.2 |
+| Caves & Cliffs / Village & Pillage / Update Aquatic (Backport) | 1.5.4 / 2.11.2 / 1.6.3 |
+| Wild Update / Trails & Tales / Tricky Trials (Backport) | 1.4.4 / 1.3.1 / 1.4.3 |
+| Unseen's Nether Backport | 0.9 (Nether API 1.5.4) |
+| Caves and Cliffs | 1.0.9 |
+| Farmer's Future Delight | 1.8.5 |
+| Netherite Backport | 1.0.0 |
+| Future MC / Future Versions | 0.2.21 / 1.3.1 |
+| Backported Stuff, Deep Retrograde | 1.0.1, 1.1.0 (필요한 재료가 들어 있지 않아 대체 재료를 씀) |
+
+## 무엇이 문제였고 어떻게 처리했나
+
+- **OptiFine 셰이더팩**: 스코프를 달면 화면이 검게 덮였다. 셰이더팩 버퍼에는 투시 구멍을 표시할 스텐실이 없다. 화면을 지운 직후 깊이 텍스처를
+  깊이+스텐실로 바꾼다(`ShaderPackStencil`, 원작이 Oculus에서 하는 방식). 렌즈 효과는 원작처럼 셰이더 합성이 끝난 뒤 그린다(`DeferredScopeLens`).
+- **Demonica 셰이더팩**: 스텐실은 이미 있다. 셰이더팩 사용 여부와 그림자 단계를 Iris 공개 API로 읽어 같은 처리를 쓴다(`IrisShaders`).
+- **CrankShaft**: 본 화면의 깊이를 렌더버퍼 대신 텍스처로 바꾼다. 렌즈 가장자리 음영이 사라지고 열화상이 벽 너머를 비췄다. 실제로 붙어 있는
+  깊이를 조회해 쓴다(`SceneFramebuffer.Depth`).
+- **Lumenized + Celeritas**: 엔티티와 총, 제작대가 모두 사라졌다. TACZ의 발광 효과를 모두 꺼도 똑같이 생기는 두 모드 사이의 문제다. Lumenized가 켜 둔 텍스처 유닛에
+  Celeritas의 텍스처가 묶여 투명도가 0에 가까워진다. 월드를 다 그린 뒤 그 유닛을 끈다.
+- **JEI**: 창이 작으면 아이템 목록이 제작대 오른쪽을 덮었다. 제작대와 총기 팩 탭이 차지한 자리를 알려 준다(`JeiGuiAreas`).
+- **Mouse Tweaks**: 탄약통을 든 오른쪽 클릭이 먹지 않았다. 탄약통을 들고 있는 동안에는 바닐라 클릭으로 처리하게 한다.
+- **Worse Hurt Timer**: 공격자마다 무적시간을 따로 두어 연사와 산탄 피해가 거의 사라졌다(미니건 320 → 16). TACZ 총알 피해를 그 모드의 예외 목록에 넣는다.
+- **Better Combat Rebirth**: 가까운 적에게 총이 나가지 않고 주먹질을 했고, 조준할 때 왼손 무기로 공격했으며, 총 조준점 위에 십자선이 겹쳤다.
+- **Immersive Combat**: 총을 쏘면서 주먹질도 같이 했고, 조준할 때 왼손 무기로 두 번 공격했다. 두 모드 모두 총을 들고 있으면 클릭을 넘기게 한다.
+
+## 알려진 한계
+
+- **Sound Physics Remixin**: 총소리에는 울림과 차폐가 적용되지 않는다. 이 모드는 거리 감쇠가 없는 소리를 건너뛰는데, TACZ는 원작처럼 거리에 따른 음량을
+  직접 계산하고 감쇠 없이 재생한다. 소리는 원래대로 들린다.
+- **셰이더팩의 렌더 해상도**를 100%가 아닌 값으로 바꾸면 렌즈 효과만 빠진다(원작과 같음). 투시와 조준망은 나온다.
+- 셰이더팩이 실수(float) 깊이를 쓰면 투시 구멍 없이 그린다. 확인한 셰이더팩은 모두 해당하지 않는다.
+- Demonica에서 BSL은 시험 컴퓨터(그래픽 카드 없음)에서 너무 느려 끝까지 확인하지 못했다.
+- 그래픽 카드가 없는 환경(Mesa llvmpipe)에서 확인했다. 그래픽 드라이버마다 다른 문제는 볼 수 없다.
+- 소리는 가상 장치로 재생해 오류가 없는지만 확인했다. 실제로 들어 보지는 못했다.
+
+## 코드 배치 규칙
+
+| 위치 | 내용 |
+|---|---|
+| `integration/<모드>/` | 그 모드와 관련된 코드 전부. 다른 코드는 이 폴더의 진입점 하나만 부른다. 모드가 없을 때 그 모드의 클래스를 읽지 않게 확인(`Compat`)과 실제 호출(`Bridge`)을 나눈다 |
+| `mixin/compat/<모드>/` + `mixins.tacz.<이름>.json` | 상대 모드 안에 끼워 넣는 처리. `LateMixinLoader`에 모드 ID를 적으면 그 모드가 있을 때만 읽는다. 설정은 `"required": false`, 클래스는 `@Pseudo`여야 상대가 바뀌어도 게임이 튕기지 않는다(`OptionalMixinConfigTest`가 확인) |
+| 그 밖 | 특정 모드를 언급하지 않는 일반 처리만. 예: "지금 묶여 있는 버퍼 기준으로 그린다" |
+
+- 순서: ① 특정 모드와 무관한 일반 처리 → ② 상대가 공개한 API나 설정 → ③ 이벤트 → ④ 믹스인. 뒤로 갈수록 상대의 갱신에 약하다.
+- 처리 코드가 이 폴더들만으로 감당하기 어려워지면 `integration`과 `mixin/compat`를 별도 모드로 떼어낼 수 있다. 지금은 규모가 작아 나누지 않았다.
+- 배포 jar에서만 나는 오류가 있다. 개발 환경은 다른 모드의 접근 변환기 때문에 비공개 멤버가 공개로 보인다. `./gradlew check`의 `checkReleaseAccess`가
+  실제 공개 여부와 비교한다.
+
+## 다시 확인하는 방법
+
+`scripts/compat/run_client.sh`가 진짜 클라이언트를 내려받아 배포 jar와 지정한 모드를 함께 실행한다(리눅스, Xvfb 필요. `combat`은 xdotool도 필요).
+
+```bash
+./gradlew build
+# 동작 확인: 탄약통·보관함 클릭, 제작 재료, 연사·산탄 피해, 실제 마우스로 사격과 근접
+CHECKS=mouse,materials,hurt,combat scripts/compat/run_client.sh 이름 Forgelin-Continuous.jar mixinbooter.jar 대상모드.jar
+# 화면 캡처: run/compat/shots/이름/
+SCENES='world_.*|aim_.*|refit_.*|pa_.*|jei_.*' scripts/compat/run_client.sh 이름 Forgelin-Continuous.jar mixinbooter.jar 대상모드.jar
+```
+
+- 대상 모드를 뺀 실행을 먼저 해 두고 로그와 그림을 비교한다. 월드는 매번 새로 만들어 배경(마을, 동물)은 달라진다.
+- `aim_*_riser`처럼 시험용 총기 팩이 필요한 장면은 팩이 없으면 부착물이 빠진 채 찍힌다.
+- Cleanroom은 `INSTALLER`에 설치 프로그램 주소를, `JAVA`에 자바 25를 준다. 필수 모드는 Fugue(0.7은 0.25.5, 0.6은 0.23.7), Scalar 3.10.0이고 MixinBooter는 뺀다.
+- 셰이더팩은 `CONFIG` 폴더에 `shaderpacks/`와 `optionsshaders.txt`(OptiFine) 또는 `config/shaders.properties`(Demonica)를 넣어 준다.

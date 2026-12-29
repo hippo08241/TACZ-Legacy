@@ -88,18 +88,24 @@ table.removeByOutput(table.gun('tacz:ak47'))   // 아이템으로 제거할 때�
 table.removeAll()
 ```
 
-## 함께 쓰면 연동되는 모드 (모두 선택)
+## 함께 쓰는 모드 (모두 선택)
 
 | 모드 | 연동 내용 |
 |---|---|
 | JEI / HEI | 제작대 제작법, 총·부착물·탄약 조회 페이지 |
+| OptiFine / Demonica | 셰이더팩을 써도 스코프 투시, 렌즈 효과, 열화상이 나옴 |
 | Aqua Acrobatics | 엎드리기 |
 | Controllable 0.11.x | 컨트롤러로 총 조작, 사격 진동 |
 | Shoulder Surfing Reloaded 2.9.x | 어깨 시점에서 조준점 표시 |
 | Carry On | TACZ 블록을 들어 옮기지 못하게 함 |
-| Mouse Tweaks | 탄약통 오른쪽 클릭이 겹쳐 처리되지 않게 함 |
+| Mouse Tweaks (정식, Unofficial) | 탄약통 오른쪽 클릭이 겹쳐 처리되지 않게 함 |
+| Better Combat Rebirth / Immersive Combat | 총을 들면 근접 공격 대신 사격과 조준이 되게 함 |
+| Worse Hurt Timer | 연사와 산탄의 피해가 사라지지 않게 함 |
+| 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 제작 재료로 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | GregTech CEu / Lumenized | 발광 효과 |
+
+확인한 모드와 버전, 알려진 한계는 [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)에 있습니다.
 
 3인칭 총 동작에 쓰는 PlayerAnimator는 필요한 부분이 이미 들어 있어 따로 설치하지 않아도 됩니다.
 설정 화면의 렌더링 분류에서 "PlayerAnimator 3인칭 동작"(`tacz-client.cfg`의 `EnablePlayerAnimation`)을 끄면 PlayerAnimator를
