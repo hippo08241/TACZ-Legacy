@@ -6,6 +6,7 @@ import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
+import com.tacz.legacy.integration.carryon.CarryOnCompat
 import net.minecraftforge.fml.common.Mod
 import net.minecraftforge.fml.common.SidedProxy
 import net.minecraftforge.fml.common.event.FMLInitializationEvent
@@ -67,6 +68,7 @@ public object TACZLegacy {
     @Mod.EventHandler
     public fun init(event: FMLInitializationEvent): Unit {
         proxy.init()
+        CarryOnCompat.init()
         logger.info("[FoundationSmoke] INIT complete.")
     }
 

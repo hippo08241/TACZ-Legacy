@@ -1,5 +1,7 @@
 package com.tacz.legacy.client.resource;
 
+import com.tacz.legacy.client.resource.pojo.display.gun.ControllableData;
+import com.tacz.legacy.api.item.gun.FireMode;
 import com.tacz.legacy.client.resource.pojo.display.SoundData;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -35,7 +37,9 @@ import org.luaj.vm2.LuaTable;
 import org.luaj.vm2.lib.jse.CoerceJavaToLua;
 
 import javax.annotation.Nullable;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -62,6 +66,7 @@ public class GunDisplayInstance {
     private boolean showCrosshair = false;
     private AmmoCountStyle ammoCountStyle = AmmoCountStyle.NORMAL;
     private @Nullable LaserConfig laserConfig;
+    private Map<String, ControllableData> controllableData = Collections.emptyMap();
 
     private GunDisplayInstance() {}
 
@@ -83,6 +88,9 @@ public class GunDisplayInstance {
             instance.checkAds(display, assets);
             instance.showCrosshair = display.isShowCrosshair();
             instance.ammoCountStyle = display.getAmmoCountStyle();
+            if (display.getControllableData() != null) {
+                instance.controllableData = display.getControllableData();
+            }
             return instance;
         } catch (Exception e) {
             TACZLegacy.logger.warn("Failed to create GunDisplayInstance: {}", e.getMessage());
@@ -368,6 +376,12 @@ public class GunDisplayInstance {
         adsPath = path != null && path.isValid() ? path : null;
         AdsFov fov = display.getAdsFov();
         adsFov = fov != null ? fov : (preset == null ? null : preset.getFov());
+    }
+
+    /** 该开火模式的手柄震动设置；枪包没有填写时为 null */
+    @Nullable
+    public ControllableData getControllableData(FireMode fireMode) {
+        return controllableData.get(fireMode.name().toLowerCase(Locale.ROOT));
     }
 
     public boolean isShowCrosshair() {

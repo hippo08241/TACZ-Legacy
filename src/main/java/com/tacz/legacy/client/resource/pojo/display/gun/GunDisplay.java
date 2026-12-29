@@ -103,6 +103,13 @@ public class GunDisplay {
     private AmmoCountStyle ammoCountStyle = AmmoCountStyle.NORMAL;
     @SerializedName("text_show")
     private Map<String, TextShow> textShows = Maps.newHashMap();
+    /** 键为开火模式（小写） */
+    @SerializedName("controllable")
+    private Map<String, ControllableData> controllableData = Maps.newHashMap();
+
+    public Map<String, ControllableData> getControllableData() {
+        return controllableData;
+    }
 
     public String getModelType() {
         return modelType;

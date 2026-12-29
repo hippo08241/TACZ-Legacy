@@ -7,11 +7,12 @@ import com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
 import com.tacz.legacy.client.event.LegacyClientInputEventHandler
 import com.tacz.legacy.client.event.LegacyClientOverlayEventHandler
-import com.tacz.legacy.client.event.TooltipRenderer
 import com.tacz.legacy.client.event.LegacyMovementFovHandler
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
+import com.tacz.legacy.client.event.TooltipRenderer
 import com.tacz.legacy.client.foundation.FocusedSmokeClientHooks
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
+import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.client.gui.AmmoStorageScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.input.LegacyKeyBindings
@@ -43,13 +44,13 @@ import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.entity.TargetMinecartEntity
 import com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier
 import com.tacz.legacy.common.entity.shooter.SprintAttemptNotifier
-import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.inventory.AmmoStorageContainer
 import com.tacz.legacy.common.inventory.GunSmithTableContainer
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.integration.controllable.ControllableCompat
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.I18n
 import net.minecraft.entity.player.EntityPlayer
@@ -105,6 +106,7 @@ internal class ClientProxy : CommonProxy() {
     override fun init(): Unit {
         super.init()
         LegacyKeyBindings.registerAll()
+        ControllableCompat.init()
         LegacyParticleFactoryRegistry.register()
         // 本地玩家的换弹被取消（服务端拒绝、其他模组调用 cancelReload 等）时停止换弹动画
         ReloadCancelNotifier.clientListener = { entity ->

@@ -22,6 +22,7 @@ import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
 import com.tacz.legacy.common.config.GunPegboardItemConfigRead
 import com.tacz.legacy.common.config.InteractKeyConfigRead
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.integration.shouldersurfing.ShoulderSurfingCompat
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.resource.GunDataAccessor
@@ -90,12 +91,14 @@ internal object LegacyClientOverlayEventHandler {
         if (operator.getSynReloadState().stateType != com.tacz.legacy.api.entity.ReloadState.StateType.NOT_RELOADING) {
             return
         }
-        if (mc.currentScreen is GunRefitScreen || mc.gameSettings.thirdPersonView != 0) {
+        // 越肩视角：第三人称与瞄准时也显示准星（上游 ShoulderSurfingCompat.showCrosshair）
+        val shoulderSurfing = ShoulderSurfingCompat.showCrosshair()
+        if (mc.currentScreen is GunRefitScreen || (mc.gameSettings.thirdPersonView != 0 && !shoulderSurfing)) {
             return
         }
 
         val displayInstance = LegacyClientGunAnimationDriver.resolveDisplayInstance(gunStack)
-        val shouldForceShow = displayInstance?.isShowCrosshair == true
+        val shouldForceShow = displayInstance?.isShowCrosshair == true || shoulderSurfing
         if (ClientAimingProgress.get(player, event.partialTicks) > 0.9f && !shouldForceShow) {
             return
         }

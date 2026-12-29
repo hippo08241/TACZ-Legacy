@@ -9,6 +9,8 @@ import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.gui.GunRefitScreen
+import com.tacz.legacy.client.input.ControllerGunInput
+import com.tacz.legacy.client.input.ControllerGunInput.Button
 import com.tacz.legacy.client.input.LegacyInputExtraCheck
 import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.sound.TACZClientGunSoundCoordinator
@@ -25,10 +27,10 @@ import com.tacz.legacy.common.network.message.client.ClientMessagePlayerMelee
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerZoom
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
+import com.tacz.legacy.integration.controllable.ControllableCompat
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerCrawl
 import com.tacz.legacy.common.entity.shooter.LivingEntityUnload
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerUnloadGun
-import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
@@ -61,12 +63,14 @@ internal object LegacyClientPlayerGunBridge {
         }
         val operator = IGunOperator.fromLivingEntity(player)
 
+        ControllableCompat.tick()
         syncHeldGun(player, operator)
         processRefitInput(mc, player)
         processOpenConfigInput(mc, player)
 
         val inGame = LegacyInputExtraCheck.isInGame() && !player.isSpectator
         if (!inGame) {
+            ControllerGunInput.clear()
             lastShootSuccess = false
             lastShootKeyDown = false
             if (FocusedSmokeRuntime.isForcedAimActive && IGun.mainHandHoldGun(player)) {
@@ -166,7 +170,7 @@ internal object LegacyClientPlayerGunBridge {
         }
         // 上游 LocalPlayerAim.tickAimingProgress：还在收上一把枪时不能瞄准
         if (GunTime.nowMillis() < operator.getDataHolder().drawTimestamp) {
-            while (LegacyKeyBindings.AIM.isPressed) {
+            while (ControllerGunInput.consumePress(LegacyKeyBindings.AIM, Button.AIM)) {
                 // 丢弃这段时间的按键
             }
             if (operator.getSynIsAiming()) {
@@ -175,13 +179,13 @@ internal object LegacyClientPlayerGunBridge {
             return
         }
         if (LegacyConfigManager.client.holdToAim) {
-            val shouldAim = LegacyKeyBindings.AIM.isKeyDown
+            val shouldAim = ControllerGunInput.isDown(LegacyKeyBindings.AIM, Button.AIM)
             if (operator.getSynIsAiming() != shouldAim) {
                 setAimState(operator, shouldAim)
             }
             return
         }
-        while (LegacyKeyBindings.AIM.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.AIM, Button.AIM)) {
             setAimState(operator, !operator.getSynIsAiming())
         }
     }
@@ -192,13 +196,13 @@ internal object LegacyClientPlayerGunBridge {
      */
     private fun processCrawlInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
         var presses = 0
-        while (LegacyKeyBindings.CRAWL.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.CRAWL, Button.CRAWL)) {
             presses++
         }
         val crawling = operator.getDataHolder().isCrawling
         val wanted: Boolean
         if (LegacyConfigManager.client.holdToCrawl) {
-            wanted = LegacyKeyBindings.CRAWL.isKeyDown
+            wanted = ControllerGunInput.isDown(LegacyKeyBindings.CRAWL, Button.CRAWL)
             if (wanted == crawling) {
                 lastCrawlRequest = wanted
                 return
@@ -269,7 +273,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processReloadInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
-        while (LegacyKeyBindings.RELOAD.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.RELOAD, Button.RELOAD)) {
             autoReloadSuppressed = false
             val stack = player.heldItemMainhand
             val iGun = stack.item as? IGun ?: continue
@@ -373,7 +377,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processFireSelectInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
-        while (LegacyKeyBindings.FIRE_SELECT.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.FIRE_SELECT, Button.FIRE_SELECT)) {
             val stack = player.heldItemMainhand
             val iGun = stack.item as? IGun ?: continue
             if (isStateLocked(operator)) {
@@ -390,7 +394,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processInspectInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
-        while (LegacyKeyBindings.INSPECT.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.INSPECT, Button.INSPECT)) {
             val stack = player.heldItemMainhand
             if (stack.item !is IGun) {
                 continue
@@ -452,7 +456,7 @@ internal object LegacyClientPlayerGunBridge {
             // 只用按下沿判断，这里只清空按键计数
         }
         val down = LegacyKeyBindings.ZOOM.isKeyDown
-        val pressed = down && !lastZoomKeyDown
+        val pressed = (down && !lastZoomKeyDown) || ControllerGunInput.consumePress(Button.ZOOM)
         lastZoomKeyDown = down
         if (!pressed || !IGun.mainHandHoldGun(player) || !operator.getSynIsAiming()) {
             return
@@ -461,7 +465,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processMeleeInput(player: EntityPlayerSP): Unit {
-        while (LegacyKeyBindings.MELEE.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.MELEE, Button.MELEE)) {
             val stack = player.heldItemMainhand
             val operator = IGunOperator.fromLivingEntity(player)
             // 与上游一致：瞄准时不近战（默认同为 V 键的倍率切换优先）
@@ -486,7 +490,7 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processInteractInput(mc: Minecraft, player: EntityPlayerSP): Unit {
-        while (LegacyKeyBindings.INTERACT.isPressed) {
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.INTERACT, Button.INTERACT)) {
             if (!IGun.mainHandHoldGun(player)) {
                 continue
             }
@@ -577,7 +581,7 @@ internal object LegacyClientPlayerGunBridge {
             LegacyClientShootCoordinator.resetCharge()
             return
         }
-        val shootDown = LegacyKeyBindings.SHOOT.isKeyDown
+        val shootDown = ControllerGunInput.isDown(LegacyKeyBindings.SHOOT, Button.SHOOT)
         val gunId = iGun.getGunId(stack)
         val fireMode = iGun.getFireMode(stack)
         val isBurstAuto = fireMode == FireMode.BURST && LegacyRuntimeTooltipSupport.isContinuousBurst(gunId)
@@ -608,6 +612,7 @@ internal object LegacyClientPlayerGunBridge {
             val result = attemptShoot(player, operator)
             if (result == ShootResult.SUCCESS) {
                 lastShootSuccess = true
+                ControllableCompat.onGunShoot(stack, fireMode)
             } else if (result == ShootResult.NEED_BOLT) {
                 requestBolt(player, operator, stack)
             } else if (result == ShootResult.UNKNOWN_FAIL && !lastShootKeyDown && fireMode == FireMode.UNKNOWN) {
@@ -685,6 +690,7 @@ internal object LegacyClientPlayerGunBridge {
         lastHeldGunStack = null
         lastShootSuccess = false
         lastShootKeyDown = false
+        ControllerGunInput.clear()
         LegacyClientShootCoordinator.resetTiming()
         LegacyClientShootCoordinator.resetCharge()
         LegacyClientGunAnimationDriver.clearTransientState()
