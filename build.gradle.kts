@@ -143,7 +143,7 @@ minecraft {
 
     // These libraries are shaded into the production jar, so obfuscated runtime
     // launches should not also add external copies to the classpath.
-    groupsToExcludeFromAutoReobfMapping.addAll("org.luaj", "org.joml", "org.apache.commons")
+    groupsToExcludeFromAutoReobfMapping.addAll("org.luaj", "org.joml", "org.apache.commons", "dev.kosmx.player-anim")
 
     // Add any properties you want to swap out for a dynamic value at build time here
     // Any properties here will be added to a class at build time, the name can be configured below
@@ -169,6 +169,13 @@ repositories {
         url = uri("https://repo.spongepowered.org/maven")
     }
     maven {
+        name = "KosmX Maven"
+        url = uri("https://maven.kosmx.dev/")
+        content {
+            includeGroup("dev.kosmx.player-anim")
+        }
+    }
+    maven {
         name = "CurseMaven"
         url = uri("https://cursemaven.com")
         content {
@@ -185,6 +192,8 @@ dependencies {
     shade("org.luaj:luaj-jse:3.0.1")
     shade("org.joml:joml:1.10.5")
     shade("org.apache.commons:commons-math3:3.6.1")
+    // PlayerAnimator의 재생 엔진(MIT, 게임 코드에 의존하지 않음). 원작이 쓰는 것과 같은 판. 1.12용 모드가 없어 내장한다
+    shade("dev.kosmx.player-anim:anim-core:1.0.2-rc1+1.20") { isTransitive = false }
 
     // Bloom effect and depends
     implementation(rfg.deobf("curse.maven:lumenized-1234162:6734060"))
@@ -284,8 +293,8 @@ tasks.withType<ProcessResources> {
 }
 
 tasks.withType<Jar> {
-    // 배포 파일에도 코드와 에셋의 라이선스를 함께 넣는다
-    from("LICENSE", "LICENSE-ASSETS.md")
+    // 배포 파일에도 코드와 에셋, 내장한 라이브러리의 라이선스를 함께 넣는다
+    from("LICENSE", "LICENSE-ASSETS.md", "LICENSE-PLAYERANIMATOR.txt")
     manifest {
         val attributeMap = mutableMapOf<String, String>()
         if (use_coremod.toBoolean()) {
@@ -319,6 +328,7 @@ val shadowJarTask = tasks.named<ShadowJar>("shadowJar") {
     relocate("org.luaj", "${maven_group}.shadow.org.luaj")
     relocate("org.joml", "${maven_group}.shadow.org.joml")
     relocate("org.apache.commons.math3", "${maven_group}.shadow.org.apache.commons.math3")
+    relocate("dev.kosmx.playerAnim", "${maven_group}.shadow.dev.kosmx.playerAnim")
 
     mergeServiceFiles()
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/INDEX.LIST")
