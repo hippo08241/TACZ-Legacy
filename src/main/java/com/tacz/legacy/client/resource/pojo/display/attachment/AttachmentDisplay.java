@@ -6,6 +6,7 @@ import com.google.gson.annotations.SerializedName;
 import com.tacz.legacy.client.resource.pojo.display.LaserConfig;
 import com.tacz.legacy.client.resource.pojo.display.gun.TextShow;
 import net.minecraft.util.ResourceLocation;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.Map;
@@ -76,6 +77,16 @@ public class AttachmentDisplay {
     @Nullable
     @SerializedName("laser")
     private LaserConfig laserConfig;
+
+    /** 仅外观变体使用：replace（替换配件模型）或 overlay（叠加在配件模型上） */
+    @Nullable
+    @SerializedName("mode")
+    private String variantMode = "replace";
+
+    /** 仅槽位转接器和外观变体使用：其上配件的位移（Blockbench 单位） */
+    @Nullable
+    @SerializedName("mount_offset")
+    private Vector3f mountOffset;
 
     @SerializedName("text_show")
     private Map<String, TextShow> textShows = Maps.newHashMap();
@@ -157,6 +168,15 @@ public class AttachmentDisplay {
     @Nullable
     public LaserConfig getLaserConfig() {
         return laserConfig;
+    }
+
+    public boolean isOverlayVariant() {
+        return "overlay".equals(variantMode);
+    }
+
+    @Nullable
+    public Vector3f getMountOffset() {
+        return mountOffset;
     }
 
     public Map<String, TextShow> getTextShows() {

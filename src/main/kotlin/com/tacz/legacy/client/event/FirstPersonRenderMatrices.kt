@@ -38,6 +38,10 @@ internal object FirstPersonRenderMatrices {
         }
     }
 
+    /** 在瞄具安装节点之后追加转接器、变体的位移（Blockbench 单位，y 轴向上） */
+    internal fun appendMountOffsets(path: List<PositioningNode>, vararg offsets: Vector3f?): List<PositioningNode> =
+        path + offsets.filterNotNull().map { PositioningNode(it.x, -it.y, it.z, 0.0f, 0.0f, 0.0f, hasParent = true) }
+
     internal fun buildPositioningNodeInverse(nodePath: List<PositioningNode>?): Matrix4f {
         val matrix = Matrix4f().identity()
         if (nodePath == null) {
@@ -55,22 +59,6 @@ internal object FirstPersonRenderMatrices {
             }
         }
         return matrix
-    }
-
-    internal fun appendPath(
-        primary: List<PositioningNode>?,
-        secondary: List<PositioningNode>?,
-    ): List<PositioningNode>? {
-        if (primary.isNullOrEmpty()) {
-            return secondary
-        }
-        if (secondary.isNullOrEmpty()) {
-            return primary
-        }
-        val combined = ArrayList<PositioningNode>(primary.size + secondary.size)
-        combined.addAll(primary)
-        combined.addAll(secondary)
-        return combined
     }
 
     internal fun resolvePositioningPaths(

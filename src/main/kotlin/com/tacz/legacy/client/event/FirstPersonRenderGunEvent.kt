@@ -85,7 +85,7 @@ internal object FirstPersonRenderGunEvent {
     )
 
     private data class ResolvedAimingView(
-        val path: List<BedrockPart>?,
+        val path: List<FirstPersonRenderMatrices.PositioningNode>?,
         val viewIndex: Int,
         val transitionKey: String?,
     )
@@ -651,7 +651,7 @@ internal object FirstPersonRenderGunEvent {
     ) {
         val rawIdlePath = FirstPersonRenderMatrices.fromBedrockPath(model.idleSightPath)
         val resolvedAimingView = resolveAimingView(model, stack, gunId)
-        val rawAimingPath = FirstPersonRenderMatrices.fromBedrockPath(resolvedAimingView.path)
+        val rawAimingPath = resolvedAimingView.path
         val resolvedPaths = FirstPersonRenderMatrices.resolvePositioningPaths(rawIdlePath, rawAimingPath)
         logPositioningFallbacks(gunId, resolvedPaths)
 
@@ -759,24 +759,33 @@ internal object FirstPersonRenderGunEvent {
         stack: net.minecraft.item.ItemStack,
         gunId: ResourceLocation,
     ): ResolvedAimingView {
-        val iGun = stack.item as? IGun ?: return ResolvedAimingView(model.ironSightPath, 0, null)
+        val ironSightPath = FirstPersonRenderMatrices.fromBedrockPath(model.ironSightPath)
+        val iGun = stack.item as? IGun ?: return ResolvedAimingView(ironSightPath, 0, null)
         var scopeItem = iGun.getAttachment(stack, AttachmentType.SCOPE)
         if (scopeItem.isEmpty) {
             scopeItem = iGun.getBuiltinAttachment(stack, AttachmentType.SCOPE)
         }
         if (scopeItem.isEmpty) {
-            return ResolvedAimingView(model.ironSightPath, 0, null)
+            return ResolvedAimingView(ironSightPath, 0, null)
         }
 
-        val scopePosPath = model.scopePosPath ?: return ResolvedAimingView(model.ironSightPath, 0, null)
+        val scopePosPath = FirstPersonRenderMatrices.fromBedrockPath(model.scopePosPath) ?: return ResolvedAimingView(ironSightPath, 0, null)
         val iAttachment = IAttachment.getIAttachmentOrNull(scopeItem) ?: return ResolvedAimingView(scopePosPath, 0, null)
-        val attachmentIndex: ClientAttachmentIndex = TACZClientAssetManager.getAttachmentIndex(iAttachment.getAttachmentId(scopeItem))
-            ?: return ResolvedAimingView(scopePosPath, 0, null)
-        val attachmentModel = attachmentIndex.attachmentModel ?: return ResolvedAimingView(scopePosPath, 0, null)
-        val views = attachmentIndex.views
+        val attachmentId = iAttachment.getAttachmentId(scopeItem)
+        val variantIndex = TACZClientAssetManager.getAttachmentVariantIndex(scopeItem)
+        // 转接器和变体把瞄具抬高，瞄准位置也要跟着抬高
+        val mountedPath = FirstPersonRenderMatrices.appendMountOffsets(
+            scopePosPath,
+            TACZClientAssetManager.getSlotAdapterIndex(stack, AttachmentType.SCOPE, attachmentId)?.mountOffset,
+            variantIndex?.mountOffset,
+        )
+        val attachmentIndex: ClientAttachmentIndex = TACZClientAssetManager.getAttachmentIndex(attachmentId)
+            ?: return ResolvedAimingView(mountedPath, 0, null)
+        val attachmentModel = variantIndex?.attachmentModel ?: attachmentIndex.attachmentModel ?: return ResolvedAimingView(mountedPath, 0, null)
+        val views = (variantIndex ?: attachmentIndex).views
         val viewIndex = FirstPersonRenderMatrices.resolveScopeViewSwitchIndex(views, iAttachment.getZoomNumber(scopeItem))
         val transitionKey = if (views.size > 1) {
-            "$gunId|${iAttachment.getAttachmentId(scopeItem)}|${views.joinToString(",")}"
+            "$gunId|$attachmentId|${views.joinToString(",")}"
         } else {
             null
         }
@@ -787,13 +796,10 @@ internal object FirstPersonRenderGunEvent {
         val selectedViewIndex = if (transitionKey != null && currentViewIndex != -1) currentViewIndex else viewIndex
         val scopeViewPath = attachmentModel.getScopeViewPath(selectedViewIndex)
         if (scopeViewPath.isNullOrEmpty()) {
-            return ResolvedAimingView(scopePosPath, viewIndex, null)
+            return ResolvedAimingView(mountedPath, viewIndex, null)
         }
         return ResolvedAimingView(
-            path = ArrayList<BedrockPart>(scopePosPath.size + scopeViewPath.size).apply {
-                addAll(scopePosPath)
-                addAll(scopeViewPath)
-            },
+            path = mountedPath + FirstPersonRenderMatrices.fromBedrockPath(scopeViewPath).orEmpty(),
             viewIndex = viewIndex,
             transitionKey = transitionKey,
         )

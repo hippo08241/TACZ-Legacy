@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import org.joml.Vector3f
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,21 +42,18 @@ class FirstPersonRenderGunEventTransformTest {
     }
 
     @Test
-    fun `append path keeps gun mount nodes before attachment view nodes`() {
-        val scopePos = listOf(
-            FirstPersonRenderMatrices.PositioningNode(0f, 24f, 0f, 0f, 0f, 0f, false),
-            FirstPersonRenderMatrices.PositioningNode(2f, 0f, 0f, 0f, 0f, 0f, true),
-        )
-        val scopeView = listOf(
-            FirstPersonRenderMatrices.PositioningNode(1f, -1f, 3f, 0f, 0f, 0f, false),
-        )
+    fun `mount offsets raise the aiming camera and leave the scope view nodes after them`() {
+        val scopePos = listOf(FirstPersonRenderMatrices.PositioningNode(0f, 24f, 0f, 0f, 0f, 0f, false))
+        val scopeView = listOf(FirstPersonRenderMatrices.PositioningNode(0f, -1f, 3f, 0f, 0f, 0f, true))
 
-        val combined = FirstPersonRenderMatrices.appendPath(scopePos, scopeView)
+        val mounted = FirstPersonRenderMatrices.appendMountOffsets(scopePos, Vector3f(0f, 1.6f, 0f), null, Vector3f(0f, 0.8f, 0f))
+        val plain = FirstPersonRenderMatrices.buildPositioningNodeInverse(scopePos + scopeView)
+        val raised = FirstPersonRenderMatrices.buildPositioningNodeInverse(mounted + scopeView)
 
-        assertEquals(3, combined!!.size)
-        assertEquals(2.0f, combined[1].x, 1.0e-6f)
-        assertEquals(1.0f, combined[2].x, 1.0e-6f)
-        assertEquals(3.0f, combined[2].z, 1.0e-6f)
+        // 模型 y 轴向下：瞄具抬高 2.4 单位，枪相对镜头下移同样的距离（反相矩阵里为 +y）
+        assertEquals(plain.m31() + 2.4f / 16f, raised.m31(), 1.0e-6f)
+        assertEquals(plain.m32(), raised.m32(), 1.0e-6f)
+        assertEquals(scopePos, FirstPersonRenderMatrices.appendMountOffsets(scopePos, null, null))
     }
 
     @Test

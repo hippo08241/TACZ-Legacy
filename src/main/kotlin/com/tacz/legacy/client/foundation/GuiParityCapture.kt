@@ -11,9 +11,12 @@ import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
+import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.gui.LegacyGuiIds
+import com.tacz.legacy.common.item.AttachmentVariants
 import com.tacz.legacy.common.item.LegacyItems
+import com.tacz.legacy.common.item.SlotAdapters
 import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
@@ -74,6 +77,9 @@ internal object GuiParityCapture {
 
     val active: Boolean get() = outputDir != null
 
+    /** 瞄准截图期间保持开镜 */
+    private var aiming: Boolean = false
+
     fun tick() {
         if (outputDir == null || mc.player == null) {
             return
@@ -87,6 +93,7 @@ internal object GuiParityCapture {
             mc.gameSettings.viewBobbing = false
             MinecraftForge.EVENT_BUS.register(this)
         }
+        FocusedSmokeRuntime.setForcedAimActive(aiming)
         val step = steps.getOrNull(index) ?: return
         val now = System.currentTimeMillis()
         if (!entered) {
@@ -157,6 +164,43 @@ internal object GuiParityCapture {
             val table = ItemStack(LegacyItems.GUN_SMITH_TABLE).also { LegacyItems.GUN_SMITH_TABLE.setBlockId(it, id("gun_smith_table")) }
             mc.displayGuiScreen(ContextScreen(ammo("762x39", 1), ammo("rpg_rocket", 1), ItemStack(LegacyItems.AMMO_BOX), table))
         })
+        add(Step("ctx_c", 600) {
+            mc.displayGuiScreen(
+                ContextScreen(
+                    riser("m4a1", "zztest:scope_high", "scope_acog_ta31"), riser("m4a1", "riser_rail_high", "sight_uh1", "zztest:sight_overlay"),
+                    riser("m4a1", "", "scope_acog_ta31", "zztest:acog_replace"), riser("deagle", "riser_pistol_high", "sight_rmr_dot"),
+                ),
+            )
+        })
+        silent(1500) { mc.displayGuiScreen(null); hold(riser("m4a1", "riser_rail_high", "sight_uh1")) }
+        add(Step("refit_riser_all", 2500, fill = false) { mc.displayGuiScreen(GunRefitScreen()) })
+        add(Step("refit_riser", 1500, mouse = 427 - 100 to 56, fill = false) { refitView(AttachmentType.SCOPE) })
+
+        // 依次点击：不可用的转接器（不变）、另一个转接器、外观变体
+        listOf("blocked" to (350 to 70), "adapter" to (350 to 108), "variant" to (270 to 61)).forEach { (name, at) ->
+            add(Step("refit_click_$name", 900, fill = false) { click(at) })
+        }
+
+        fun aim(name: String, gun: ItemStack, aim: Boolean = true) {
+            silent(200) { mc.displayGuiScreen(null); aiming = false; hold(gun) }
+            add(Step("aim_$name", 2200, fill = false) { aiming = aim })
+        }
+        // zztest 是只在测试时放进 run/tacz 的小枪包：能装高倍镜的转接器和两种外观变体，默认枪包里没有
+        aim("riser_hip", riser("m4a1", "zztest:scope_high", "scope_acog_ta31"), aim = false)
+        aim("acog", riser("m4a1", "", "scope_acog_ta31"))
+        aim("acog_riser", riser("m4a1", "zztest:scope_high", "scope_acog_ta31"))
+        aim("acog_replace", riser("m4a1", "", "scope_acog_ta31", "zztest:acog_replace"))
+        aim("uh1_overlay", riser("m4a1", "riser_rail_high", "sight_uh1", "zztest:sight_overlay"))
+        aim("uh1", riser("m4a1", "", "sight_uh1"))
+        aim("uh1_riser", riser("m4a1", "riser_rail_high", "sight_uh1"))
+        aim("unity", riser("ak47", "riser_rail_unity", "sight_t2"))
+        aim("pistol", riser("deagle", "riser_pistol_high", "sight_rmr_dot"))
+        aim("hamr", riser("ak47", "", "scope_hamr"))
+        aim("mk5", riser("ai_awp", "", "scope_mk5hd"))
+        aim("elcan", riser("m249", "", "scope_elcan_4x"))
+        aim("iron", riser("ak47", "", ""))
+        silent(300) { aiming = false }
+
         add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
         add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
         add(Step("creative_other", 800) { openCreative("tacz.other") })
@@ -224,7 +268,7 @@ internal object GuiParityCapture {
         }
     }
 
-    private fun id(path: String) = ResourceLocation("tacz", path)
+    private fun id(path: String) = if (':' in path) ResourceLocation(path) else ResourceLocation("tacz", path)
 
     private fun gun(path: String, mode: FireMode, ammo: Int): ItemStack = ItemStack(LegacyItems.MODERN_KINETIC_GUN).also {
         val gun = LegacyItems.MODERN_KINETIC_GUN
@@ -241,6 +285,17 @@ internal object GuiParityCapture {
     private fun m4(): ItemStack = gun("m4a1", FireMode.AUTO, 30).also { stack ->
         listOf("scope_acog_ta31", "muzzle_silencer_ursus", "oem_stock_tactical", "laser_compact", "extended_mag_1")
             .forEach { LegacyItems.MODERN_KINETIC_GUN.installAttachment(stack, attachment(it)) }
+    }
+
+    /** 只装瞄具（可带转接器）的枪 */
+    private fun riser(gunPath: String, adapter: String, scope: String, variant: String = ""): ItemStack = gun(gunPath, FireMode.SEMI, 5).also { stack ->
+        LegacyItems.MODERN_KINETIC_GUN.setBulletInBarrel(stack, true)
+        if (adapter.isNotEmpty()) {
+            SlotAdapters.set(stack, AttachmentType.SCOPE, id(adapter))
+        }
+        if (scope.isNotEmpty()) {
+            LegacyItems.MODERN_KINETIC_GUN.installAttachment(stack, attachment(scope).also { if (variant.isNotEmpty()) AttachmentVariants.set(it, id(variant)) })
+        }
     }
 
     // ---------------- 动作 ----------------
@@ -352,14 +407,14 @@ internal object GuiParityCapture {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     fun onOverlay(event: RenderGameOverlayEvent.Pre) {
-        if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.currentScreen == null) {
+        if (event.type == RenderGameOverlayEvent.ElementType.ALL && mc.currentScreen == null && steps.getOrNull(index)?.fill != false) {
             fillScreen()
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     fun onHand(event: RenderHandEvent) {
-        if (mc.currentScreen is GunRefitScreen) {
+        if (mc.currentScreen is GunRefitScreen || steps.getOrNull(index)?.name.orEmpty().startsWith("aim_")) {
             GlStateManager.clearColor(0.5f, 0.5f, 0.5f, 1f)
             GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT)
         }

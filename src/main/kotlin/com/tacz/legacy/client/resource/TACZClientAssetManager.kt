@@ -3,6 +3,7 @@ package com.tacz.legacy.client.resource
 import com.google.gson.GsonBuilder
 import com.google.gson.stream.JsonReader
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.vmlib.LuaAnimationConstant
 import com.tacz.legacy.api.vmlib.LuaGunAnimationConstant
 import com.tacz.legacy.api.vmlib.LuaLibrary
@@ -30,6 +31,8 @@ import com.tacz.legacy.client.resource.pojo.model.CubesItem
 import com.tacz.legacy.client.resource.serialize.AnimationKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.SoundEffectKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.Vector3fSerializer
+import com.tacz.legacy.common.item.AttachmentVariants
+import com.tacz.legacy.common.item.SlotAdapters
 import com.tacz.legacy.common.resource.GunPackScriptLoader
 import com.tacz.legacy.common.resource.TACZDisplayDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -39,6 +42,7 @@ import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureManager
+import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import org.apache.logging.log4j.MarkerManager
 import org.luaj.vm2.LuaError
@@ -151,6 +155,12 @@ internal object TACZClientAssetManager {
     /** Cached ClientAttachmentIndex objects, keyed by attachment ResourceLocation. */
     private val attachmentIndices = LinkedHashMap<ResourceLocation, ClientAttachmentIndex>()
 
+    /** 槽位转接器与配件外观变体的 display 和配件同格式，索引也共用 ClientAttachmentIndex */
+    private val slotAdapterDisplays = LinkedHashMap<ResourceLocation, AttachmentDisplay>()
+    private val slotAdapterIndices = LinkedHashMap<ResourceLocation, ClientAttachmentIndex>()
+    private val attachmentVariantDisplays = LinkedHashMap<ResourceLocation, AttachmentDisplay>()
+    private val attachmentVariantIndices = LinkedHashMap<ResourceLocation, ClientAttachmentIndex>()
+
     /** Cached shell render assets keyed by ammo ResourceLocation. */
     private val ammoShellRenderAssets = LinkedHashMap<ResourceLocation, ShellRenderAsset?>()
 
@@ -182,6 +192,14 @@ internal object TACZClientAssetManager {
     fun getScript(id: ResourceLocation): LuaTable? = scripts[id]
     fun getGunDisplayInstance(displayId: ResourceLocation): GunDisplayInstance? = gunDisplayInstances[displayId]
     fun getAttachmentIndex(attachmentId: ResourceLocation): ClientAttachmentIndex? = attachmentIndices[attachmentId]
+
+    /** 枪上该槽位生效的转接器；没有时为 null */
+    fun getSlotAdapterIndex(gun: ItemStack, type: AttachmentType, attachmentId: ResourceLocation): ClientAttachmentIndex? =
+        SlotAdapters.effective(gun, type, attachmentId)?.let(slotAdapterIndices::get)
+
+    /** 配件物品选用的外观变体；没有时为 null */
+    fun getAttachmentVariantIndex(attachment: ItemStack): ClientAttachmentIndex? =
+        AttachmentVariants.selected(attachment)?.let(attachmentVariantIndices::get)
     fun getAdsPreset(id: ResourceLocation): AdsPreset? = adsPresets[id]
     fun getParticleDefinition(id: ResourceLocation): SnowstormDefinition? = particleDefinitions[id]
     fun getAmmoShellRenderAsset(ammoId: ResourceLocation): ShellRenderAsset? {
@@ -279,13 +297,15 @@ internal object TACZClientAssetManager {
         packSources.addAll(snapshot.packs.values.map { it.sourceFile })
         parseGunDisplayDefinitions(snapshot.gunDisplays)
         parseAmmoDisplayDefinitions(snapshot.ammoDisplays)
-        parseAttachmentDisplayDefinitions(snapshot.attachmentDisplays)
+        parseAttachmentDisplayDefinitions(snapshot.attachmentDisplays, attachmentDisplays, "attachment")
+        parseAttachmentDisplayDefinitions(snapshot.slotAdapterDisplays, slotAdapterDisplays, "slot adapter")
+        parseAttachmentDisplayDefinitions(snapshot.attachmentVariantDisplays, attachmentVariantDisplays, "attachment variant")
         parseBlockDisplayDefinitions(snapshot.blockDisplays)
         loadParticleDefinitions()
         val basePlan = buildAssetLoadPlan(
             gunDisplays = gunDisplays.values,
             ammoDisplays = ammoDisplays.values,
-            attachmentDisplays = attachmentDisplays.values,
+            attachmentDisplays = attachmentDisplays.values + slotAdapterDisplays.values + attachmentVariantDisplays.values,
             blockDisplays = blockDisplays.values,
         )
         // 粒子贴图随定义一起加载；枪包图标用于创造模式物品栏的枪包筛选
@@ -334,19 +354,31 @@ internal object TACZClientAssetManager {
     }
 
     private fun buildAttachmentIndices(snapshot: TACZRuntimeSnapshot) {
-        attachmentIndices.clear()
-        for ((attachmentId, attachment) in snapshot.attachments) {
-            val displayId = attachment.index.display ?: continue
-            val display = attachmentDisplays[displayId] ?: continue
+        buildAttachmentIndices(snapshot.attachments.mapValues { it.value.index.display }, attachmentDisplays, attachmentIndices)
+        buildAttachmentIndices(snapshot.slotAdapters.mapValues { it.value.display }, slotAdapterDisplays, slotAdapterIndices)
+        buildAttachmentIndices(snapshot.attachmentVariants.mapValues { it.value.display }, attachmentVariantDisplays, attachmentVariantIndices)
+        TACZLegacy.logger.info(
+            MARKER, "Built {} client attachment indices, {} slot adapters, {} attachment variants",
+            attachmentIndices.size, slotAdapterIndices.size, attachmentVariantIndices.size,
+        )
+    }
+
+    private fun buildAttachmentIndices(
+        displayIds: Map<ResourceLocation, ResourceLocation?>,
+        displays: Map<ResourceLocation, AttachmentDisplay>,
+        target: MutableMap<ResourceLocation, ClientAttachmentIndex>,
+    ) {
+        target.clear()
+        for ((id, displayId) in displayIds) {
+            val display = displays[displayId ?: continue] ?: continue
             runCatching {
                 ClientAttachmentIndex.create(display, this)
             }.onSuccess { index ->
-                attachmentIndices[attachmentId] = index
+                target[id] = index
             }.onFailure { error ->
-                TACZLegacy.logger.warn(MARKER, "Failed to build ClientAttachmentIndex for {}: {}", attachmentId, error.message)
+                TACZLegacy.logger.warn(MARKER, "Failed to build ClientAttachmentIndex for {}: {}", id, error.message)
             }
         }
-        TACZLegacy.logger.info(MARKER, "Built {} client attachment indices", attachmentIndices.size)
     }
 
     private fun buildGunDisplayInstances() {
@@ -375,6 +407,8 @@ internal object TACZClientAssetManager {
         gunDisplays.clear()
         ammoDisplays.clear()
         attachmentDisplays.clear()
+        slotAdapterDisplays.clear()
+        attachmentVariantDisplays.clear()
         blockDisplays.clear()
         models.clear()
         staticBlockModels.clear()
@@ -389,6 +423,8 @@ internal object TACZClientAssetManager {
         scripts.clear()
         pendingScriptSources.clear()
         attachmentIndices.clear()
+        slotAdapterIndices.clear()
+        attachmentVariantIndices.clear()
         adsPresets.clear()
         particleDefinitions.clear()
         gunDisplayInstances.clear()
@@ -514,17 +550,21 @@ internal object TACZClientAssetManager {
         }
     }
 
-    private fun parseAttachmentDisplayDefinitions(rawDisplays: Map<ResourceLocation, TACZDisplayDefinition>) {
+    private fun parseAttachmentDisplayDefinitions(
+        rawDisplays: Map<ResourceLocation, TACZDisplayDefinition>,
+        target: MutableMap<ResourceLocation, AttachmentDisplay>,
+        kind: String,
+    ) {
         for ((id, def) in rawDisplays) {
             try {
                 val display = DISPLAY_GSON.fromJson(def.raw, AttachmentDisplay::class.java)
                 display.init()
-                attachmentDisplays[id] = display
+                target[id] = display
                 display.sounds?.forEach { (soundKey, sound) ->
                     registerSoundReference(sound.sound, sourceType = "attachment-display", ownerId = id, key = soundKey)
                 }
             } catch (e: Exception) {
-                TACZLegacy.logger.warn(MARKER, "Failed to parse attachment display: {}", id, e)
+                TACZLegacy.logger.warn(MARKER, "Failed to parse {} display: {}", kind, id, e)
             }
         }
     }

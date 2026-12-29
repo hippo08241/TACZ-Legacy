@@ -562,7 +562,9 @@ internal class ModernKineticGunItem : Item(), IGun {
             builtinScope = true
         }
         if (scopeId != DefaultAssets.EMPTY_ATTACHMENT_ID) {
-            val zoomLevels = TACZGunPackPresentation.resolveAttachmentZoomLevels(snapshot, scopeId)
+            val zoomLevels = AttachmentVariants.selected(getAttachment(stack, AttachmentType.SCOPE))
+                ?.let { TACZGunPackPresentation.resolveVariantZoomLevels(snapshot, it) }
+                ?: TACZGunPackPresentation.resolveAttachmentZoomLevels(snapshot, scopeId)
             if (zoomLevels != null && zoomLevels.isNotEmpty()) {
                 val zoomNumber = if (builtinScope) {
                     0
@@ -787,8 +789,7 @@ internal class ModernKineticGunItem : Item(), IGun {
 
     override fun allowAttachment(gun: ItemStack, attachmentItem: ItemStack): Boolean {
         val iAttachment = attachmentItem.item as? IAttachment ?: return false
-        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
-        return TACZGunPackPresentation.allowsAttachment(snapshot, getGunId(gun), iAttachment.getAttachmentId(attachmentItem))
+        return SlotAdapters.allowsAttachment(gun, iAttachment.getType(attachmentItem), iAttachment.getAttachmentId(attachmentItem))
     }
 
     override fun allowAttachmentType(gun: ItemStack, type: AttachmentType): Boolean {

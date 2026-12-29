@@ -10,6 +10,7 @@ import com.google.gson.JsonSerializer
 import com.google.gson.annotations.SerializedName
 import com.google.gson.stream.JsonReader
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.modifier.JsonProperty
 import com.tacz.legacy.api.modifier.Modifier
 import com.tacz.legacy.api.modifier.ModifierEvaluator
@@ -122,6 +123,39 @@ internal data class TACZBlockIndexDefinition(
     val id: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "gun_smith_table"),
     @SerializedName("tooltip")
     val tooltip: String? = null,
+    @SerializedName("sort")
+    val sort: Int = 0,
+)
+
+/** 槽位转接器（上游 SlotAdapterIndexPOJO）：装在枪的配件槽上，改变这个槽能装的配件并抬高配件位置。 */
+internal data class TACZSlotAdapterDefinition(
+    @SerializedName("name")
+    val name: String = "",
+    @SerializedName("display")
+    val display: ResourceLocation? = null,
+    @SerializedName("data")
+    val data: ResourceLocation? = null,
+    @SerializedName("slot")
+    val slot: AttachmentType? = null,
+    /** 配件 ID 或 `#标签` */
+    @SerializedName("allowed_attachments")
+    val allowedAttachments: List<String> = emptyList(),
+    @SerializedName("sort")
+    val sort: Int = 0,
+)
+
+/** 配件外观变体（上游 AttachmentVariantIndexPOJO）。 */
+internal data class TACZAttachmentVariantDefinition(
+    @SerializedName("name")
+    val name: String = "",
+    @SerializedName("display")
+    val display: ResourceLocation? = null,
+    @SerializedName("data")
+    val data: ResourceLocation? = null,
+    @SerializedName("targets")
+    val targets: List<ResourceLocation> = emptyList(),
+    @SerializedName("target_tags")
+    val targetTags: List<ResourceLocation> = emptyList(),
     @SerializedName("sort")
     val sort: Int = 0,
 )
@@ -310,6 +344,10 @@ internal data class TACZRuntimeSnapshot(
     val ammoDisplays: Map<ResourceLocation, TACZDisplayDefinition>,
     val attachmentDisplays: Map<ResourceLocation, TACZDisplayDefinition>,
     val blockDisplays: Map<ResourceLocation, TACZDisplayDefinition>,
+    val slotAdapters: Map<ResourceLocation, TACZSlotAdapterDefinition> = emptyMap(),
+    val slotAdapterDisplays: Map<ResourceLocation, TACZDisplayDefinition> = emptyMap(),
+    val attachmentVariants: Map<ResourceLocation, TACZAttachmentVariantDefinition> = emptyMap(),
+    val attachmentVariantDisplays: Map<ResourceLocation, TACZDisplayDefinition> = emptyMap(),
     val translations: Map<String, Map<String, String>>,
     val dataScripts: Map<ResourceLocation, String>,
     val issues: List<String>,
@@ -449,6 +487,8 @@ internal object TACZGunPackRuntimeRegistry {
         recipeFilters = remote.recipeFilters,
         attachmentTags = remote.attachmentTags,
         allowAttachmentTags = remote.allowAttachmentTags,
+        slotAdapters = remote.slotAdapters,
+        attachmentVariants = remote.attachmentVariants,
         syncEntries = remote.syncEntries,
         issues = local.issues + remote.issues,
     )
@@ -500,11 +540,17 @@ internal enum class TACZPackEntryType(
     RECIPE("^data/([a-z0-9_.-]+)/recipes/([\\w/.-]+)\\.json$", synced = true),
     RECIPE_FILTER("^data/([a-z0-9_.-]+)/recipe_filters/([\\w/.-]+)\\.json$", synced = true),
     ATTACHMENT_TAG("^data/([a-z0-9_.-]+)/tacz_tags/([\\w/.-]+)\\.json$", synced = true),
+    SLOT_ADAPTER_INDEX("^data/([a-z0-9_.-]+)/index/slot_adapters/([\\w/.-]+)\\.json$", synced = true),
+    SLOT_ADAPTER_DATA("^data/([a-z0-9_.-]+)/data/slot_adapters/([\\w/.-]+)\\.json$", synced = true),
+    ATTACHMENT_VARIANT_INDEX("^data/([a-z0-9_.-]+)/index/attachment_variants/([\\w/.-]+)\\.json$", synced = true),
+    ATTACHMENT_VARIANT_DATA("^data/([a-z0-9_.-]+)/data/attachment_variants/([\\w/.-]+)\\.json$", synced = true),
     // 显示资源与数据脚本留在客户端本地：客户端渲染用自己的资源，脚本只在服务端运行
     GUN_DISPLAY("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$", synced = false),
     AMMO_DISPLAY("^assets/([a-z0-9_.-]+)/display/ammo/([\\w/.-]+)\\.json$", synced = false),
     ATTACHMENT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachments/([\\w/.-]+)\\.json$", synced = false),
     BLOCK_DISPLAY("^assets/([a-z0-9_.-]+)/display/blocks/([\\w/.-]+)\\.json$", synced = false),
+    SLOT_ADAPTER_DISPLAY("^assets/([a-z0-9_.-]+)/display/slot_adapters/([\\w/.-]+)\\.json$", synced = false),
+    ATTACHMENT_VARIANT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachment_variants/([\\w/.-]+)\\.json$", synced = false),
     DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$", synced = false),
     ;
 
@@ -558,6 +604,13 @@ internal class TACZPackAccumulator {
     val ammoDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
     val attachmentDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
     val blockDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val slotAdapterIndices = LinkedHashMap<ResourceLocation, TACZSlotAdapterDefinition>()
+    val slotAdapterDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val attachmentVariantIndices = LinkedHashMap<ResourceLocation, TACZAttachmentVariantDefinition>()
+    val attachmentVariantDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    /** 上游的 SlotAdapterData / VariantData 目前没有字段，只检查索引引用的文件存在 */
+    val slotAdapterData = LinkedHashSet<ResourceLocation>()
+    val attachmentVariantData = LinkedHashSet<ResourceLocation>()
     val translations = LinkedHashMap<String, LinkedHashMap<String, String>>()
     val dataScripts = LinkedHashMap<ResourceLocation, String>()
     val issues = mutableListOf<String>()
@@ -600,6 +653,13 @@ internal class TACZPackAccumulator {
             TACZPackEntryType.AMMO_DISPLAY -> ammoDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
             TACZPackEntryType.ATTACHMENT_DISPLAY -> attachmentDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
             TACZPackEntryType.BLOCK_DISPLAY -> blockDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.SLOT_ADAPTER_INDEX -> slotAdapterIndices[id] = TACZJson.fromJson(text, TACZSlotAdapterDefinition::class.java)
+            TACZPackEntryType.SLOT_ADAPTER_DATA -> slotAdapterData += id.also { TACZJson.parseObject(text) }
+            TACZPackEntryType.SLOT_ADAPTER_DISPLAY -> slotAdapterDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.ATTACHMENT_VARIANT_INDEX ->
+                attachmentVariantIndices[id] = TACZJson.fromJson(text, TACZAttachmentVariantDefinition::class.java)
+            TACZPackEntryType.ATTACHMENT_VARIANT_DATA -> attachmentVariantData += id.also { TACZJson.parseObject(text) }
+            TACZPackEntryType.ATTACHMENT_VARIANT_DISPLAY -> attachmentVariantDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
             TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
         }
     }
@@ -653,6 +713,26 @@ internal class TACZPackAccumulator {
                 blocks[id] = TACZLoadedBlock(id = id, index = index.copy(sort = index.sort.coerceIn(0, 65536)), data = data)
             }
 
+        val slotAdapters = slotAdapterIndices.filter { (id, index) ->
+            val problem = when {
+                index.display == null -> "is missing display field"
+                index.slot == null || index.slot == AttachmentType.NONE -> "has no valid slot"
+                index.data !in slotAdapterData -> "references missing data ${index.data}"
+                else -> null
+            }
+            problem?.let { issues += "Slot adapter index $id $it." }
+            problem == null
+        }
+        val attachmentVariants = attachmentVariantIndices.filter { (id, index) ->
+            val problem = when {
+                index.display == null -> "is missing display field"
+                index.data !in attachmentVariantData -> "references missing data ${index.data}"
+                else -> null
+            }
+            problem?.let { issues += "Attachment variant index $id $it." }
+            problem == null
+        }
+
         return TACZRuntimeSnapshot(
             packs = packs.toMap(),
             packInfos = packInfos.toMap(),
@@ -668,6 +748,10 @@ internal class TACZPackAccumulator {
             ammoDisplays = ammoDisplays.toMap(),
             attachmentDisplays = attachmentDisplays.toMap(),
             blockDisplays = blockDisplays.toMap(),
+            slotAdapters = slotAdapters,
+            slotAdapterDisplays = slotAdapterDisplays.toMap(),
+            attachmentVariants = attachmentVariants,
+            attachmentVariantDisplays = attachmentVariantDisplays.toMap(),
             dataScripts = dataScripts.toMap(),
             translations = translations.mapValues { (_, values) -> values.toMap() },
             issues = issues.toList(),

@@ -68,6 +68,8 @@ public object TACZNetworkHandler {
         registerS2C(ServerMessageGunFirePost.Handler::class.java, ServerMessageGunFirePost::class.java)
         registerS2C(ServerMessageGunFinishReload.Handler::class.java, ServerMessageGunFinishReload::class.java)
         registerS2C(ServerMessageSyncAimingProgress.Handler::class.java, ServerMessageSyncAimingProgress::class.java)
+        registerC2S<ClientMessageSetSlotAdapter>()
+        registerC2S<ClientMessageSetAttachmentVariant>()
     }
 
     /**

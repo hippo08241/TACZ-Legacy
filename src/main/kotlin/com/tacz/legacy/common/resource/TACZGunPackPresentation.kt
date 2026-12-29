@@ -210,7 +210,14 @@ internal object TACZGunPackPresentation {
 
     fun resolveAttachmentZoomLevels(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): FloatArray? {
         val displayId = resolveAttachmentDisplayId(snapshot, attachmentId) ?: return null
-        val zoomValues = snapshot.attachmentDisplays[displayId]
+        return resolveZoomLevels(snapshot.attachmentDisplays[displayId])
+    }
+
+    internal fun resolveVariantZoomLevels(snapshot: TACZRuntimeSnapshot, variantId: ResourceLocation): FloatArray? =
+        resolveZoomLevels(snapshot.attachmentVariantDisplays[snapshot.attachmentVariants[variantId]?.display ?: return null])
+
+    private fun resolveZoomLevels(display: TACZDisplayDefinition?): FloatArray? {
+        val zoomValues = display
             ?.raw
             ?.getAsJsonArray("zoom")
             ?.mapNotNull { value -> runCatching { value.asFloat.coerceAtLeast(1.0f) }.getOrNull() }
@@ -338,6 +345,11 @@ internal object TACZGunPackPresentation {
         return snapshot.recipes.keys.count { recipeId -> filter.allows(recipeId) }
     }
 
+    /** 配件 ID 是否属于一组条目（配件 ID 或 `#标签`，标签可以嵌套） */
+    internal fun matchesAttachment(snapshot: TACZRuntimeSnapshot, entries: Collection<String>, attachmentId: ResourceLocation): Boolean =
+        matchesAttachmentEntries(snapshot, entries, attachmentId, mutableSetOf())
+
+    /** 枪本身（不装转接器时）是否允许这个配件 */
     fun allowsAttachment(snapshot: TACZRuntimeSnapshot, gunId: ResourceLocation, attachmentId: ResourceLocation): Boolean {
         val allowEntries = snapshot.allowAttachmentTags[gunId] ?: return false
         return matchesAttachmentEntries(snapshot, allowEntries, attachmentId, mutableSetOf())
@@ -364,7 +376,7 @@ internal object TACZGunPackPresentation {
 
     private fun matchesAttachmentEntries(
         snapshot: TACZRuntimeSnapshot,
-        entries: Set<String>,
+        entries: Collection<String>,
         attachmentId: ResourceLocation,
         visitedTags: MutableSet<ResourceLocation>,
     ): Boolean {

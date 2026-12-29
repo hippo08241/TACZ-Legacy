@@ -14,12 +14,16 @@ import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.application.refit.LegacyRefitInventorySlot
+import com.tacz.legacy.common.item.AttachmentVariants
+import com.tacz.legacy.common.item.SlotAdapters
 import com.tacz.legacy.common.item.VirtualOemAttachment
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessageInstallVirtualAttachment
 import com.tacz.legacy.common.network.message.client.ClientMessageLaserColor
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerFireSelect
 import com.tacz.legacy.common.network.message.client.ClientMessageRefitGun
+import com.tacz.legacy.common.network.message.client.ClientMessageSetAttachmentVariant
+import com.tacz.legacy.common.network.message.client.ClientMessageSetSlotAdapter
 import com.tacz.legacy.common.network.message.client.ClientMessageUnloadAttachment
 import com.tacz.legacy.common.resource.TACZAttachmentLaserConfigDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -56,6 +60,7 @@ internal class GunRefitScreen : GuiScreen() {
 
 	private val slotButtons: MutableList<AttachmentSlotButton> = mutableListOf()
 	private val inventoryButtons: MutableList<InventoryAttachmentButton> = mutableListOf()
+	private val optionButtons: MutableMap<Int, () -> Unit> = mutableMapOf()
 	private var unloadButton: UnloadButton? = null
 	private var pageUpButton: TurnPageButton? = null
 	private var pageDownButton: TurnPageButton? = null
@@ -79,6 +84,7 @@ internal class GunRefitScreen : GuiScreen() {
 		buttonList.clear()
 		slotButtons.clear()
 		inventoryButtons.clear()
+		optionButtons.clear()
 		unloadButton = null
 		pageUpButton = null
 		pageDownButton = null
@@ -97,6 +103,7 @@ internal class GunRefitScreen : GuiScreen() {
 		addTopButtons()
 		addSlotButtons()
 		addInventoryButtons()
+		addOptionButtons()
 		addLaserControls()
 	}
 
@@ -216,6 +223,10 @@ internal class GunRefitScreen : GuiScreen() {
 					} else {
 						changeSelectedType(slotButton.type)
 					}
+					return
+				}
+				optionButtons[button.id]?.let { action ->
+					action()
 					return
 				}
 				inventoryButtons.firstOrNull { it.id == button.id }?.let { inventoryButton ->
@@ -556,6 +567,71 @@ internal class GunRefitScreen : GuiScreen() {
 				candidate,
 			)
 			inventoryButtons += button
+			addButton(button)
+		}
+	}
+
+	/** 槽位转接器与外观变体的选择列表（上游 addSlotAdapterButtons / addVariantButtons） */
+	private fun addOptionButtons() {
+		if (selectedType == AttachmentType.NONE) {
+			return
+		}
+		val player = currentPlayer() ?: return
+		val gunStack = currentGunStack()
+		val gunSlot = player.inventory.currentItem
+		val type = selectedType
+		val installed = currentIGun()?.getAttachment(gunStack, type) ?: return
+		val installedId = IAttachment.getIAttachmentOrNull(installed)?.getAttachmentId(installed)
+		val slotButton = slotButtons.firstOrNull { it.type == type } ?: return
+
+		val adapters = SlotAdapters.available(gunStack, type)
+		val adapterX = width - 30 - OPTION_WIDTH - OPTION_COLUMN_GAP
+		if (adapters.isNotEmpty()) {
+			val current = SlotAdapters.selected(gunStack, type)
+			val options = listOf(null to null) + adapters.toList()
+			addOptionColumn(adapterX, attachmentColumnTop(), options.map { (adapterId, adapter) ->
+				RefitOption(
+					name = optionName(adapter?.name, "gui.tacz.refit.adapter_none"),
+					selected = adapterId == current,
+					blockedReason = if (SlotAdapters.canSelect(gunStack, adapter, installedId)) null else "gui.tacz.refit.adapter_requires_unload",
+				) {
+					currentPage = 0
+					TACZNetworkHandler.sendToServer(ClientMessageSetSlotAdapter(gunSlot, type, adapterId))
+				}
+			})
+		}
+
+		val variants = installedId?.let(AttachmentVariants::available).orEmpty()
+		if (variants.isNotEmpty()) {
+			val current = AttachmentVariants.get(installed)
+			val variantX = if (adapters.isEmpty()) slotButton.x + SLOT_SIZE - OPTION_WIDTH else adapterX - OPTION_WIDTH - OPTION_COLUMN_GAP
+			val options = listOf(null to null) + variants
+			addOptionColumn(variantX, slotButton.y + SLOT_SIZE + 14, options.map { (variantId, variant) ->
+				RefitOption(optionName(variant?.name, "gui.tacz.refit.variant_default"), variantId == current) {
+					TACZNetworkHandler.sendToServer(ClientMessageSetAttachmentVariant(gunSlot, type, variantId))
+				}
+			})
+		}
+	}
+
+	/** 枪包里的名称键走枪包翻译 */
+	private fun optionName(packKey: String?, defaultKey: String): String =
+		TACZGunPackPresentation.translatedOrRaw(TACZGunPackRuntimeRegistry.getSnapshot(), packKey ?: defaultKey).orEmpty()
+
+	private fun addOptionColumn(x: Int, y: Int, options: List<RefitOption>) {
+		options.forEachIndexed { index, option ->
+			val id = BUTTON_OPTION_BASE + optionButtons.size
+			optionButtons[id] = option.onSelect
+			val button = RefitFlatButton(
+				id,
+				x,
+				y + index * (OPTION_HEIGHT + OPTION_SPACING),
+				OPTION_WIDTH,
+				OPTION_HEIGHT,
+				if (option.selected) "> ${option.name}" else option.name,
+				listOfNotNull(option.blockedReason?.let { I18n.format(it) }),
+			)
+			button.enabled = option.blockedReason == null
 			addButton(button)
 		}
 	}
@@ -921,6 +997,14 @@ internal class GunRefitScreen : GuiScreen() {
 		val inventorySlotIndex: Int? = null,
 	)
 
+	/** 转接器 / 变体列表中的一项；[blockedReason] 不为空时按钮不可用并显示该提示 */
+	private class RefitOption(
+		val name: String,
+		val selected: Boolean,
+		val blockedReason: String? = null,
+		val onSelect: () -> Unit,
+	)
+
 	private interface RefitTooltipButton {
 		val tooltipLines: List<String>
 		fun contains(mouseX: Int, mouseY: Int): Boolean
@@ -1032,7 +1116,7 @@ internal class GunRefitScreen : GuiScreen() {
 				drawVerticalLine(x, y, y + height - 1, border)
 				drawVerticalLine(x + width - 1, y, y + height - 1, border)
 			}
-			TACZAsciiFontHelper.drawCenteredStringWithShadow(fontRenderer, displayString, x + width / 2, y + (height - 8) / 2, 0xF3EFE0)
+			GuiDrawing.drawScrollingString(fontRenderer, displayString, x + 2, y, x + width - 2, y + height, 0xF3EFE0)
 		}
 
 		override fun contains(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
@@ -1151,6 +1235,12 @@ internal class GunRefitScreen : GuiScreen() {
 		private const val BUTTON_SATURATION_SLIDER: Int = 8
 		private const val BUTTON_SLOT_BASE: Int = 1000
 		private const val BUTTON_INVENTORY_BASE: Int = 2000
+		private const val BUTTON_OPTION_BASE: Int = 3000
+
+		private const val OPTION_WIDTH: Int = 78
+		private const val OPTION_HEIGHT: Int = 12
+		private const val OPTION_SPACING: Int = 1
+		private const val OPTION_COLUMN_GAP: Int = 4
 
 		private const val CANDIDATES_PER_PAGE: Int = 8
 		private const val SLOT_SIZE: Int = 18

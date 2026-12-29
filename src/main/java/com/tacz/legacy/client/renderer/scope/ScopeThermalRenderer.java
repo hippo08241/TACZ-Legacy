@@ -146,11 +146,25 @@ public final class ScopeThermalRenderer {
             return false;
         }
         ClientAttachmentIndex index = TACZClientAssetManager.INSTANCE.getAttachmentIndex(attachment.getAttachmentId(scope));
-        if (index == null || !index.isScope()) {
+        if (index == null) {
             return false;
         }
+        // 与 AttachmentRender 选择模型的方式一致：替换式变体决定镜片，叠加式变体与原配件任一为热成像即可
+        ClientAttachmentIndex variant = TACZClientAssetManager.INSTANCE.getAttachmentVariantIndex(scope);
+        if (variant != null && variant.hasModel()) {
+            if (!variant.isOverlayVariant()) {
+                return isThermal(variant);
+            }
+            if (isThermal(variant)) {
+                return true;
+            }
+        }
+        return isThermal(index);
+    }
+
+    private static boolean isThermal(ClientAttachmentIndex index) {
         ScopeLensConfig lens = index.getScopeLens();
-        return lens != null && lens.getVisionMode().isThermal();
+        return index.isScope() && lens != null && lens.getVisionMode().isThermal();
     }
 
     /** 上游 ScopeThermalRenderer.wrap 的条件；实体类型规则见 {@link ThermalImagingConfigRead}（配置中的黑/白名单）。 */

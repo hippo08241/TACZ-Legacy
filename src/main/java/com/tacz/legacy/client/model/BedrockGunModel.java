@@ -24,6 +24,7 @@ import com.tacz.legacy.client.resource.index.ClientAttachmentIndex;
 import com.tacz.legacy.client.resource.pojo.display.gun.TextShow;
 import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO;
 import com.tacz.legacy.client.resource.pojo.model.BedrockVersion;
+import com.tacz.legacy.client.util.RenderHelper;
 import com.tacz.legacy.common.resource.GunDataAccessor;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
@@ -39,6 +40,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.renderer.GlStateManager;
 
 import static com.tacz.legacy.client.model.GunModelConstant.ATTACHMENT_ADAPTER_NODE;
 import static com.tacz.legacy.client.model.GunModelConstant.BULLET_CHAIN;
@@ -212,7 +214,8 @@ public class BedrockGunModel extends BedrockAnimatedModel {
 
     private void allAttachmentRender() {
         for (AttachmentType type : AttachmentType.values()) {
-            if (type == AttachmentType.NONE) {
+            // 瞄具先于枪体渲染，见 renderScope
+            if (type == AttachmentType.NONE || type == AttachmentType.SCOPE) {
                 continue;
             }
             String baseNodeName = type.getSerializedName();
@@ -406,13 +409,53 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         if (laserBeamPath != null) {
             BeamRenderer.renderLaserBeam(gunItem, laserBeamPath);
         }
-        super.render();
+        boolean firstPerson = BeamRenderer.getRenderContext().isFirstPerson();
+        renderScope(firstPerson, false);
+        // 镜内已由瞄具写入模板值（按位取反，大于 127），枪体、手臂和转接器不画进镜内
+        boolean masked = firstPerson && isScopeInstalled() && RenderHelper.enableItemEntityStencilTest();
+        if (masked) {
+            GL11.glStencilFunc(GL11.GL_GREATER, 127, 0xFF);
+            GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
+        }
+        try {
+            super.render();
+        } finally {
+            if (masked) {
+                GL11.glStencilFunc(GL11.GL_ALWAYS, 0, 0xFF);
+                RenderHelper.disableItemEntityStencilTest();
+                GL11.glClearStencil(0);
+                GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
+            }
+        }
         logFocusedSmokeMagRenderState(gunItem);
     }
 
     public void renderBloom(ItemStack gunItem) {
         updateAttachmentRuntime(gunItem);
+        renderScope(false, true);
         super.renderBloom();
+    }
+
+    /** 瞄具需要先渲染：第一人称下由它写入镜片的模板值，枪体随后避开镜内（上游一致） */
+    private void renderScope(boolean deferAdapter, boolean bloomOnly) {
+        ItemStack scopeItem = getAttachmentItem(AttachmentType.SCOPE);
+        if (scopePosPath == null || scopeItem.isEmpty()) {
+            return;
+        }
+        GlStateManager.pushMatrix();
+        for (BedrockPart part : scopePosPath) {
+            part.translateAndRotateAndScale();
+        }
+        AttachmentRender.renderAttachment(scopeItem, currentGunItem, AttachmentType.SCOPE, activeGunTexture, bloomOnly,
+                deferAdapter ? this::delegateRender : null);
+        GlStateManager.popMatrix();
+    }
+
+    private boolean isScopeInstalled() {
+        IAttachment iAttachment = IAttachment.getIAttachmentOrNull(getAttachmentItem(AttachmentType.SCOPE));
+        ClientAttachmentIndex index = iAttachment == null || scopePosPath == null
+                ? null : TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(getAttachmentItem(AttachmentType.SCOPE)));
+        return index != null && index.isScope();
     }
 
     private void logFocusedSmokeMagRenderState(ItemStack gunItem) {
@@ -499,7 +542,6 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         return combined;
     }
 
-    @Nullable
     public ItemStack getAttachmentItem(AttachmentType type) {
         ItemStack stack = currentAttachmentItem.get(type);
         return stack == null ? ItemStack.EMPTY : stack;

@@ -11,11 +11,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
 import java.nio.FloatBuffer;
+import java.util.function.Consumer;
 
 /**
  * Functional renderer for attachments mounted on a gun model node.
@@ -29,12 +31,18 @@ public class AttachmentRender implements IFunctionalRenderer {
         this.type = type;
     }
 
+    /**
+     * 渲染一个装在枪上的配件，包括它的槽位转接器和外观变体。
+     *
+     * @param deferredSlotAdapter 第一人称的瞄具转接器延后到枪体的模板测试窗口绘制（镜内不显示）；为 null 时立即绘制
+     */
     public static void renderAttachment(
             ItemStack attachmentItem,
-            @Nullable ItemStack gunItem,
+            ItemStack gunItem,
+            AttachmentType type,
             @Nullable ResourceLocation gunTexture,
-            int light,
-            boolean bloomOnly
+            boolean bloomOnly,
+            @Nullable Consumer<IFunctionalRenderer> deferredSlotAdapter
     ) {
         if (attachmentItem == null || attachmentItem.isEmpty()) {
             return;
@@ -43,24 +51,60 @@ public class AttachmentRender implements IFunctionalRenderer {
         if (iAttachment == null) {
             return;
         }
-        ClientAttachmentIndex attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(attachmentItem));
+        ResourceLocation attachmentId = iAttachment.getAttachmentId(attachmentItem);
+        ClientAttachmentIndex attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentIndex(attachmentId);
         if (attachmentIndex == null) {
             return;
         }
-        BedrockAttachmentModel model = attachmentIndex.getAttachmentModel();
-        ResourceLocation textureId = attachmentIndex.getModelTexture();
-        if (model == null || textureId == null) {
-            return;
-        }
-        ResourceLocation registeredTexture = TACZClientAssetManager.INSTANCE.getTextureLocation(textureId);
-        if (registeredTexture == null) {
-            return;
-        }
+        ClientAttachmentIndex slotAdapter = TACZClientAssetManager.INSTANCE.getSlotAdapterIndex(gunItem, type, attachmentId);
+        ClientAttachmentIndex variant = TACZClientAssetManager.INSTANCE.getAttachmentVariantIndex(attachmentItem);
 
-        Minecraft mc = Minecraft.getMinecraft();
         GlStateManager.pushMatrix();
         GlStateManager.translate(0.0f, -1.5f, 0.0f);
-        mc.getTextureManager().bindTexture(registeredTexture);
+        if (slotAdapter != null) {
+            if (deferredSlotAdapter != null && attachmentIndex.isScope()) {
+                FloatBuffer capturedModelView = captureCurrentModelView();
+                deferredSlotAdapter.accept(light -> withModelView(capturedModelView, () -> {
+                    renderModel(slotAdapter, ItemStack.EMPTY, gunItem, false);
+                    rebindTexture(gunTexture);
+                }));
+            } else {
+                renderModel(slotAdapter, ItemStack.EMPTY, gunItem, bloomOnly);
+            }
+            applyMountOffset(slotAdapter.getMountOffset());
+        }
+        ClientAttachmentIndex rendered = attachmentIndex;
+        if (variant != null && variant.isOverlayVariant()) {
+            renderModel(variant, attachmentItem, gunItem, bloomOnly);
+            applyMountOffset(variant.getMountOffset());
+        } else if (variant != null && variant.hasModel()) {
+            rendered = variant;
+        }
+        renderModel(rendered, attachmentItem, gunItem, bloomOnly);
+        GlStateManager.popMatrix();
+        rebindTexture(gunTexture);
+    }
+
+    private static void applyMountOffset(@Nullable Vector3f offset) {
+        if (offset != null) {
+            GlStateManager.translate(offset.x() / 16.0f, -offset.y() / 16.0f, offset.z() / 16.0f);
+        }
+    }
+
+    private static void rebindTexture(@Nullable ResourceLocation gunTexture) {
+        if (gunTexture != null) {
+            Minecraft.getMinecraft().getTextureManager().bindTexture(gunTexture);
+        }
+    }
+
+    private static void renderModel(ClientAttachmentIndex index, ItemStack attachmentItem, ItemStack gunItem, boolean bloomOnly) {
+        BedrockAttachmentModel model = index.getAttachmentModel();
+        ResourceLocation textureId = index.getModelTexture();
+        ResourceLocation registeredTexture = textureId == null ? null : TACZClientAssetManager.INSTANCE.getTextureLocation(textureId);
+        if (model == null || registeredTexture == null) {
+            return;
+        }
+        Minecraft.getMinecraft().getTextureManager().bindTexture(registeredTexture);
         if (bloomOnly) {
             model.renderBloom(attachmentItem, gunItem);
         } else {
@@ -68,11 +112,6 @@ public class AttachmentRender implements IFunctionalRenderer {
         }
         model.cleanAnimationTransform();
         model.cleanCameraAnimationTransform();
-        GlStateManager.popMatrix();
-
-        if (gunTexture != null) {
-            mc.getTextureManager().bindTexture(gunTexture);
-        }
     }
 
     @Override
@@ -84,12 +123,8 @@ public class AttachmentRender implements IFunctionalRenderer {
         FloatBuffer capturedModelView = captureCurrentModelView();
         ItemStack gunItem = bedrockGunModel.getCurrentGunItem();
         ResourceLocation gunTexture = bedrockGunModel.getActiveGunTexture();
-        bedrockGunModel.delegateRender(new IFunctionalRenderer() {
-            @Override
-            public void render(int delegatedLight) {
-                renderCapturedAttachment(capturedModelView, attachmentItem, gunItem, gunTexture, light, false);
-            }
-        });
+        bedrockGunModel.delegateRender(delegatedLight -> withModelView(capturedModelView,
+                () -> renderAttachment(attachmentItem, gunItem, type, gunTexture, false, null)));
     }
 
     @Override
@@ -98,7 +133,7 @@ public class AttachmentRender implements IFunctionalRenderer {
         if (attachmentItem == null || attachmentItem.isEmpty()) {
             return;
         }
-        renderAttachment(attachmentItem, bedrockGunModel.getCurrentGunItem(), bedrockGunModel.getActiveGunTexture(), light, true);
+        renderAttachment(attachmentItem, bedrockGunModel.getCurrentGunItem(), type, bedrockGunModel.getActiveGunTexture(), true, null);
     }
 
     private static FloatBuffer captureCurrentModelView() {
@@ -108,19 +143,12 @@ public class AttachmentRender implements IFunctionalRenderer {
         return buffer;
     }
 
-    private static void renderCapturedAttachment(
-            FloatBuffer capturedModelView,
-            ItemStack attachmentItem,
-            @Nullable ItemStack gunItem,
-            @Nullable ResourceLocation gunTexture,
-            int light,
-            boolean bloomOnly
-    ) {
+    private static void withModelView(FloatBuffer capturedModelView, Runnable action) {
         GlStateManager.pushMatrix();
         try {
             capturedModelView.rewind();
             GL11.glLoadMatrix(capturedModelView);
-            renderAttachment(attachmentItem, gunItem, gunTexture, light, bloomOnly);
+            action.run();
         } finally {
             GlStateManager.popMatrix();
         }

@@ -106,6 +106,8 @@ public class TextShowRender implements IFunctionalRenderer {
             GlStateManager.depthMask(true);
 
             TACZAsciiFontHelper.drawString(font, text, -xOffset, -font.FONT_HEIGHT / 2, color, shadow);
+            // 字体渲染会留下文字颜色；瞄具先于枪体渲染，不还原会把整把枪染成文字的颜色
+            GlStateManager.color(1.0f, 1.0f, 1.0f, 1.0f);
 
             GlStateManager.enableLighting();
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, prevBX, prevBY);

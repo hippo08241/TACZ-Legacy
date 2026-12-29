@@ -138,7 +138,10 @@ public final class FirstPersonFovHooks {
         if (!scopeStack.isEmpty()) {
             IAttachment iAttachment = IAttachment.getIAttachmentOrNull(scopeStack);
             if (iAttachment != null) {
-                ClientAttachmentIndex attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(scopeStack));
+                ClientAttachmentIndex attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentVariantIndex(scopeStack);
+                if (attachmentIndex == null) {
+                    attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(scopeStack));
+                }
                 if (attachmentIndex != null) {
                     return resolveItemModelFovTarget(
                             attachmentIndex.getViewsFov(),

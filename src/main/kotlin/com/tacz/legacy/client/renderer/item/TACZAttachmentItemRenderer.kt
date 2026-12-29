@@ -50,7 +50,8 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
             return
         }
 
-        val index = TACZClientAssetManager.getAttachmentIndex(attachmentId)
+        val index = TACZClientAssetManager.getAttachmentVariantIndex(stack)?.takeIf { !it.isOverlayVariant && it.hasModel() }
+            ?: TACZClientAssetManager.getAttachmentIndex(attachmentId)
         val model = index?.attachmentModel
         val registeredTexture = index?.modelTexture?.let(TACZClientAssetManager::getTextureLocation)
         if (model == null || registeredTexture == null) {

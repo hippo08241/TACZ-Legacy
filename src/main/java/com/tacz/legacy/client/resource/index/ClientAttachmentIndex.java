@@ -10,6 +10,7 @@ import com.tacz.legacy.client.resource.pojo.model.BedrockVersion;
 import com.tacz.legacy.util.ColorHex;
 import net.minecraft.util.ResourceLocation;
 import org.apache.commons.lang3.StringUtils;
+import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
@@ -44,10 +45,12 @@ public class ClientAttachmentIndex {
     private boolean scope;
     private boolean sight;
     private float fov = 70.0f;
-    @Nullable
-    private float[] viewsFov;
+    private float[] viewsFov = new float[]{70.0f};
     @Nullable
     private LaserConfig laserConfig;
+    private boolean overlayVariant;
+    @Nullable
+    private Vector3f mountOffset;
     private java.util.Map<String, com.tacz.legacy.client.resource.pojo.display.SoundData> sounds = java.util.Collections.emptyMap();
 
     private ClientAttachmentIndex() {
@@ -67,7 +70,9 @@ public class ClientAttachmentIndex {
         index.scope = display.isScope();
         index.sight = display.isSight();
         index.fov = display.getFov();
-        index.viewsFov = normalizeViewsFov(display.getViewsFov(), index.views.length, index.fov);
+        index.viewsFov = normalizeViewsFov(display.getViewsFov(), index.fov);
+        index.overlayVariant = display.isOverlayVariant();
+        index.mountOffset = display.getMountOffset();
         index.laserConfig = display.getLaserConfig();
         if (display.getSounds() != null) {
             index.sounds = new java.util.HashMap<>(display.getSounds());
@@ -158,15 +163,16 @@ public class ClientAttachmentIndex {
         return result;
     }
 
-    @Nullable
-    private static float[] normalizeViewsFov(@Nullable float[] rawViewsFov, int viewCount, float fallbackFov) {
+    /** 没有 views_fov 的瞄具使用 fov（上游一致） */
+    static float[] normalizeViewsFov(@Nullable float[] rawViewsFov, float fallbackFov) {
         if (rawViewsFov == null || rawViewsFov.length == 0) {
-            return null;
+            return new float[]{fallbackFov};
         }
-        float[] result = Arrays.copyOf(rawViewsFov, Math.max(rawViewsFov.length, viewCount));
+        float[] result = Arrays.copyOf(rawViewsFov, rawViewsFov.length);
         for (int i = 0; i < result.length; i++) {
-            float current = i < rawViewsFov.length ? rawViewsFov[i] : fallbackFov;
-            result[i] = current > 0.0f ? current : fallbackFov;
+            if (!(result[i] > 0.0f)) {
+                result[i] = fallbackFov;
+            }
         }
         return result;
     }
@@ -246,9 +252,23 @@ public class ClientAttachmentIndex {
         return laserConfig;
     }
 
-    @Nullable
     public float[] getViewsFov() {
-        return viewsFov == null ? null : Arrays.copyOf(viewsFov, viewsFov.length);
+        return Arrays.copyOf(viewsFov, viewsFov.length);
+    }
+
+    /** 作为外观变体时：叠加在配件上（true），还是替换配件模型（false） */
+    public boolean isOverlayVariant() {
+        return overlayVariant;
+    }
+
+    /** 作为转接器或叠加变体时：其上配件的位移（Blockbench 单位） */
+    @Nullable
+    public Vector3f getMountOffset() {
+        return mountOffset;
+    }
+
+    public boolean hasModel() {
+        return attachmentModel != null && modelTexture != null;
     }
 
     public static final class LodModel {
