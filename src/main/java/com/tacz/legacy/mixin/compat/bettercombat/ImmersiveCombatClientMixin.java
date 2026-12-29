@@ -1,6 +1,6 @@
 package com.tacz.legacy.mixin.compat.bettercombat;
 
-import com.tacz.legacy.integration.bettercombat.GunMouseInput;
+import com.tacz.legacy.integration.bettercombat.HeldGun;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,10 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Pseudo
 @Mixin(targets = "bettercombat.mod.client.EventHandlersClient", remap = false)
-public abstract class ImmersiveCombatMouseMixin {
+public abstract class ImmersiveCombatClientMixin {
     @Inject(method = {"overwriteLeftClick", "overwriteRightClick"}, at = @At("HEAD"), cancellable = true, require = 2, remap = false)
     private void tacz$leaveMouseToGun(CallbackInfoReturnable<Boolean> cir) {
-        if (GunMouseInput.isHoldingGun()) {
+        if (HeldGun.isInMainHand()) {
             cir.setReturnValue(false);
         }
     }
