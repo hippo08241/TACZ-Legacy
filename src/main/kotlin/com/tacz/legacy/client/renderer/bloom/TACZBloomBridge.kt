@@ -1,9 +1,11 @@
 package com.tacz.legacy.client.renderer.bloom
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.integration.lumenized.LumenizedTextureUnits
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.util.ResourceLocation
+import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.common.Loader
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
@@ -33,6 +35,7 @@ internal object TACZBloomBridge {
         }
         initialized = true
         TACZBloomHooks.ensureRegistered()
+        MinecraftForge.EVENT_BUS.register(LumenizedTextureUnits)
         TACZLegacy.logger.info("[RenderBloom] GT/Lumenized bloom bridge active.")
     }
 

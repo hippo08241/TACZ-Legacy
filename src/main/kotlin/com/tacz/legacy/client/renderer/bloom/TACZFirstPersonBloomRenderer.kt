@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.renderer.bloom
 
+import com.tacz.legacy.integration.lumenized.LumenizedTextureUnits
 import github.kasuminova.lumenized.client.ShaderManager
 import gregtech.client.shader.Shaders
 import gregtech.client.shader.postprocessing.BloomEffect
@@ -52,6 +53,7 @@ internal object TACZFirstPersonBloomRenderer {
             postRenderBloom(mainFramebuffer, bloomFramebuffer)
         } finally {
             BloomEffectUtil.restoreCommonGlStates()
+            LumenizedTextureUnits.disableExtraUnits()
             mainFramebuffer.bindFramebuffer(true)
         }
     }
