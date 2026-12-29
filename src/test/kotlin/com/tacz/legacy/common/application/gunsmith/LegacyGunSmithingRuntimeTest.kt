@@ -54,6 +54,36 @@ class LegacyGunSmithingRuntimeTest {
     }
 
     @Test
+    fun `every default pack recipe can be crafted with vanilla items`() {
+        withDefaultPackSnapshot {
+            val recipes = LegacyGunSmithingRuntime.recipes()
+            assertEquals(TACZGunPackRuntimeRegistry.getSnapshot().recipes.keys, recipes.keys)
+            val unusable = recipes.values.filter { recipe -> recipe.materials.isEmpty() || recipe.materials.any { it.ingredient.matchingStacks.isEmpty() } }
+            assertEquals(emptyList<ResourceLocation>(), unusable.map { it.id })
+
+            fun materials(path: String) = recipes.getValue(ResourceLocation("tacz", path)).materials.map { it.ingredient.matchingStacks.first().item }
+            val quartz = net.minecraft.init.Items.QUARTZ
+            val seaLantern = net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.SEA_LANTERN)
+            assertTrue(materials("attachments/scope_acog_ta31").contains(quartz))
+            assertTrue(materials("attachments/sight_infitac_fmp13").containsAll(listOf(quartz, seaLantern)))
+            assertTrue(materials("attachments/ammo_mod_hp").contains(net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.OBSIDIAN)))
+        }
+    }
+
+    @Test
+    fun `backported items are preferred over substitutes`() {
+        fun item(id: String) = net.minecraft.item.Item().setRegistryName(ResourceLocation(id))
+        val shard = item("somebackport:amethyst_shard")
+        val light = item("nether:shroomlight")
+        val copper = item("oldstyle:blockcopper")
+        val items = listOf(item("other:amethyst_block"), shard, light, copper)
+        assertEquals(shard, ModernMaterials.findBackport("amethyst_shard", items))
+        assertEquals(light, ModernMaterials.findBackport("shroomlight", items))
+        assertEquals(copper, ModernMaterials.findBackport("copper_block", items))
+        assertEquals(null, ModernMaterials.findBackport("crying_obsidian", items))
+    }
+
+    @Test
     fun `gun recipe attachments fall back to direct attachment slots when allow tags are absent`() {
       withCustomSnapshot(includeAllowTags = false) {
             val recipes = LegacyGunSmithingRuntime.recipes()

@@ -63,6 +63,14 @@ internal data class LegacyGunSmithTab(
 )
 
 internal object LegacyGunSmithingRuntime {
+    /** 名字不能按规则换算成矿物词典名的标签 */
+    private val VANILLA_TAG_ORES: Map<String, String> = mapOf(
+        "minecraft:logs" to "logWood",
+        "minecraft:planks" to "plankWood",
+        "minecraft:wool" to "blockWool",
+        "forge:rods/wooden" to "stickWood",
+    )
+
     private var cachedSnapshot: TACZRuntimeSnapshot? = null
     private var cachedRecipes: Map<ResourceLocation, LegacyGunSmithRecipe> = emptyMap()
 
@@ -283,6 +291,9 @@ internal object LegacyGunSmithingRuntime {
             val tagId = JsonUtils.getString(obj, "tag")
             return ingredientFromTag(tagId)
         }
+        if (obj.has("item")) {
+            ModernMaterials.forMissingItem(ResourceLocation(JsonUtils.getString(obj, "item")))?.let { return Ingredient.fromStacks(it) }
+        }
         return CraftingHelper.getIngredient(obj, context)
     }
 
@@ -311,6 +322,9 @@ internal object LegacyGunSmithingRuntime {
                 ItemStack(Item.getItemFromBlock(Blocks.LOG), 1, OreDictionary.WILDCARD_VALUE),
                 ItemStack(Item.getItemFromBlock(Blocks.LOG2), 1, OreDictionary.WILDCARD_VALUE),
             )
+            "minecraft:planks" -> listOf(ItemStack(Item.getItemFromBlock(Blocks.PLANKS), 1, OreDictionary.WILDCARD_VALUE))
+            "minecraft:wool" -> listOf(ItemStack(Item.getItemFromBlock(Blocks.WOOL), 1, OreDictionary.WILDCARD_VALUE))
+            "forge:rods/wooden" -> listOf(ItemStack(Items.STICK))
             "forge:dusts/redstone" -> listOf(ItemStack(Items.REDSTONE))
             "forge:dusts/glowstone" -> listOf(ItemStack(Items.GLOWSTONE_DUST))
             "forge:gems/diamond" -> listOf(ItemStack(Items.DIAMOND))
@@ -323,23 +337,11 @@ internal object LegacyGunSmithingRuntime {
         if (hardcoded.isNotEmpty()) {
             return hardcoded
         }
-        materialFallback(tagId, oreName)?.let { return listOf(it) }
-        return emptyList()
-    }
-
-    private fun materialFallback(tagId: String, oreName: String?): ItemStack? {
-        val key = (oreName ?: tagId).lowercase(Locale.ROOT)
-        return when {
-            key.contains("netherite") -> ItemStack(Items.SKULL, 1, 1) // 위더 스켈레톤 머리
-            key.contains("copper") -> ItemStack(Item.getItemFromBlock(Blocks.REDSTONE_BLOCK))
-            else -> null
-        }
+        return listOfNotNull(ModernMaterials.forTag(tagId))
     }
 
     private fun oreDictionaryName(tagId: String): String? {
-        if (tagId == "minecraft:logs") {
-            return "logWood"
-        }
+        VANILLA_TAG_ORES[tagId]?.let { return it }
         if (!tagId.startsWith("forge:")) {
             return null
         }
