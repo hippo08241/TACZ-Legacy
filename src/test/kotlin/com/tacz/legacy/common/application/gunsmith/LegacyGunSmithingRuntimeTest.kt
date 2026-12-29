@@ -48,8 +48,8 @@ class LegacyGunSmithingRuntimeTest {
             recipe!!
             assertEquals(ResourceLocation("tacz", "rifle"), recipe.group)
             assertEquals(3, recipe.materials.size)
-            assertTrue(recipe.materials.all { it.ingredient.matchingStacks.isNotEmpty() })
-            assertTrue(recipe.materials[0].ingredient.matchingStacks.any { stack -> stack.item == net.minecraft.init.Items.IRON_INGOT })
+            assertTrue(recipe.materials.all { it.ingredient.getMatchingStacks().isNotEmpty() })
+            assertTrue(recipe.materials[0].ingredient.getMatchingStacks().any { stack -> stack.item == net.minecraft.init.Items.IRON_INGOT })
         }
     }
 
@@ -58,10 +58,10 @@ class LegacyGunSmithingRuntimeTest {
         withDefaultPackSnapshot {
             val recipes = LegacyGunSmithingRuntime.recipes()
             assertEquals(TACZGunPackRuntimeRegistry.getSnapshot().recipes.keys, recipes.keys)
-            val unusable = recipes.values.filter { recipe -> recipe.materials.isEmpty() || recipe.materials.any { it.ingredient.matchingStacks.isEmpty() } }
+            val unusable = recipes.values.filter { recipe -> recipe.materials.isEmpty() || recipe.materials.any { it.ingredient.getMatchingStacks().isEmpty() } }
             assertEquals(emptyList<ResourceLocation>(), unusable.map { it.id })
 
-            fun materials(path: String) = recipes.getValue(ResourceLocation("tacz", path)).materials.map { it.ingredient.matchingStacks.first().item }
+            fun materials(path: String) = recipes.getValue(ResourceLocation("tacz", path)).materials.map { it.ingredient.getMatchingStacks().first().item }
             val quartz = net.minecraft.init.Items.QUARTZ
             val seaLantern = net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.SEA_LANTERN)
             assertTrue(materials("attachments/scope_acog_ta31").contains(quartz))
@@ -79,6 +79,10 @@ class LegacyGunSmithingRuntimeTest {
             // 没写分类的自定义产物不出现在任何分类里
             assertEquals(ResourceLocation("tacz", "empty"), group("craft_custom"))
             assertEquals(null, group("craft_missing_gun"))
+            // 列表里的矿物词典材料不能丢
+            val materials = recipes.getValue(ResourceLocation("demo", "craft_custom")).materials.single().ingredient
+            assertTrue(materials.apply(ItemStack(net.minecraft.init.Items.IRON_INGOT)))
+            assertTrue(materials.apply(ItemStack(net.minecraft.init.Items.STICK)))
         }
     }
 
@@ -327,7 +331,7 @@ class LegacyGunSmithingRuntimeTest {
                 writeEntry(zip, "data/demo/recipes/craft_custom.json", """
                     {
                       "type": "tacz:gun_smith_table_crafting",
-                      "materials": [{ "item": { "item": "minecraft:stick" } }],
+                      "materials": [{ "item": [{ "type": "forge:ore_dict", "ore": "ingotIron" }, { "item": "minecraft:stick" }] }],
                       "result": { "type": "custom", "item": { "item": "minecraft:bow" } }
                     }
                 """.trimIndent())

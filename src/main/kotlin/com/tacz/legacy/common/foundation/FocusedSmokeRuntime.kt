@@ -899,7 +899,7 @@ internal object FocusedSmokeRuntime {
             byHandOnly = false,
         ).firstOrNull { candidate ->
             (overrideBlockId != null || candidate.result.item is IGun) && candidate.materials.isNotEmpty() &&
-                candidate.materials.all { it.ingredient.matchingStacks.isNotEmpty() }
+                candidate.materials.all { it.ingredient.getMatchingStacks().isNotEmpty() }
         }
         if (recipe == null) {
             markFailure("craft_no_recipe")
@@ -908,7 +908,7 @@ internal object FocusedSmokeRuntime {
         // 发放刚好够用的材料
         recipe.materials.forEach { material ->
             var remaining = material.count
-            val template = material.ingredient.matchingStacks.first()
+            val template = material.ingredient.getMatchingStacks().first()
             while (remaining > 0) {
                 val give = template.copy()
                 give.count = minOf(remaining, give.maxStackSize)

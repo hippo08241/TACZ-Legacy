@@ -1740,7 +1740,7 @@ internal object FocusedSmokeClientHooks {
                 return
             }
             craftResultBefore = countMatching(player, recipe.result)
-            craftMaterialBefore = recipe.materials.first().ingredient.matchingStacks.first().let { countMatching(player, it) }
+            craftMaterialBefore = recipe.materials.first().ingredient.getMatchingStacks().first().let { countMatching(player, it) }
             TACZNetworkHandler.sendToServer(com.tacz.legacy.common.network.message.client.ClientMessageGunSmithCraft(container.windowId, recipe.id))
             transition(Step.CRAFT_WAIT, "CRAFT_REQUEST_SENT recipe=${recipe.id} window=${container.windowId} blockId=${container.blockId}")
             return
@@ -1768,7 +1768,7 @@ internal object FocusedSmokeClientHooks {
     private fun handleCraftWait(player: EntityPlayerSP) {
         val recipe = FocusedSmokeRuntime.craftRecipe ?: return
         val resultNow = countMatching(player, recipe.result)
-        val materialNow = recipe.materials.first().ingredient.matchingStacks.first().let { countMatching(player, it) }
+        val materialNow = recipe.materials.first().ingredient.getMatchingStacks().first().let { countMatching(player, it) }
         if (resultNow > craftResultBefore) {
             TACZLegacy.logger.info(
                 "[FocusedSmoke] CRAFT_COMPLETED result={}->{} firstMaterial={}->{}",

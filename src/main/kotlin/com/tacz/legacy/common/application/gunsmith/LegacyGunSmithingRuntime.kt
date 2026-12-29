@@ -290,7 +290,8 @@ internal object LegacyGunSmithingRuntime {
 
     private fun parseIngredient(element: JsonElement, context: JsonContext): Ingredient {
         if (element.isJsonArray) {
-            val merged = element.asJsonArray.flatMap { child -> parseIngredient(child, context).matchingStacks.map(ItemStack::copy) }
+            // Kotlin 里写 .matchingStacks 会读到 Ingredient 的字段，矿物词典材料的字段是空的，必须调用 getter
+            val merged = element.asJsonArray.flatMap { child -> parseIngredient(child, context).getMatchingStacks().map(ItemStack::copy) }
             return if (merged.isEmpty()) Ingredient.EMPTY else Ingredient.fromStacks(*merged.toTypedArray())
         }
         if (!element.isJsonObject) {

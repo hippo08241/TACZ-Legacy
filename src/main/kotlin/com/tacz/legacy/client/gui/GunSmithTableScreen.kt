@@ -670,7 +670,7 @@ internal class GunSmithTableScreen(
      * 这里与 JEI 一样换成元数据 0 再显示。
      */
     private fun displayStacks(ingredient: LegacyGunSmithIngredient): List<ItemStack> =
-        ingredient.ingredient.matchingStacks.map { stack ->
+        ingredient.ingredient.getMatchingStacks().map { stack ->
             stack.copy().also { copy ->
                 if (copy.metadata == OreDictionary.WILDCARD_VALUE) {
                     copy.itemDamage = 0
