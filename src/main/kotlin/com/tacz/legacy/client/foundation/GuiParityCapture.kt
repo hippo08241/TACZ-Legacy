@@ -2,6 +2,7 @@ package com.tacz.legacy.client.foundation
 
 import net.minecraft.util.math.AxisAlignedBB
 import net.minecraft.nbt.NBTTagCompound
+import net.minecraft.entity.item.EntityItem
 import net.minecraft.entity.item.EntityMinecart
 import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import com.tacz.legacy.common.block.LegacyGunPegboardBlock
@@ -19,6 +20,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraftforge.fml.relauncher.ReflectionHelper
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
+import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.LegacyTallBlock
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
@@ -42,6 +44,7 @@ import net.minecraft.client.gui.inventory.GuiContainerCreative
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.RenderHelper
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
+import net.minecraft.client.settings.KeyBinding
 import net.minecraft.client.tutorial.TutorialSteps
 import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.entity.player.EntityPlayerMP
@@ -273,6 +276,7 @@ internal object GuiParityCapture {
         add(Step("world_third", 1500, fill = false) { mc.gameSettings.hideGUI = true; mc.gameSettings.thirdPersonView = 2; look(0f) })
         silent(1500) { mc.gameSettings.thirdPersonView = 0; hold(ItemStack.EMPTY); wallScene(wall = true) }
         add(Step("world_wall", 1500, fill = false) { look(0f) })
+        playerAnimationSteps()
         silent(100) { mc.gameSettings.hideGUI = false }
 
         add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
@@ -349,6 +353,34 @@ internal object GuiParityCapture {
             silent(6000) { mc.toastGui.clear() }
             add(Step("advancements", 1000) { AdvancementScene.open() })
         }
+    }
+
+    /** 第三人称动作：假玩家的各种姿势，然后是真正的本地玩家 */
+    private fun MutableList<Step>.playerAnimationSteps() {
+        fun silent(waitMs: Long, setup: () -> Unit) = add(Step("", waitMs, setup = setup))
+        val rifle = gun("ak47", FireMode.AUTO, 20)
+        silent(1500) { mc.displayGuiScreen(null); wallScene(wall = false); hold(ItemStack.EMPTY) }
+        silent(300) { server { player -> player.world.getEntitiesWithinAABB(EntityItem::class.java, AxisAlignedBB(BlockPos(player)).grow(10.0)).forEach(EntityItem::setDead) } }
+        PlayerAnimationScene.scenes(rifle, gun("glock_17", FireMode.SEMI, 17), gun("minigun", FireMode.AUTO, 30)).forEach { (name, show) ->
+            add(Step(name, 3500, fill = false) { mc.gameSettings.hideGUI = true; mc.gameSettings.clouds = 0; look(12f); show() })
+        }
+        silent(1500) { PlayerAnimationScene.clear(); hold(rifle); mc.gameSettings.thirdPersonView = 2; server { it.inventory.setInventorySlotContents(3, ammo("762x39", 60)) } }
+        add(Step("pa_self_reload", 1000, fill = false) {
+            mc.inGameHasFocus = true
+            KeyBinding.onTick(LegacyKeyBindings.RELOAD.keyCode)
+        })
+        silent(4000) { mc.inGameHasFocus = false }
+        add(Step("pa_self_walk", 1200, fill = false) { KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.keyCode, true) })
+        silent(1200) { KeyBinding.setKeyBindState(mc.gameSettings.keyBindBack.keyCode, false) }
+        // 第一人称的手臂与第三人称共用玩家模型，动作不能影响它
+        listOf(false, true).forEach { slim ->
+            add(Step(if (slim) "pa_first_slim" else "pa_first", 1500, fill = false) {
+                mc.gameSettings.thirdPersonView = 0
+                mc.gameSettings.hideGUI = false
+                PlayerAnimationScene.setLocalSkin(slim)
+            })
+        }
+        silent(200) { hold(ItemStack.EMPTY) }
     }
 
     private class TipScreen(private val stack: ItemStack) : GuiScreen() {
