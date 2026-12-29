@@ -94,6 +94,7 @@ internal object LegacyConfigManager {
         clientConfig?.let { "client" to it },
         commonConfig?.let { "common" to it },
         serverConfig?.let { "server" to it },
+        preloadConfig?.let { "preload" to it },
     )
 
     /** 把配置界面修改过的值写回磁盘，再从同一组 Property 重新读取全部数值。 */
@@ -110,6 +111,10 @@ internal object LegacyConfigManager {
         serverConfig?.let { cfg ->
             cfg.save()
             loadServerConfig(cfg, fromDisk = false)
+        }
+        preloadConfig?.let { cfg ->
+            cfg.save()
+            ConfigDefinitions.PRELOAD.forEach { it.load(cfg, preload, DEFAULT_PRELOAD) }
         }
         syncDerivedViews()
         // 싱글플레이·LAN 호스트가 설정 화면에서 서버 설정을 바꾼 경우 LAN 접속자에게도 반영

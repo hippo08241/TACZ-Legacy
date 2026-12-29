@@ -4,14 +4,20 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.resources.I18n
+import net.minecraftforge.common.config.ConfigCategory
 import net.minecraftforge.common.config.ConfigElement
+import net.minecraftforge.common.config.Configuration
+import net.minecraftforge.common.config.Property
 import net.minecraftforge.fml.client.config.DummyConfigElement.DummyCategoryElement
 import net.minecraftforge.fml.client.config.GuiConfig
+import net.minecraftforge.fml.client.config.GuiConfigEntries
 import net.minecraftforge.fml.client.config.IConfigElement
 
 /**
  * 游戏内配置界面（对应上游 Alt+T 打开的 Cloth Config 界面）。
- * 1.12.2 直接使用 Forge 自带的 GuiConfig：按配置文件（客户端/通用/服务端）分组，每组下列出各分类。
+ *
+ * 1.12.2 使用 Forge 自带的 GuiConfig；分类、顺序、名称与说明见 [ConfigScreenLayout]。
+ * 上游界面不显示服务端同步的选项（只能改文件），这里保留在最后一个分类里。
  * 点击“完成”后由 ClientConfigEventHandler 保存到磁盘并重新读取数值。
  */
 public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
@@ -23,16 +29,42 @@ public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
     I18n.format("gui.tacz.config.title"),
 ) {
     private companion object {
-        fun buildElements(): List<IConfigElement> = LegacyConfigManager.configsForGui().mapNotNull { (fileKey, cfg) ->
-            val children: List<IConfigElement> = cfg.categoryNames
-                .filter { !cfg.getCategory(it).isChild }
-                .sorted()
-                .map { ConfigElement(cfg.getCategory(it)) }
-            if (children.isEmpty()) {
-                null
-            } else {
-                DummyCategoryElement(fileKey, "gui.tacz.config.$fileKey", children)
+        const val SERVER_FILE: String = "server"
+
+        fun buildElements(): List<IConfigElement> {
+            val files = LegacyConfigManager.configsForGui().toMap()
+            val categories = ConfigScreenLayout.CATEGORIES.mapNotNull { category ->
+                val options = category.options.mapNotNull { option ->
+                    val source = files[option.file ?: category.file]?.categoryOrNull(option.fileCategory ?: category.fileCategory)
+                    source?.get(option.key)?.let { TranslatedElement(it, "${category.langKey}.${option.suffix}") }
+                }
+                val listed = category.options.mapTo(HashSet(), ConfigScreenLayout.Option::key) + ConfigScreenLayout.HIDDEN
+                val portOnly = files[category.file]?.categoryOrNull(category.fileCategory)?.values.orEmpty()
+                    .filterNot { it.name in listed }.map(::ConfigElement)
+                val extra = if (category.langKey == "config.tacz.client.key") listOf(OpenGunPackFolderEntry.element()) else emptyList()
+                (options + portOnly + extra).takeIf { it.isNotEmpty() }?.let {
+                    DummyCategoryElement(category.langKey, category.langKey, it, ConfigCategoryEntry::class.java)
+                }
             }
+            val server = files[SERVER_FILE]?.let { cfg ->
+                val children = cfg.categoryNames.filter { !cfg.getCategory(it).isChild }.sorted().map { ConfigElement(cfg.getCategory(it)) }
+                DummyCategoryElement(SERVER_FILE, "gui.tacz.config.$SERVER_FILE", children)
+            }
+            return categories + listOfNotNull(server)
         }
+
+        private fun Configuration.categoryOrNull(name: String): ConfigCategory? = if (hasCategory(name)) getCategory(name) else null
+    }
+
+    /** 名称与说明取自上游语言键的选项 */
+    private class TranslatedElement(property: Property, private val langKey: String) : ConfigElement(property) {
+        private val entryClass: Class<out GuiConfigEntries.IConfigEntry>? =
+            if (property.name == "CrosshairType") CrosshairTypeEntry::class.java else null
+
+        override fun getLanguageKey(): String = langKey
+
+        override fun getComment(): String = I18n.format("$langKey.desc").replace("\\n", "\n")
+
+        override fun getConfigEntryClass(): Class<out GuiConfigEntries.IConfigEntry>? = entryClass ?: super.getConfigEntryClass()
     }
 }
