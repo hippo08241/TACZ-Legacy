@@ -67,7 +67,7 @@ internal object LegacyProjectileExplosionHelper {
         for (player in worldServer.playerEntities) {
             if (sqrt(player.getDistanceSq(x, y, z)) < visibleDistance) {
                 (player as EntityPlayerMP).connection.sendPacket(
-                    SPacketExplosion(x, y, z, radius, explosion.affectedBlockPositions, explosion.playerKnockbackMap[player]),
+                    SPacketExplosion(x, y, z, radius, explosion.getAffectedBlockPositions(), explosion.playerKnockbackMap[player]),
                 )
             }
         }
@@ -265,6 +265,7 @@ internal class LegacyProjectileExplosion(
                 }
             }
         }
-        affectedBlockPositions.addAll(affectedBlocks)
+        // 必须写成方法调用：属性写法会编译成直接读取私有字段，开发环境里它被其他模组的 AT 公开，发布后会抛 IllegalAccessError
+        getAffectedBlockPositions().addAll(affectedBlocks)
     }
 }
