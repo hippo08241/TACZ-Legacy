@@ -18,6 +18,7 @@
     "client.ItemRendererMixin",
     "client.ModelBipedGunPoseMixin",
     "client.LayerHeldItemMixin",
+    "client.ModelPlayerMixin",
     "client.ActiveRenderInfoAccessor",
     "client.GuiContainerCreativeAccessor"
   ],

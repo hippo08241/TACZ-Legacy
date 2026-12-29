@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.model.functional;
 
+import com.tacz.legacy.client.animation.third.FirstPersonArm;
 import com.tacz.legacy.client.model.BedrockAnimatedModel;
 import com.tacz.legacy.client.model.IFunctionalRenderer;
 import net.minecraft.client.Minecraft;
@@ -7,6 +8,7 @@ import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderPlayer;
+import net.minecraft.util.EnumHandSide;
 import net.minecraft.util.ResourceLocation;
 
 import javax.annotation.Nullable;
@@ -45,7 +47,7 @@ public class RightHandRender implements IFunctionalRenderer {
         Render<?> entityRenderer = mc.getRenderManager().getEntityRenderObject(player);
         RenderPlayer renderer = entityRenderer instanceof RenderPlayer ? (RenderPlayer) entityRenderer : null;
         if (renderer != null) {
-            renderer.renderRightArm(player);
+            FirstPersonArm.render(renderer, player, EnumHandSide.RIGHT);
         }
 
         // Restore gun texture for subsequent model parts
