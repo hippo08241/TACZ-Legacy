@@ -6,7 +6,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.entity.player.EntityPlayerMP
 
 /**
- * 与其他模组一起运行时的检查：`-Dtacz.focusedSmoke.compat=mouse,materials,hurt`，按顺序执行后输出 COMPAT_DONE。
+ * 与其他模组一起运行时的检查：`-Dtacz.focusedSmoke.compat=mouse,materials,hurt,combat`，按顺序执行后输出 COMPAT_DONE。
  * 只记录结果，不依赖任何模组；同一场景分别在有、没有某个模组时运行，再比较日志。
  */
 internal object CompatSuite {
@@ -45,6 +45,7 @@ internal object CompatSuite {
         "mouse" -> MouseScene.actions()
         "materials" -> MaterialScene.actions()
         "hurt" -> HurtScene.actions()
+        "combat" -> CombatScene.actions()
         else -> error("unknown compat scene $name")
     }
 
