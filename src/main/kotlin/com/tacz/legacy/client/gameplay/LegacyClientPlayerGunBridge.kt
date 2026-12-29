@@ -158,6 +158,11 @@ internal object LegacyClientPlayerGunBridge {
     }
 
     private fun processAimInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        // 每 tick 都取走按下次数：没拿枪、收枪途中或按住模式下的点击不能留到之后再切换瞄准
+        var presses = 0
+        while (ControllerGunInput.consumePress(LegacyKeyBindings.AIM, Button.AIM)) {
+            presses++
+        }
         if (!IGun.mainHandHoldGun(player)) {
             if (operator.getSynIsAiming()) {
                 setAimState(operator, false)
@@ -170,9 +175,6 @@ internal object LegacyClientPlayerGunBridge {
         }
         // 上游 LocalPlayerAim.tickAimingProgress：还在收上一把枪时不能瞄准
         if (GunTime.nowMillis() < operator.getDataHolder().drawTimestamp) {
-            while (ControllerGunInput.consumePress(LegacyKeyBindings.AIM, Button.AIM)) {
-                // 丢弃这段时间的按键
-            }
             if (operator.getSynIsAiming()) {
                 setAimState(operator, false)
             }
@@ -185,7 +187,7 @@ internal object LegacyClientPlayerGunBridge {
             }
             return
         }
-        while (ControllerGunInput.consumePress(LegacyKeyBindings.AIM, Button.AIM)) {
+        if (presses % 2 != 0) {
             setAimState(operator, !operator.getSynIsAiming())
         }
     }
