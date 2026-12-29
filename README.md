@@ -101,6 +101,9 @@ table.removeAll()
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | GregTech CEu / Lumenized | 발광 효과 |
 
+3인칭 총 동작에 쓰는 PlayerAnimator는 필요한 부분이 이미 들어 있어 따로 설치하지 않아도 됩니다.
+다른 플레이어 동작 모드와 충돌하면 클라이언트 설정에서 "3인칭 플레이어 동작"을 끄세요.
+
 ---
 
 ## 문서 안내
@@ -131,3 +134,4 @@ table.removeAll()
   - 1.12.2 포트: [KasumiNova/TACZ-Legacy](https://github.com/KasumiNova/TACZ-Legacy), Hippo0824
 - **에셋**: [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ko), 저작자 TACZ Dev Team (아트: `NekoCrane`, `Receke`, `Pos_2333`)
   - 비영리로만 쓸 수 있고, 고친 에셋은 배포할 수 없습니다. 자세한 내용은 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)를 보세요.
+- **내장 라이브러리**: [PlayerAnimator](https://github.com/KosmX/minecraftPlayerAnimator)의 anim-core, [MIT](LICENSE-PLAYERANIMATOR.txt), 저작자 KosmX
