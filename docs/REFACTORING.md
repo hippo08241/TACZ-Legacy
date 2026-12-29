@@ -31,7 +31,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P8 | 렌더링 (모델, 1인칭, 이펙트, 블룸, 믹스인) | `client/model`, `client/renderer` | 완료, master 병합 |
 | P9 | 사운드 | `client/sound` | 완료, master 병합 |
 | P10 | GUI·HUD | `client/gui` | 완료, master 병합 |
-| P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | 완료, master 병합(발전 과제는 `refactor/p11-advancements`) |
+| P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | 완료, master 병합 |
 | P12 | 호환·믹스인 | `compat`, `mixin` | |
 | P13 | 테스트 하네스 분리 | — | |
 

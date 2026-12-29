@@ -8,7 +8,7 @@
   "url": "https://github.com/KasumiNova/TACZ-Legacy",
   "updateUrl": "",
   "authorList": ["nekocrane (TACZ)", "KasumiNova", "Hippo0824"],
-  "credits": "Original TACZ by nekocrane; 1.12.2 port by KasumiNova; fixes by Hippo0824",
+  "credits": "Original TACZ by TACZ Dev Team (github.com/MCModderAnchor/TACZ); 1.12.2 port by KasumiNova; fixes by Hippo0824. Code: GNU GPL 3.0. Assets: CC BY-NC-ND 4.0, TACZ Dev Team.",
   "logoFile": "",
   "screenshots": [],
   "dependencies": ["required-after:forgelin_continuous"]

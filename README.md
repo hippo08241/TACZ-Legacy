@@ -109,4 +109,10 @@ table.removeAll()
 
 ## 라이선스
 
-상위 프로젝트 TACZ의 저작권 및 라이선스 제약을 따릅니다. 이 저장소는 포팅 개발에 필요한 코드 골격과 문서만 포함합니다.
+이 저장소는 [Timeless and Classics Guns Zero (TACZ)](https://github.com/MCModderAnchor/TACZ)를 1.12.2로 옮긴 비공식 포트이며, 원작의 에셋을 포함합니다.
+
+- **코드**: [GNU GPL 3.0](LICENSE)
+  - 원작 TACZ: `286799714`, `TartaricAcid`, `F1zeiL`, `xjqsh`, `ClumsyAlien`
+  - 1.12.2 포트: [KasumiNova/TACZ-Legacy](https://github.com/KasumiNova/TACZ-Legacy), Hippo0824
+- **에셋**: [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ko), 저작자 TACZ Dev Team (아트: `NekoCrane`, `Receke`, `Pos_2333`)
+  - 비영리로만 쓸 수 있고, 고친 에셋은 배포할 수 없습니다. 자세한 내용은 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)를 보세요.

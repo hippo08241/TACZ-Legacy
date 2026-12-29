@@ -275,6 +275,8 @@ tasks.withType<ProcessResources> {
 }
 
 tasks.withType<Jar> {
+    // 배포 파일에도 코드와 에셋의 라이선스를 함께 넣는다
+    from("LICENSE", "LICENSE-ASSETS.md")
     manifest {
         val attributeMap = mutableMapOf<String, String>()
         if (use_coremod.toBoolean()) {
