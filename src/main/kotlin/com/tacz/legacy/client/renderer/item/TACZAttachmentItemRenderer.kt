@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.block.model.ItemCameraTransforms
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer
 import net.minecraft.item.ItemStack
-import net.minecraft.util.ResourceLocation
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 
@@ -22,8 +21,8 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * TEISR for attachment items.
  *
  * Context-aware via [TACZPerspectiveAwareBakedModel]:
- * - **Item presentation contexts** (GUI, dropped, head) → flat slot texture
- * - **Hand / fixed contexts** → bedrock model
+ * - GUI → flat slot texture
+ * - everything else → bedrock model, positioned by the display section of attachment.json
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
@@ -44,28 +43,13 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
         val display: AttachmentDisplay = TACZClientAssetManager.getAttachmentDisplay(displayId) ?: return
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
-        if (transformType == TransformType.FIXED) {
-            // 上游 attachment.json 的 fixed 变换：绕物品中心转 180°（1.12 的 handlePerspective 在 FIXED 下忽略 JSON 变换）
-            GlStateManager.pushMatrix()
-            GlStateManager.translate(0.5f, 0.5f, 0.5f)
-            GlStateManager.rotate(180f, 0f, 1f, 0f)
-            GlStateManager.translate(-0.5f, -0.5f, -0.5f)
-            render(display, attachmentId, transformType)
-            GlStateManager.popMatrix()
-        } else {
-            render(display, attachmentId, transformType)
-        }
-    }
 
-    private fun render(display: AttachmentDisplay, attachmentId: ResourceLocation, transformType: TransformType) {
-
-        // 展示框与工作台预览（FIXED）和上游一样渲染 3D 模型，其余展示场合用平面图标
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) && transformType != TransformType.FIXED) {
+        // 与上游一样只有 GUI 用平面图标，手持、掉落、展示框、头上都是 3D 模型
+        if (transformType == TransformType.GUI) {
             renderSlotTexture(display)
             return
         }
 
-        // Hand / fixed contexts → try 3D model, else fall back to slot
         val index = TACZClientAssetManager.getAttachmentIndex(attachmentId)
         val model = index?.attachmentModel
         val registeredTexture = index?.modelTexture?.let(TACZClientAssetManager::getTextureLocation)

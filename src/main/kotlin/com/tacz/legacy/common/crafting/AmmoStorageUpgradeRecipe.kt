@@ -44,6 +44,6 @@ internal object AmmoStorageRecipeRegisterer {
             AmmoStorageUpgradeRecipe(LegacyItems.AMMO_STORAGE_GOLD, "gemDiamond", LegacyItems.AMMO_STORAGE_DIAMOND)
                 .setRegistryName(ResourceLocation(TACZLegacy.MOD_ID, "ammo_storage_diamond")),
         )
-        event.registry.register(GunPegboardDyeRecipe())
+        event.registry.register(DyeableItemRecipe())
     }
 }

@@ -30,10 +30,11 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * TEISR (TileEntityItemStackRenderer) for gun items.
  *
  * Context-aware rendering via [TACZPerspectiveAwareBakedModel]:
- * - **Item presentation contexts** (GUI, dropped, fixed, head) → flat slot texture
+ * - **GUI** → flat slot texture
  * - **First person** → skipped (handled by FirstPersonRenderGunEvent)
  * - **Third person right hand** → 3D bedrock model with gun pack texture
  * - **Third person left hand** → skipped (upstream convention)
+ * - **Dropped, fixed, head** → 3D bedrock model
  *
  * Positioning for FIXED / GROUND / THIRD_PERSON contexts is derived at render time
  * from the gun model's own positioning nodes (root/positioning/fixed/ground/thirdperson_hand),
@@ -70,11 +71,8 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             return
         }
 
-        // Item presentation contexts → flat slot texture.
-        // FIXED（展示框、第三人称挂在身上的枪）与上游一致渲染 3D 模型，位置由模型的 fixed 定位组决定
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) &&
-            transformType != ItemCameraTransforms.TransformType.FIXED
-        ) {
+        // 与上游一样只有 GUI 用平面图标；掉落物、展示框、第三人称挂在身上的枪都是 3D 模型，位置由模型的定位组决定
+        if (transformType == ItemCameraTransforms.TransformType.GUI) {
             renderSlotTexture(display)
             return
         }

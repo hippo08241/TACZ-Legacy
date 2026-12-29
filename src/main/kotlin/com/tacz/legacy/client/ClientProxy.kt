@@ -21,7 +21,6 @@ import com.tacz.legacy.client.renderer.block.DisplayGridRenderer
 import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
 import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
 import com.tacz.legacy.client.renderer.entity.RenderKineticBullet
-import com.tacz.legacy.client.renderer.item.TACZAmmoBoxItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZAmmoItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZAttachmentItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZBlockItemRenderer
@@ -116,7 +115,6 @@ internal class ClientProxy : CommonProxy() {
         // Wire TEISR for gun items (requires "parent": "builtin/entity" in item model JSON)
         LegacyItems.MODERN_KINETIC_GUN.setTileEntityItemStackRenderer(TACZGunItemRenderer)
         LegacyItems.AMMO.setTileEntityItemStackRenderer(TACZAmmoItemRenderer)
-        LegacyItems.AMMO_BOX.setTileEntityItemStackRenderer(TACZAmmoBoxItemRenderer)
         LegacyItems.ATTACHMENT.setTileEntityItemStackRenderer(TACZAttachmentItemRenderer)
         LegacyItems.GUN_SMITH_TABLE.setTileEntityItemStackRenderer(TACZBlockItemRenderer)
         LegacyItems.WORKBENCH_A.setTileEntityItemStackRenderer(TACZBlockItemRenderer)

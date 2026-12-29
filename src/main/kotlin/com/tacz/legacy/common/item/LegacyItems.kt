@@ -465,7 +465,7 @@ internal class AmmoBoxItem : Item(), IAmmoBox {
         internal const val IRON_LEVEL: Int = 0
         internal const val GOLD_LEVEL: Int = 1
         internal const val DIAMOND_LEVEL: Int = 2
-        private const val DEFAULT_TINT_COLOR: Int = 0x555555
+        private const val DEFAULT_TINT_COLOR: Int = 0x727D6B
 
         @JvmStatic
         internal fun getStatue(stack: ItemStack, box: IAmmoBox): Int {

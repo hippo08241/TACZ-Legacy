@@ -22,8 +22,8 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * TEISR for ammo items.
  *
  * Context-aware via [TACZPerspectiveAwareBakedModel]:
- * - **Item presentation contexts** (GUI, dropped, head) → flat slot texture
- * - **Hand / fixed contexts** → bedrock model with positioning and scale transforms
+ * - GUI → flat slot texture
+ * - everything else → bedrock model with positioning and scale transforms
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
@@ -45,13 +45,12 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
-        // 展示框与工作台预览（FIXED）和上游一样渲染 3D 模型，其余展示场合用平面图标
-        if (TACZPerspectiveAwareBakedModel.isItemPresentationContext(transformType) && transformType != TransformType.FIXED) {
+        // 与上游一样只有 GUI 用平面图标，手持、掉落、展示框、头上都是 3D 模型
+        if (transformType == TransformType.GUI) {
             renderSlotTexture(display)
             return
         }
 
-        // Hand / 3D contexts → try 3D model, else fall back to slot
         val modelLoc: ResourceLocation? = display.modelLocation
         val textureLoc: ResourceLocation? = display.modelTexture
         val model = if (modelLoc != null) TACZClientAssetManager.getAmmoModel(modelLoc) else null
@@ -72,6 +71,7 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         val contextScale = ItemPositioning.scaleFor(transformType, transform.scale)
         val node = when (transformType) {
             TransformType.FIXED -> model.fixedOriginPath
+            TransformType.GROUND -> model.groundOriginPath
             TransformType.THIRD_PERSON_RIGHT_HAND, TransformType.THIRD_PERSON_LEFT_HAND -> model.thirdPersonHandOriginPath
             else -> null
         }

@@ -21,6 +21,8 @@ import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.gui.ScaledResolution
 import net.minecraft.client.gui.inventory.GuiContainerCreative
 import net.minecraft.client.renderer.GlStateManager
+import net.minecraft.client.renderer.RenderHelper
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.tutorial.TutorialSteps
 import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.entity.player.EntityPlayerMP
@@ -148,6 +150,13 @@ internal object GuiParityCapture {
         add(Step("storage_cap_tip", 300, mouse = centered(60, 25, 176, 194)))
         add(Step("storage_ammo_tip", 300, mouse = centered(16, 52, 176, 194)))
 
+        add(Step("ctx_a", 600) {
+            mc.displayGuiScreen(ContextScreen(gun("ak47", FireMode.AUTO, 30), m4(), attachment("scope_acog_ta31"), attachment("extended_mag_1")))
+        })
+        add(Step("ctx_b", 600) {
+            val table = ItemStack(LegacyItems.GUN_SMITH_TABLE).also { LegacyItems.GUN_SMITH_TABLE.setBlockId(it, id("gun_smith_table")) }
+            mc.displayGuiScreen(ContextScreen(ammo("762x39", 1), ammo("rpg_rocket", 1), ItemStack(LegacyItems.AMMO_BOX), table))
+        })
         add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
         add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
         add(Step("creative_other", 800) { openCreative("tacz.other") })
@@ -185,6 +194,34 @@ internal object GuiParityCapture {
     private class TipScreen(private val stack: ItemStack) : GuiScreen() {
         override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) = renderToolTip(stack, 20, 30)
         override fun doesGuiPauseGame(): Boolean = false
+    }
+
+    /** 同一批物品在各显示场合下的样子，每行一个物品 */
+    private class ContextScreen(private vararg val stacks: ItemStack) : GuiScreen() {
+        override fun drawScreen(mouseX: Int, mouseY: Int, partialTicks: Float) {
+            stacks.forEachIndexed { row, stack ->
+                CONTEXTS.forEachIndexed { col, context ->
+                    GlStateManager.pushMatrix()
+                    GlStateManager.translate(42f + col * 84, 30f + row * 58, 150f)
+                    GlStateManager.scale(32f, -32f, 32f)
+                    GlStateManager.rotate(20f, 1f, 0f, 0f)
+                    GlStateManager.rotate(35f, 0f, 1f, 0f)
+                    GlStateManager.enableDepth()
+                    RenderHelper.enableStandardItemLighting()
+                    mc.renderItem.renderItem(stack, context)
+                    RenderHelper.disableStandardItemLighting()
+                    GlStateManager.popMatrix()
+                }
+            }
+        }
+
+        override fun doesGuiPauseGame(): Boolean = false
+
+        private companion object {
+            val CONTEXTS = listOf(
+                TransformType.GROUND, TransformType.FIXED, TransformType.HEAD, TransformType.THIRD_PERSON_RIGHT_HAND, TransformType.FIRST_PERSON_RIGHT_HAND,
+            )
+        }
     }
 
     private fun id(path: String) = ResourceLocation("tacz", path)
