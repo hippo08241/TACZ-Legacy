@@ -20,7 +20,8 @@ import net.minecraft.item.ItemStack
  *
  * 枪械、弹药、配件、弹药盒与工作台都只用一个物品 ID，具体种类保存在 NBT 中。
  * 不注册子类型时 JEI 会把它们全部当作同一个物品合并显示（列表中只剩一把枪/一种弹药）。
- * 另外为每种制作台注册一个配方分类，点“+”会在打开的制作台里选中该配方（上游 GunModPlugin）。
+ * 另外为每种制作台注册一个配方分类，点“+”会在打开的制作台里选中该配方；
+ * 还有四种查询页：配件能装在哪些枪上、枪能装哪些配件、枪用什么弹药、弹药能给哪些枪用（上游 GunModPlugin）。
  * 只有安装了 JEI/HEI 时该类才会被加载。
  */
 @JEIPlugin
@@ -51,6 +52,10 @@ public class TACZJeiPlugin : IModPlugin {
     private lateinit var stackHelper: IStackHelper
     private var categories: List<GunSmithTableCategory> = emptyList()
     private val shownRecipes = HashMap<String, List<GunSmithRecipeWrapper>>()
+    private var queryCategories: List<QueryCategory> = emptyList()
+
+    /** 各查询分类当前显示的页面；键是只含 ID 的查询数据 */
+    private val shownQueries = HashMap<String, Map<Any, QueryWrapper>>()
 
     override fun registerCategories(registry: IRecipeCategoryRegistration) {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
@@ -61,6 +66,8 @@ public class TACZJeiPlugin : IModPlugin {
             }
             GunSmithTableCategory(registry.jeiHelpers.guiHelper, blockId, LegacyGunSmithingRuntime.createBlockIcon(snapshot, blockId))
         }
+        queryCategories = QueryCategory.createAll(registry.jeiHelpers.guiHelper)
+        registry.addRecipeCategories(*queryCategories.toTypedArray())
         registry.addRecipeCategories(*categories.toTypedArray())
     }
 
@@ -75,6 +82,12 @@ public class TACZJeiPlugin : IModPlugin {
                 category.uid,
             )
         }
+        val queries = JeiQueryData.load(snapshot)
+        queryCategories.forEach { category ->
+            val wrappers = category.wrappers(queries)
+            shownQueries[category.uid] = wrappers.associateBy(QueryWrapper::query)
+            registry.addRecipes(wrappers, category.uid)
+        }
     }
 
     override fun onRuntimeAvailable(runtime: IJeiRuntime) {
@@ -86,6 +99,21 @@ public class TACZJeiPlugin : IModPlugin {
         categories.forEach { category ->
             shownRecipes[category.uid].orEmpty().forEach { registry.hideRecipe(it, category.uid) }
             shownRecipes[category.uid] = wrappers(category).onEach { registry.addRecipe(it, category.uid) }
+        }
+        refreshQueries(registry)
+    }
+
+    /** 只替换内容有变化的查询页：JEI 不能真正删除配方，隐藏的页面会一直占用内存 */
+    private fun refreshQueries(registry: IRecipeRegistry) {
+        val queries = JeiQueryData.load(TACZGunPackRuntimeRegistry.getSnapshot())
+        queryCategories.forEach { category ->
+            val shown = shownQueries[category.uid].orEmpty()
+            val current = LinkedHashMap<Any, QueryWrapper>()
+            category.wrappers(queries).forEach { wrapper ->
+                current[wrapper.query] = shown[wrapper.query] ?: wrapper.also { registry.addRecipe(it, category.uid) }
+            }
+            shown.filterKeys { it !in current }.values.forEach { registry.hideRecipe(it, category.uid) }
+            shownQueries[category.uid] = current
         }
     }
 

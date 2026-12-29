@@ -186,6 +186,10 @@ internal object GuiParityCapture {
                 RecipeViewerHooks.onRecipesChanged?.invoke()
                 JeiParityScene.showRecipes(gun("m249", FireMode.AUTO, 0))
             })
+            add(Step("jei_q_attachment", 1200) { JeiParityScene.showQuery(attachment("scope_acog_ta31"), "attachment_query") })
+            add(Step("jei_q_gun_attachment", 800) { JeiParityScene.showQuery(gun("m4a1", FireMode.AUTO, 0), "gun_attachment_query") })
+            add(Step("jei_q_gun_ammo", 800) { JeiParityScene.showQuery(gun("m4a1", FireMode.AUTO, 0), "gun_ammo_query") })
+            add(Step("jei_q_ammo", 800) { JeiParityScene.showQuery(ammo("556x45", 1), "ammo_query") })
             add(Step("jei_storage", 800) { JeiParityScene.showRecipes(ItemStack(LegacyItems.AMMO_STORAGE_GOLD)) })
         }
 
