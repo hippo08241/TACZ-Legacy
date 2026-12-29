@@ -1,6 +1,5 @@
-package com.tacz.legacy.client.renderer.bloom
+package com.tacz.legacy.integration.lumenized
 
-import com.tacz.legacy.integration.lumenized.LumenizedTextureUnits
 import github.kasuminova.lumenized.client.ShaderManager
 import gregtech.client.shader.Shaders
 import gregtech.client.shader.postprocessing.BloomEffect

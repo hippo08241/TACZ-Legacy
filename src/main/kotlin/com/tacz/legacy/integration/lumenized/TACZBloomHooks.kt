@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.renderer.bloom
+package com.tacz.legacy.integration.lumenized
 
 import gregtech.client.renderer.IRenderSetup
 import gregtech.client.shader.postprocessing.BloomType

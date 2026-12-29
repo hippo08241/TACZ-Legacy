@@ -25,7 +25,7 @@ import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
 import com.tacz.legacy.client.renderer.block.StatueRenderer
 import com.tacz.legacy.client.renderer.block.TargetMinecartRenderer
 import com.tacz.legacy.client.renderer.block.TargetRenderer
-import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
+import com.tacz.legacy.integration.lumenized.TACZBloomBridge
 import com.tacz.legacy.client.renderer.entity.RenderKineticBullet
 import com.tacz.legacy.client.renderer.item.TACZAmmoItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZAttachmentItemRenderer

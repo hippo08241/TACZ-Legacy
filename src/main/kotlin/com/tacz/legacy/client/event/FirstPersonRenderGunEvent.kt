@@ -20,7 +20,7 @@ import com.tacz.legacy.client.model.bedrock.BedrockPart
 import com.tacz.legacy.client.model.functional.BeamRenderer
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
-import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
+import com.tacz.legacy.integration.lumenized.TACZBloomBridge
 import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.client.resource.pojo.display.gun.AdsPath
 import com.tacz.legacy.client.resource.TACZClientAssetManager

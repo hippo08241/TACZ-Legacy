@@ -1,7 +1,6 @@
-package com.tacz.legacy.client.renderer.bloom
+package com.tacz.legacy.integration.lumenized
 
 import com.tacz.legacy.TACZLegacy
-import com.tacz.legacy.integration.lumenized.LumenizedTextureUnits
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.util.ResourceLocation
