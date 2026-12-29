@@ -57,7 +57,7 @@ internal object PlayerAnimationScene {
     private val spawned = mutableListOf<Entity>()
 
     /** 场景名称与摆放方法；趴下需要 Aqua Acrobatics */
-    fun scenes(rifle: ItemStack, pistol: ItemStack, minigun: ItemStack): List<Pair<String, () -> Unit>> = buildList {
+    fun scenes(rifle: ItemStack, pistol: ItemStack, minigun: ItemStack): List<Pair<String, () -> Unit>> = buildList<Pair<String, () -> Unit>> {
         fun scene(name: String, yaw: Float, vararg specs: PosedPlayerSpec) = add(name to { show(yaw, *specs) })
         val fire = { it: PosedPlayer -> GunShootEvent(it, it.heldItemMainhand, Side.CLIENT) }
         val reload = { it: PosedPlayer -> GunReloadEvent(it, it.heldItemMainhand, Side.CLIENT) }
@@ -94,11 +94,15 @@ internal object PlayerAnimationScene {
             scene("pa_lie", 30f, *lying)
             scene("pa_lie_side", 90f, *lying)
         }
-        add("pa_off" to { LegacyConfigManager.client.enablePlayerAnimation = false; show(30f, *loops) })
+    }.let { scenes ->
+        // 关闭动作后应与没有安装 PlayerAnimator 的原作相同
+        scenes + scenes.map { (name, show) ->
+            name.replace("pa_", "pa_off_") to { show(); LegacyConfigManager.client.enablePlayerAnimation = false }
+        }
     }
 
     private fun show(bodyYaw: Float, vararg specs: PosedPlayerSpec) {
-        remove()
+        clear()
         val world = Minecraft.getMinecraft().world
         val viewer = Minecraft.getMinecraft().player
         specs.forEachIndexed { index, spec ->
@@ -134,10 +138,6 @@ internal object PlayerAnimationScene {
 
     fun clear() {
         LegacyConfigManager.client.enablePlayerAnimation = true
-        remove()
-    }
-
-    private fun remove() {
         spawned.forEach { Minecraft.getMinecraft().world.removeEntityFromWorld(it.entityId) }
         spawned.clear()
     }

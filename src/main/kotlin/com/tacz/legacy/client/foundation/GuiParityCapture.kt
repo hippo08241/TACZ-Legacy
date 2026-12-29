@@ -11,6 +11,7 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.client.animation.screen.RefitTransform
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
 import com.tacz.legacy.client.event.LegacyHitFeedbackState
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
@@ -38,6 +39,7 @@ import net.minecraft.block.Block
 import net.minecraft.block.state.IBlockState
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
+import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.gui.ScaledResolution
 import net.minecraft.client.gui.inventory.GuiContainerCreative
@@ -380,7 +382,22 @@ internal object GuiParityCapture {
                 PlayerAnimationScene.setLocalSkin(slim)
             })
         }
+        silent(500) { togglePlayerAnimation(expected = false) }
+        silent(500) { togglePlayerAnimation(expected = true) }
         silent(200) { hold(ItemStack.EMPTY) }
+    }
+
+    /** 像玩家一样在配置界面里切换并点“完成”：数值立即生效，也写进文件 */
+    private fun togglePlayerAnimation(expected: Boolean) {
+        openConfigCategory("config.tacz.client.render")
+        pressConfigEntry("EnablePlayerAnimation")
+        val done = GuiConfig::class.java.getDeclaredMethod("actionPerformed", GuiButton::class.java).apply { isAccessible = true }
+        repeat(2) { done.invoke(mc.currentScreen, GuiButton(2000, 0, 0, "")) }
+        val stack = mc.player.heldItemMainhand
+        val file = LegacyConfigManager.configsForGui().toMap().getValue("client").configFile
+        val saved = file.readLines().any { it.trim() == "B:EnablePlayerAnimation=$expected" }
+        val passed = LegacyConfigManager.client.enablePlayerAnimation == expected && PlayerAnimationManager.hasAnimation(stack) == expected && saved
+        TACZLegacy.logger.info("[FocusedSmoke] PLAYER_ANIMATION_TOGGLE_{} enabled={}", if (passed) "PASS" else "FAIL", expected)
     }
 
     private class TipScreen(private val stack: ItemStack) : GuiScreen() {
