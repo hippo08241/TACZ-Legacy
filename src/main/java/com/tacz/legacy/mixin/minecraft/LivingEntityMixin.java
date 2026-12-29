@@ -1,14 +1,10 @@
 package com.tacz.legacy.mixin.minecraft;
 
-import com.tacz.legacy.common.foundation.GunTime;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.api.entity.KnockBackModifier;
 import com.tacz.legacy.api.entity.ReloadState;
 import com.tacz.legacy.api.entity.ShootResult;
-import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.common.entity.shooter.*;
-import com.tacz.legacy.common.resource.GunDataAccessor;
-import com.tacz.legacy.common.resource.GunCombatData;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -62,6 +58,8 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
 
     @Unique
     private LivingEntityCrawl tacz$crawl;
+    @Unique
+    private LivingEntityHeat tacz$heat;
 
     @Inject(method = "<init>*", at = @At("RETURN"))
     private void tacz$onInit(CallbackInfo ci) {
@@ -78,6 +76,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
         tacz$ammoCheck = new LivingEntityAmmoCheck(self, tacz$dataHolder);
         tacz$unload = new LivingEntityUnload(self, tacz$dataHolder, tacz$drawGun, tacz$shoot, tacz$melee);
         tacz$crawl = new LivingEntityCrawl(self, tacz$dataHolder);
+        tacz$heat = new LivingEntityHeat(self, tacz$dataHolder);
     }
 
     /**
@@ -266,63 +265,7 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
         tacz$melee.tickMelee();
         tacz$sprint.tickSprint();
         tacz$crawl.tickCrawling();
-        tacz$tickHeat();
-    }
-
-    @Unique
-    private void tacz$tickHeat() {
-        EntityLivingBase self = (EntityLivingBase) (Object) this;
-        // 与上游 TACZ 一致：热量计算只在服务端执行，客户端通过 ItemStack NBT 同步获取
-        if (self.world.isRemote) return;
-        ItemStack mainHand = self.getHeldItemMainhand();
-        if (mainHand.isEmpty() || !(mainHand.getItem() instanceof IGun)) return;
-        IGun iGun = (IGun) mainHand.getItem();
-        GunCombatData gunData = GunDataAccessor.getGunData(iGun.getGunId(mainHand));
-        if (gunData == null || !gunData.getHasHeatData()) return;
-
-        long heatTs = tacz$dataHolder.heatTimestamp;
-        if (heatTs < 0) return;
-
-        // 脚本 hook: tick_heat
-        org.luaj.vm2.LuaFunction tickHeatFunc = GunScriptHooks.INSTANCE.find(gunData, "tick_heat");
-        if (tickHeatFunc != null) {
-            com.tacz.legacy.common.entity.shooter.TACZGunScriptAPI api =
-                    com.tacz.legacy.common.entity.shooter.TACZGunScriptAPI.Companion.create(self, tacz$dataHolder, mainHand, null, null);
-            try {
-                tickHeatFunc.call(
-                        org.luaj.vm2.lib.jse.CoerceJavaToLua.coerce(api),
-                        org.luaj.vm2.LuaValue.valueOf(heatTs)
-                );
-                return;
-            } catch (RuntimeException e) {
-                // 脚本错误不应让实体 tick 崩溃，回退到默认冷却逻辑
-                GunScriptHooks.INSTANCE.report(gunData, "tick_heat", e);
-            }
-        }
-
-        long now = GunTime.nowMillis();
-        long elapsed = now - heatTs;
-        boolean locked = iGun.isOverheatLocked(mainHand);
-
-        if (locked) {
-            // 过热锁定：等待 overHeatTime 后开始冷却
-            if (elapsed < gunData.getHeatOverHeatTimeMs()) return;
-            float cooling = (float) elapsed / 10000.0f * gunData.getHeatCoolingMultiplier();
-            float current = iGun.getHeatAmount(mainHand);
-            float newHeat = current - cooling;
-            iGun.setHeatAmount(mainHand, Math.max(newHeat, 0));
-            if (newHeat <= 0) {
-                iGun.setOverheatLocked(mainHand, false);
-            }
-        } else {
-            // 正常冷却：等待 coolingDelay 后开始冷却
-            float current = iGun.getHeatAmount(mainHand);
-            if (current <= 0) return;
-            if (elapsed < gunData.getHeatCoolingDelayMs()) return;
-            float cooling = (float) elapsed / 10000.0f * gunData.getHeatCoolingMultiplier();
-            float newHeat = current - cooling;
-            iGun.setHeatAmount(mainHand, Math.max(newHeat, 0));
-        }
+        tacz$heat.tickHeat();
     }
 
     // ---- KnockBackModifier ----

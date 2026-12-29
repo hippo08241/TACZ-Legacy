@@ -13,7 +13,6 @@
   ],
   "client": [
     "client.EntityRendererMixin",
-    "client.EntityRendererInvoker",
     "client.MinecraftInvoker",
     "client.MinecraftMixin",
     "client.ItemRendererMixin",
