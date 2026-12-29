@@ -17,7 +17,6 @@ import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.client.gui.config.LegacyConfigScreen
-import com.tacz.legacy.client.util.SceneFramebuffer
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraftforge.fml.relauncher.ReflectionHelper
 import com.tacz.legacy.api.entity.IGunOperator
@@ -37,6 +36,7 @@ import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.SlotAdapters
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.integration.jei.JeiParityScene
+import com.tacz.legacy.integration.shaderpack.ShaderPacks
 import net.minecraft.block.Block
 import net.minecraft.block.state.IBlockState
 import net.minecraft.client.Minecraft
@@ -672,8 +672,8 @@ internal object GuiParityCapture {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     fun onHand(event: RenderHandEvent) {
-        // 光影包把手部画进自己的多缓冲目标，那里不能单独清成灰色
-        if (!SceneFramebuffer.isMainBound()) {
+        // 光影包把手部画进自己的多缓冲目标，合成后才写回主画面，这时清成灰色会连手部一起盖掉
+        if (ShaderPacks.isInUse()) {
             return
         }
         if (mc.currentScreen is GunRefitScreen || steps.getOrNull(index)?.name.orEmpty().startsWith("aim_")) {
