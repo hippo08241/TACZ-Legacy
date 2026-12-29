@@ -1,10 +1,18 @@
 package com.tacz.legacy.integration.jei
 
+import com.tacz.legacy.client.gui.RecipeViewerHooks
+import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
 import com.tacz.legacy.common.item.LegacyBlockItem
 import com.tacz.legacy.common.item.LegacyItems
+import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import mezz.jei.api.IJeiRuntime
 import mezz.jei.api.IModPlugin
+import mezz.jei.api.IModRegistry
+import mezz.jei.api.IRecipeRegistry
 import mezz.jei.api.ISubtypeRegistry
 import mezz.jei.api.JEIPlugin
+import mezz.jei.api.recipe.IRecipeCategoryRegistration
+import mezz.jei.api.recipe.IStackHelper
 import net.minecraft.item.ItemStack
 
 /**
@@ -12,6 +20,7 @@ import net.minecraft.item.ItemStack
  *
  * 枪械、弹药、配件、弹药盒与工作台都只用一个物品 ID，具体种类保存在 NBT 中。
  * 不注册子类型时 JEI 会把它们全部当作同一个物品合并显示（列表中只剩一把枪/一种弹药）。
+ * 另外为每种制作台注册一个配方分类，点“+”会在打开的制作台里选中该配方（上游 GunModPlugin）。
  * 只有安装了 JEI/HEI 时该类才会被加载。
  */
 @JEIPlugin
@@ -38,6 +47,51 @@ public class TACZJeiPlugin : IModPlugin {
             subtypeRegistry.registerSubtypeInterpreter(item) { stack -> item.getBlockId(stack).toString() }
         }
     }
+
+    private lateinit var stackHelper: IStackHelper
+    private var categories: List<GunSmithTableCategory> = emptyList()
+    private val shownRecipes = HashMap<String, List<GunSmithRecipeWrapper>>()
+
+    override fun registerCategories(registry: IRecipeCategoryRegistration) {
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        categories = snapshot.blocks.keys.mapNotNull { blockId ->
+            // 雕像等没有配方分类的方块不是制作台
+            if (LegacyGunSmithingRuntime.tabsForBlock(blockId, snapshot).isEmpty()) {
+                return@mapNotNull null
+            }
+            GunSmithTableCategory(registry.jeiHelpers.guiHelper, blockId, LegacyGunSmithingRuntime.createBlockIcon(snapshot, blockId))
+        }
+        registry.addRecipeCategories(*categories.toTypedArray())
+    }
+
+    override fun register(registry: IModRegistry) {
+        stackHelper = registry.jeiHelpers.stackHelper
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        categories.forEach { category ->
+            shownRecipes[category.uid] = wrappers(category).also { registry.addRecipes(it, category.uid) }
+            registry.addRecipeCatalyst(LegacyGunSmithingRuntime.createBlockIcon(snapshot, category.blockId), category.uid)
+            registry.recipeTransferRegistry.addRecipeTransferHandler(
+                GunSmithTableTransferHandler(category, registry.jeiHelpers.recipeTransferHandlerHelper()),
+                category.uid,
+            )
+        }
+    }
+
+    override fun onRuntimeAvailable(runtime: IJeiRuntime) {
+        RecipeViewerHooks.onRecipesChanged = { refreshRecipes(runtime.recipeRegistry) }
+    }
+
+    /** JEI 的分类只能在启动时注册；枪包变化后替换各分类里的配方 */
+    private fun refreshRecipes(registry: IRecipeRegistry) {
+        categories.forEach { category ->
+            shownRecipes[category.uid].orEmpty().forEach { registry.hideRecipe(it, category.uid) }
+            shownRecipes[category.uid] = wrappers(category).onEach { registry.addRecipe(it, category.uid) }
+        }
+    }
+
+    private fun wrappers(category: GunSmithTableCategory): List<GunSmithRecipeWrapper> =
+        LegacyGunSmithingRuntime.visibleRecipes(category.blockId, null, emptySet(), "", ItemStack.EMPTY, false)
+            .map { GunSmithRecipeWrapper(it, stackHelper) }
 
     private fun ammoBoxSubtype(stack: ItemStack): String {
         val item = LegacyItems.AMMO_BOX

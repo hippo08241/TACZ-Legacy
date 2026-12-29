@@ -159,6 +159,7 @@ itemGroup.tab.tacz.ammo=Amunicja
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=Więcej...
 jei.tacz.attachment_query.title=Zapytanie o doczepienie
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Timeless & Classics Guns: Zero
 key.tacz.aim.desc=Celuj
 key.tacz.crawl.desc=Czołganie

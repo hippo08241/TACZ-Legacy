@@ -314,6 +314,7 @@ GRADLE_CMD=(
   "-Ptacz.devAquaAcrobatics=${FOCUSED_SMOKE_WITH_AQUA_ACROBATICS:-false}"
   "-Ptacz.devCraftTweaker=${FOCUSED_SMOKE_WITH_CRAFTTWEAKER:-false}"
   "-Ptacz.devGroovyScript=${FOCUSED_SMOKE_WITH_GROOVYSCRIPT:-false}"
+  "-Ptacz.devHei=${FOCUSED_SMOKE_WITH_HEI:-false}"
   -Dtacz.focusedSmoke=true
   -Dtacz.focusedSmoke.autoWorld=true
   "-Dtacz.focusedSmoke.worldFolder=${WORLD_FOLDER}"

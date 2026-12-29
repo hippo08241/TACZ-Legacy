@@ -178,6 +178,7 @@ itemGroup.tab.tacz.ammo=TAC | 弹药
 itemGroup.tab.tacz.other=永恒枪械工坊：Zero
 jei.tacz.attachment_query.more=更多...
 jei.tacz.attachment_query.title=配件查询
+jei.tacz.gun_smith_table.recipe_unavailable=当前枪械工作台不支持此配方
 key.category.tacz=永恒枪械工坊：Zero
 key.tacz.aim.desc=瞄准
 key.tacz.crawl.desc=爬行

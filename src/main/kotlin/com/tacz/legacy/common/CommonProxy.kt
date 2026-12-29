@@ -38,6 +38,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.RespawnAutoReloadHandler)
         MinecraftForge.EVENT_BUS.register(ServerConfigSync)
         MinecraftForge.EVENT_BUS.register(TACZPackSyncServer)
+        MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.resource.GunPackLootInjections)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }
 

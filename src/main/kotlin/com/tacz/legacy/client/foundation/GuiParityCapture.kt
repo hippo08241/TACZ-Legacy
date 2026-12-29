@@ -8,6 +8,7 @@ import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.event.LegacyHitFeedbackState
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
+import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
@@ -17,6 +18,7 @@ import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.item.AttachmentVariants
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.SlotAdapters
+import com.tacz.legacy.integration.jei.JeiParityScene
 import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
@@ -31,14 +33,17 @@ import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Blocks
 import net.minecraft.item.ItemStack
+import net.minecraft.tileentity.TileEntityChest
 import net.minecraft.util.EnumHand
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.ScreenShotHelper
 import net.minecraft.util.math.BlockPos
+import net.minecraft.world.storage.loot.LootTableList
 import net.minecraftforge.client.event.GuiScreenEvent
 import net.minecraftforge.client.event.RenderGameOverlayEvent
 import net.minecraftforge.client.event.RenderHandEvent
 import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.fml.common.Loader
 import net.minecraftforge.fml.common.eventhandler.EventPriority
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
 import net.minecraftforge.fml.common.gameevent.TickEvent
@@ -123,7 +128,7 @@ internal object GuiParityCapture {
         fun silent(waitMs: Long, setup: () -> Unit) = add(Step("", waitMs, setup = setup))
         fun centered(x: Int, y: Int, width: Int, height: Int) = (427 - width) / 2 + x to (240 - height) / 2 + y
         fun smith(recipe: String, name: String) {
-            silent(200) { (mc.currentScreen as GunSmithTableScreen).selectRecipeForTest(id(recipe)) }
+            silent(200) { (mc.currentScreen as GunSmithTableScreen).selectRecipe(id(recipe)) }
             for (i in listOf(0, 2)) add(Step("${name}_p$i", 60, phase = i * 1000L))
         }
         silent(500) { hold(ItemStack.EMPTY); placeTable("gun_smith_table") }
@@ -156,6 +161,21 @@ internal object GuiParityCapture {
         add(Step("storage", 1500) { openStorage() })
         add(Step("storage_cap_tip", 300, mouse = centered(60, 25, 176, 194)))
         add(Step("storage_ammo_tip", 300, mouse = centered(16, 52, 176, 194)))
+
+        add(Step("loot_chest", 1200) { openBonusChest() })
+        if (Loader.isModLoaded("jei")) {
+            silent(300) { mc.player.closeScreen(); hold(ItemStack.EMPTY); placeTable("gun_smith_table") }
+            silent(1200) { openTable() }
+            add(Step("jei_gun", 1500) { JeiParityScene.showRecipes(gun("m249", FireMode.AUTO, 0)) })
+            add(Step("jei_gun_transfer", 1200) { click(305 to 130) })
+            add(Step("jei_ammo_unavailable", 1200) { JeiParityScene.showRecipes(ammo("762x39", 1)) })
+            // 枪包重载后替换配方：仍然只有一页
+            add(Step("jei_gun_reloaded", 1500) {
+                RecipeViewerHooks.onRecipesChanged?.invoke()
+                JeiParityScene.showRecipes(gun("m249", FireMode.AUTO, 0))
+            })
+            add(Step("jei_storage", 800) { JeiParityScene.showRecipes(ItemStack(LegacyItems.AMMO_STORAGE_GOLD)) })
+        }
 
         add(Step("ctx_a", 600) {
             mc.displayGuiScreen(ContextScreen(gun("ak47", FireMode.AUTO, 30), m4(), attachment("scope_acog_ta31"), attachment("extended_mag_1")))
@@ -340,6 +360,14 @@ internal object GuiParityCapture {
             repeat(1 shl i) { storage.insert(ammo(path, 1).apply { count = maxStackSize }, false) }
         }
         player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
+    }
+
+    private fun openBonusChest() = server { player ->
+        val pos = BlockPos(player).up(3)
+        player.world.setBlockState(pos, Blocks.CHEST.defaultState)
+        val chest = player.world.getTileEntity(pos) as TileEntityChest
+        chest.setLootTable(LootTableList.CHESTS_SPAWN_BONUS_CHEST, 1L)
+        player.displayGUIChest(chest)
     }
 
     /** 仅在开发环境（MCP 名称）运行 */

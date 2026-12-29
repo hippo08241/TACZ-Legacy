@@ -170,6 +170,7 @@ itemGroup.tab.tacz.ammo=TAC | Cephane
 itemGroup.tab.tacz.other=Zamansız & Klasik Silahlar: Sıfırdan
 jei.tacz.attachment_query.more=Daha Fazla...
 jei.tacz.attachment_query.title=Eklenti Sırası
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Zamansız & Klasik Silahlar: Sıfırdan
 key.tacz.aim.desc=Nişan Al
 key.tacz.crawl.desc=Eğilmek

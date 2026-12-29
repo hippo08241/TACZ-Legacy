@@ -159,6 +159,7 @@ itemGroup.tab.tacz.ammo=TAC | Munitions
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=Plus...
 jei.tacz.attachment_query.title=Demande des Améliorations
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Timeless & Classics Guns: Zero
 key.tacz.aim.desc=Viser
 key.tacz.crawl.desc=s'allonger

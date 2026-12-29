@@ -94,6 +94,10 @@ internal class GunSmithTableScreen(
         }
         refreshRecipeState()
         rebuildWidgets()
+        menu.requestedRecipe?.let { recipeId ->
+            menu.requestedRecipe = null
+            selectRecipe(recipeId)
+        }
     }
 
     private fun heldStack(): ItemStack = mc.player?.heldItemMainhand ?: ItemStack.EMPTY
@@ -480,16 +484,21 @@ internal class GunSmithTableScreen(
         GlStateManager.color(1f, 1f, 1f, 1f)
     }
 
-    /** 测试用：直接选中某个配方（切到它所在的分类） */
-    internal fun selectRecipeForTest(recipeId: ResourceLocation): Boolean {
-        // 筛选条件可能把目标配方藏起来，先全部清除（上游 applyRequestedRecipeSelection）
-        filterList.clearFilters()
-        filterPanelVisible = false
-        val recipe = LegacyGunSmithingRuntime.visibleRecipes(blockId, null, emptySet(), "", ItemStack.EMPTY, false)
-            .firstOrNull { it.id == recipeId } ?: return false
+    /** 选中某个配方，并翻到它所在的分类和页（上游 applyRequestedRecipeSelection） */
+    internal fun selectRecipe(recipeId: ResourceLocation): Boolean {
+        val recipe = LegacyGunSmithingRuntime.recipes()[recipeId]
+            ?.takeIf { LegacyGunSmithingRuntime.isVisibleForWorkbench(it, blockId) } ?: return false
         selectedType = recipe.group
         selectedRecipe = recipe
         refreshRecipeState()
+        if (selectedRecipe?.id != recipeId) {
+            // 被玩家自己的筛选条件藏起来了
+            filterList.clearFilters()
+            selectedType = recipe.group
+            selectedRecipe = recipe
+            refreshRecipeState()
+        }
+        filterPanelVisible = false
         typePage = visibleTabs.indexOfFirst { it.id == selectedType }.coerceAtLeast(0) / TABS_PER_PAGE
         indexPage = selectedRecipeList.indexOfFirst { it.id == recipeId }.coerceAtLeast(0) / RESULTS_PER_PAGE
         rebuildWidgets()

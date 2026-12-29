@@ -348,6 +348,8 @@ internal data class TACZRuntimeSnapshot(
     val slotAdapterDisplays: Map<ResourceLocation, TACZDisplayDefinition> = emptyMap(),
     val attachmentVariants: Map<ResourceLocation, TACZAttachmentVariantDefinition> = emptyMap(),
     val attachmentVariantDisplays: Map<ResourceLocation, TACZDisplayDefinition> = emptyMap(),
+    /** 向战利品表追加的掉落；不同枪包里同名的文件都生效 */
+    val lootInjections: List<TACZLootInjectionDefinition> = emptyList(),
     val translations: Map<String, Map<String, String>>,
     val dataScripts: Map<ResourceLocation, String>,
     val issues: List<String>,
@@ -543,6 +545,7 @@ internal enum class TACZPackEntryType(
     SLOT_ADAPTER_INDEX("^data/([a-z0-9_.-]+)/index/slot_adapters/([\\w/.-]+)\\.json$", synced = true),
     SLOT_ADAPTER_DATA("^data/([a-z0-9_.-]+)/data/slot_adapters/([\\w/.-]+)\\.json$", synced = true),
     ATTACHMENT_VARIANT_INDEX("^data/([a-z0-9_.-]+)/index/attachment_variants/([\\w/.-]+)\\.json$", synced = true),
+    LOOT_INJECTION("^data/([a-z0-9_.-]+)/tacz_loot_injectors/([\\w/.-]+)\\.json$", synced = false),
     ATTACHMENT_VARIANT_DATA("^data/([a-z0-9_.-]+)/data/attachment_variants/([\\w/.-]+)\\.json$", synced = true),
     // 显示资源与数据脚本留在客户端本地：客户端渲染用自己的资源，脚本只在服务端运行
     GUN_DISPLAY("^assets/([a-z0-9_.-]+)/display/guns/([\\w/.-]+)\\.json$", synced = false),
@@ -608,6 +611,7 @@ internal class TACZPackAccumulator {
     val slotAdapterDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
     val attachmentVariantIndices = LinkedHashMap<ResourceLocation, TACZAttachmentVariantDefinition>()
     val attachmentVariantDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
+    val lootInjections = ArrayList<TACZLootInjectionDefinition>()
     /** 上游的 SlotAdapterData / VariantData 目前没有字段，只检查索引引用的文件存在 */
     val slotAdapterData = LinkedHashSet<ResourceLocation>()
     val attachmentVariantData = LinkedHashSet<ResourceLocation>()
@@ -660,6 +664,7 @@ internal class TACZPackAccumulator {
                 attachmentVariantIndices[id] = TACZJson.fromJson(text, TACZAttachmentVariantDefinition::class.java)
             TACZPackEntryType.ATTACHMENT_VARIANT_DATA -> attachmentVariantData += id.also { TACZJson.parseObject(text) }
             TACZPackEntryType.ATTACHMENT_VARIANT_DISPLAY -> attachmentVariantDisplays[id] = TACZDisplayDefinition(id, TACZJson.parseObject(text))
+            TACZPackEntryType.LOOT_INJECTION -> lootInjections += TACZLootInjectionDefinition.parse(id, TACZJson.parseObject(text))
             TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
         }
     }
@@ -752,6 +757,7 @@ internal class TACZPackAccumulator {
             slotAdapterDisplays = slotAdapterDisplays.toMap(),
             attachmentVariants = attachmentVariants,
             attachmentVariantDisplays = attachmentVariantDisplays.toMap(),
+            lootInjections = lootInjections.toList(),
             dataScripts = dataScripts.toMap(),
             translations = translations.mapValues { (_, values) -> values.toMap() },
             issues = issues.toList(),

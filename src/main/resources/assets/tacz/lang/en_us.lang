@@ -178,6 +178,7 @@ itemGroup.tab.tacz.ammo=TAC | Ammo
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=More...
 jei.tacz.attachment_query.title=Attachment Query
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Timeless & Classics Guns: Zero
 key.tacz.aim.desc=Aim
 key.tacz.crawl.desc=Crawl

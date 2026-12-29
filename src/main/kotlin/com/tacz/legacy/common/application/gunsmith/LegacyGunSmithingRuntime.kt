@@ -486,7 +486,7 @@ internal object LegacyGunSmithingRuntime {
         return createBlockIcon(snapshot, DefaultAssets.DEFAULT_BLOCK_ID)
     }
 
-    private fun createBlockIcon(snapshot: TACZRuntimeSnapshot, blockId: ResourceLocation): ItemStack {
+    internal fun createBlockIcon(snapshot: TACZRuntimeSnapshot, blockId: ResourceLocation): ItemStack {
         val blockEntry = snapshot.blocks[blockId]
         val itemId = blockEntry?.index?.id ?: DefaultAssets.DEFAULT_BLOCK_ID
         val item = ForgeRegistries.ITEMS.getValue(itemId) ?: return ItemStack(LegacyItems.GUN_SMITH_TABLE)

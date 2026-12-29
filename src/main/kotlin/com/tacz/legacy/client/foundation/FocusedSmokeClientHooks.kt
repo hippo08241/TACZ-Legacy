@@ -1713,7 +1713,7 @@ internal object FocusedSmokeClientHooks {
             screen.openFilterPanelForTest()
             true
         } else {
-            screen.selectRecipeForTest(net.minecraft.util.ResourceLocation(stage))
+            screen.selectRecipe(net.minecraft.util.ResourceLocation(stage))
         }
         TACZLegacy.logger.info("[FocusedSmoke] CRAFT_STAGE_{} stage={} done={}", craftStage, stage, done)
     }

@@ -159,6 +159,7 @@ itemGroup.tab.tacz.ammo=TAC | Munizioa
 itemGroup.tab.tacz.other=Betiko & klasiko armak zero
 jei.tacz.attachment_query.more=Gehiago...
 jei.tacz.attachment_query.title=Osagarri isatsa
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Betiko & klasiko armak zero
 key.tacz.aim.desc=Apuntatu
 key.tacz.crawl.desc=Arakatu

@@ -166,6 +166,7 @@ itemGroup.tab.tacz.ammo=TAC | 탄약
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=더보기...
 jei.tacz.attachment_query.title=부착물 조회
+jei.tacz.gun_smith_table.recipe_unavailable=이 레시피는 현재 총기 작업대에서는 이용할 수 없습니다
 key.category.tacz=Timeless & Classics Guns: Zero
 key.tacz.aim.desc=조준
 key.tacz.crawl.desc=기어가기

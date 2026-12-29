@@ -159,6 +159,7 @@ itemGroup.tab.tacz.ammo=TAC | Đạn
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=Tiếp...
 jei.tacz.attachment_query.title=Truy Vấn Phụ Kiện
+jei.tacz.gun_smith_table.recipe_unavailable=This recipe is not available at the current gun smith table
 key.category.tacz=Timeless & Classic Guns: Zero
 key.tacz.aim.desc=Ngắm
 key.tacz.crawl.desc=Trườn

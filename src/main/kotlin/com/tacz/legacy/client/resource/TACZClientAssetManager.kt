@@ -12,6 +12,7 @@ import com.tacz.legacy.client.audio.TACZAudioRuntime
 import com.tacz.legacy.client.model.BedrockAmmoModel
 import com.tacz.legacy.client.sound.GunPackAssetLocator
 import com.tacz.legacy.client.sound.GunPackSoundResourcePack
+import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex
 import com.tacz.legacy.client.resource.gltf.GltfAnimationData
 import com.tacz.legacy.client.resource.gltf.GltfAnimationParser
@@ -342,6 +343,7 @@ internal object TACZClientAssetManager {
 
         // Build GunDisplayInstance for each gun display
         buildGunDisplayInstances()
+        RecipeViewerHooks.onRecipesChanged?.invoke()
     }
 
     /**

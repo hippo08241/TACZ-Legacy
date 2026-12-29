@@ -159,6 +159,7 @@ itemGroup.tab.tacz.ammo=TAC | 弾薬
 itemGroup.tab.tacz.other=Timeless & Classics Guns: Zero
 jei.tacz.attachment_query.more=より詳しく...
 jei.tacz.attachment_query.title=アタッチメントクエリ
+jei.tacz.gun_smith_table.recipe_unavailable=このレシピは現在のガンスミステーブルで使用できません
 key.category.tacz=Timeless & Classics Guns: Zero
 key.tacz.aim.desc=狙う
 key.tacz.crawl.desc=伏せる

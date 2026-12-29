@@ -18,6 +18,9 @@ internal class GunSmithTableContainer(
 ) : Container() {
     val blockId: ResourceLocation = (world.getTileEntity(blockPos) as? GunSmithTableTileEntity)?.resolvedBlockId() ?: DefaultAssets.DEFAULT_BLOCK_ID
 
+    /** 配方查看模组要求选中的配方，制作台界面下次打开时取走（仅客户端） */
+    var requestedRecipe: ResourceLocation? = null
+
     init {
         addHiddenPlayerInventory(playerInventory)
     }

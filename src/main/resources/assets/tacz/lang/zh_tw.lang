@@ -163,6 +163,7 @@ itemGroup.tab.tacz.ammo=TAC | 子彈
 itemGroup.tab.tacz.other=永恆與經典槍枝：零
 jei.tacz.attachment_query.more=更多...
 jei.tacz.attachment_query.title=配件查詢
+jei.tacz.gun_smith_table.recipe_unavailable=該合成配方不適用於當前槍械工作台
 key.category.tacz=永恆與經典槍枝：零
 key.tacz.aim.desc=瞄準
 key.tacz.crawl.desc=卧倒
