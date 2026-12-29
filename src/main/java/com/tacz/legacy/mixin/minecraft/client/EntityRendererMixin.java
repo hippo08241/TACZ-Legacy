@@ -1,7 +1,8 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
 import com.tacz.legacy.TACZLegacy;
-import com.tacz.legacy.api.client.other.KeepingItemRenderer;
+import com.tacz.legacy.api.client.event.RenderItemInHandBobEvent;
+import com.tacz.legacy.api.client.event.RenderLevelBobEvent;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.client.gameplay.AimSensitivityHooks;
 import com.tacz.legacy.client.renderer.other.GunHurtBobTweak;
@@ -10,41 +11,37 @@ import com.tacz.legacy.common.config.LegacyConfigManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.EntityRenderer;
-import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.MinecraftForge;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Matches upstream TACZ item-in-hand bob suppression for first-person gun rendering.
- *
- * Vanilla 1.12 applies hand bobbing inside EntityRenderer#renderHand before ItemRenderer.
- * Legacy's custom gun renderer caches muzzle offsets from that hand render, while tracer
- * reconstruction only replays camera yaw/pitch. Skipping the vanilla bob on gun hand renders
- * keeps the cached muzzle offset in the same camera space expected by the tracer renderer.
+ * 第一人称摄像机与手部渲染的改动（上游 GameRendererMixin 与 MouseHandlerMixin）。
  */
 @Mixin(EntityRenderer.class)
 public abstract class EntityRendererMixin {
-    @Shadow
-    private void applyBobbing(float partialTicks) {
+    /** 接下来的摇晃属于手部渲染（true）还是世界渲染（false） */
+    @Unique
+    private boolean tacz$renderingHand;
+
+    /**
+     * 两种渲染都会先用 getFOVModifier 建立投影矩阵再处理摇晃，且只有世界渲染使用 FOV 设置，借此区分。
+     * 不直接改 renderHand：OptiFine 把它的内容移到了另一个重载里（上游同样如此处理）。
+     */
+    @Inject(method = "getFOVModifier", at = @At("HEAD"))
+    private void tacz$trackRenderType(float partialTicks, boolean useFOVSetting, CallbackInfoReturnable<Float> cir) {
+        tacz$renderingHand = !useFOVSetting;
     }
 
-    @Redirect(
-            method = "renderHand",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/EntityRenderer;applyBobbing(F)V",
-                    ordinal = 0
-            )
-    )
-    private void tacz$skipGunItemHandBobbing(EntityRenderer instance, float partialTicks) {
-        if (!tacz$shouldSkipHandBobbing()) {
-            applyBobbing(partialTicks);
+    @Inject(method = "applyBobbing", at = @At("HEAD"), cancellable = true)
+    private void tacz$onBobView(float partialTicks, CallbackInfo ci) {
+        if (MinecraftForge.EVENT_BUS.post(tacz$renderingHand ? new RenderItemInHandBobEvent.BobView() : new RenderLevelBobEvent.BobView())) {
+            ci.cancel();
         }
     }
 
@@ -64,7 +61,11 @@ public abstract class EntityRendererMixin {
             EntityPlayerSP player = (EntityPlayerSP) mc.getRenderViewEntity();
             if (player.getHealth() > 0.0F && GunHurtBobTweak.apply(player, partialTicks)) {
                 ci.cancel();
+                return;
             }
+        }
+        if (MinecraftForge.EVENT_BUS.post(tacz$renderingHand ? new RenderItemInHandBobEvent.BobHurt() : new RenderLevelBobEvent.BobHurt())) {
+            ci.cancel();
         }
     }
 
@@ -124,16 +125,4 @@ public abstract class EntityRendererMixin {
 
     private static final boolean tacz$focusedSmoke = Boolean.getBoolean("tacz.focusedSmoke");
     private static boolean tacz$loggedHurtTilt = false;
-
-    private boolean tacz$shouldSkipHandBobbing() {
-        Minecraft mc = Minecraft.getMinecraft();
-        EntityPlayerSP player = mc.player;
-        if (player == null || mc.gameSettings.thirdPersonView != 0) {
-            return false;
-        }
-        ItemStack renderedMainItem = KeepingItemRenderer.getRenderer() != null
-                ? KeepingItemRenderer.getRenderer().getCurrentItem()
-                : player.getHeldItemMainhand();
-        return renderedMainItem.getItem() instanceof IGun;
-    }
 }

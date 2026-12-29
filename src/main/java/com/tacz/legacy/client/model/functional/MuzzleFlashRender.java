@@ -7,6 +7,7 @@ import com.tacz.legacy.client.model.IFunctionalRenderer;
 import com.tacz.legacy.client.model.SlotModel;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.pojo.display.gun.MuzzleFlash;
+import com.tacz.legacy.integration.optifine.OptifineCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -83,6 +84,9 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
 
     @Override
     public void render(int light) {
+        if (OptifineCompat.isRenderShadow()) {
+            return;
+        }
         long shotAt;
         if (isSelf) {
             shotAt = shootTimeStamp;

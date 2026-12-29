@@ -17,6 +17,7 @@ import com.tacz.legacy.client.resource.pojo.display.gun.GunDisplay
 import com.tacz.legacy.client.resource.pojo.display.gun.GunTransform
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.integration.optifine.OptifineCompat
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms
@@ -195,6 +196,9 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
 
     /** 上游 captureThirdPersonMuzzle：把持枪者枪口的模型视图矩阵换算成世界变换，驱动第三人称枪口粒子 */
     private fun captureThirdPersonMuzzle(stack: ItemStack, model: BedrockGunModel) {
+        if (OptifineCompat.isRenderShadow()) {
+            return
+        }
         val entity = MuzzleFlashRender.currentLayerEntity ?: return
         if (stack !== entity.heldItemMainhand || !com.tacz.legacy.client.particle.ParticleEventHandler.isWorldEntityPass) return
         val muzzlePath = model.muzzleFlashPosPath

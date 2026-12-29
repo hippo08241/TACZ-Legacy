@@ -4,8 +4,8 @@ import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.client.animation.statemachine.AnimationStateMachine
 import com.tacz.legacy.api.client.animation.statemachine.LuaAnimationStateMachine
+import com.tacz.legacy.api.client.event.RenderItemInHandBobEvent
 import com.tacz.legacy.api.client.other.KeepingItemRenderer
-import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -32,7 +32,6 @@ import com.tacz.legacy.util.math.MathUtil
 import com.tacz.legacy.util.math.PerlinNoise
 import com.tacz.legacy.util.math.SecondOrderDynamics
 import net.minecraft.client.Minecraft
-import net.minecraft.client.entity.EntityPlayerSP
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.OpenGlHelper
 import net.minecraft.util.EnumHand
@@ -184,6 +183,17 @@ internal object FirstPersonRenderGunEvent {
 
     @JvmStatic
     internal fun getCachedMuzzleGunId(): ResourceLocation? = cachedMuzzleGunId
+
+    /** 手持枪械时不使用原版的走路摇晃：枪的跑动、走路由自己的动画表现（上游 cancelItemInHandViewBobbing） */
+    @SubscribeEvent
+    @JvmStatic
+    internal fun cancelItemInHandViewBobbing(event: RenderItemInHandBobEvent.BobView) {
+        val mc = Minecraft.getMinecraft()
+        val player = mc.player ?: return
+        if (mc.gameSettings.thirdPersonView == 0 && (KeepingItemRenderer.getRenderer()?.currentItem ?: player.heldItemMainhand).item is IGun) {
+            event.isCanceled = true
+        }
+    }
 
     @SubscribeEvent
     @JvmStatic

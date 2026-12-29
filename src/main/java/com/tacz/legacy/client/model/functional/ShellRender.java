@@ -10,6 +10,7 @@ import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.pojo.display.gun.ShellEjection;
 import com.tacz.legacy.common.resource.GunCombatData;
 import com.tacz.legacy.common.resource.GunDataAccessor;
+import com.tacz.legacy.integration.optifine.OptifineCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.item.ItemStack;
@@ -55,7 +56,7 @@ public class ShellRender implements IFunctionalRenderer {
 
     @Override
     public void render(int light) {
-        if (!isSelf) {
+        if (!isSelf || OptifineCompat.isRenderShadow()) {
             return;
         }
         ItemStack currentGunItem = bedrockGunModel.getCurrentGunItem();
