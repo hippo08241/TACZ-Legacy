@@ -447,3 +447,5 @@ config.tacz.client.render.muzzle_smoke=총구 연기 표현
 config.tacz.client.render.muzzle_smoke.desc=새로운 (눈보라 입자) 총구 연기를 렌더링할지 여부입니다. 반투명 연기가 셰이더와 호환되지 않는 문제가 발생하면 이 옵션을 비활성화하십시오.
 config.tacz.client.render.disable_third_person_offhand_and_hotbar_gun_render=3인칭 시점의 보조 무기 및 핫바에 표시된 총기 렌더링 비활성화
 config.tacz.client.render.disable_third_person_offhand_and_hotbar_gun_render.desc=3인칭 시점에서 반대 손과 선택되지 않은 핫바 슬롯에 총기를 숨깁니다. 주손에 든 총기는 평소처럼 표시됩니다. 기본적으로 비활성화되어 있습니다.
+config.tacz.client.render.player_animation=3인칭 플레이어 동작
+config.tacz.client.render.player_animation.desc=총을 들었을 때 온몸이 움직이는 동작을 재생합니다. 원작에 PlayerAnimator를 설치한 것과 같습니다. 끄면 팔만 드는 간단한 자세를 씁니다. 다른 플레이어 동작 모드와 충돌하면 끄세요.

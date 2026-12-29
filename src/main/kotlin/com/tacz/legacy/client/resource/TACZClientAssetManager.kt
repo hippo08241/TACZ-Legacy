@@ -7,6 +7,7 @@ import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.vmlib.LuaAnimationConstant
 import com.tacz.legacy.api.vmlib.LuaGunAnimationConstant
 import com.tacz.legacy.api.vmlib.LuaLibrary
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationAssets
 import com.tacz.legacy.client.audio.TACZAudioReference
 import com.tacz.legacy.client.audio.TACZAudioRuntime
 import com.tacz.legacy.client.model.BedrockAmmoModel
@@ -341,6 +342,11 @@ internal object TACZClientAssetManager {
 
         buildAttachmentIndices(snapshot)
         loadAdsPresets()
+        PlayerAnimationAssets.reload(gunDisplays.values.mapNotNullTo(linkedSetOf(PlayerAnimationAssets.DEFAULT_ID)) { it.playerAnimator3rd }) { id ->
+            openPackAsset(id)
+                ?: openClasspathResource("assets/${id.namespace}/${id.path}")
+                ?: openClasspathResource("$DEFAULT_PACK_CLASSPATH_ROOT/assets/${id.namespace}/${id.path}")
+        }
 
         val totalDisplays = gunDisplays.size + ammoDisplays.size + attachmentDisplays.size + blockDisplays.size
         TACZLegacy.logger.info(MARKER,

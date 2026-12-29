@@ -12,6 +12,7 @@
     "NetHandlerPlayServerMixin"
   ],
   "client": [
+    "client.AbstractClientPlayerMixin",
     "client.EntityRendererMixin",
     "client.MinecraftInvoker",
     "client.MinecraftMixin",
@@ -19,6 +20,7 @@
     "client.ModelBipedGunPoseMixin",
     "client.LayerHeldItemMixin",
     "client.ModelPlayerMixin",
+    "client.RenderPlayerMixin",
     "client.ActiveRenderInfoAccessor",
     "client.GuiContainerCreativeAccessor"
   ],

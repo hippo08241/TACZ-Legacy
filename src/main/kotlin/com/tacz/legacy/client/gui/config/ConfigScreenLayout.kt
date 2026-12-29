@@ -27,6 +27,8 @@ internal object ConfigScreenLayout {
             "EnableLaserFadeOut" to "laser_fadeout",
             "RenderMuzzleSmoke" to "muzzle_smoke",
             "DisableThirdPersonOffhandAndHotbarGunRender" to "disable_third_person_offhand_and_hotbar_gun_render",
+            // 本移植新增：上游以是否安装 PlayerAnimator 决定
+            "EnablePlayerAnimation" to "player_animation",
             "GunLodRenderDistance" to "gun_lod_render_distance",
             "BulletHoleParticleLife" to "bullet_hole_particle_life",
             "BulletHoleParticleFadeThreshold" to "bullet_hole_particle_fade_threshold",

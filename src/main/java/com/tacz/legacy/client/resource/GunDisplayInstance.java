@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.resource;
 
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationAssets;
 import com.tacz.legacy.client.resource.pojo.display.gun.ControllableData;
 import com.tacz.legacy.api.item.gun.FireMode;
 import com.tacz.legacy.client.resource.pojo.display.SoundData;
@@ -67,6 +68,8 @@ public class GunDisplayInstance {
     private AmmoCountStyle ammoCountStyle = AmmoCountStyle.NORMAL;
     private @Nullable LaserConfig laserConfig;
     private Map<String, ControllableData> controllableData = Collections.emptyMap();
+    private ResourceLocation playerAnimator3rd = PlayerAnimationAssets.INSTANCE.getDEFAULT_ID();
+    private boolean is3rdFixedHand = false;
 
     private GunDisplayInstance() {}
 
@@ -88,6 +91,10 @@ public class GunDisplayInstance {
             instance.checkAds(display, assets);
             instance.showCrosshair = display.isShowCrosshair();
             instance.ammoCountStyle = display.getAmmoCountStyle();
+            if (display.getPlayerAnimator3rd() != null) {
+                instance.playerAnimator3rd = display.getPlayerAnimator3rd();
+                instance.is3rdFixedHand = display.is3rdFixedHand();
+            }
             if (display.getControllableData() != null) {
                 instance.controllableData = display.getControllableData();
             }
@@ -382,6 +389,16 @@ public class GunDisplayInstance {
     @Nullable
     public ControllableData getControllableData(FireMode fireMode) {
         return controllableData.get(fireMode.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** 第三人称动作文件；枪包没有指定时使用步枪的动作 */
+    public ResourceLocation getPlayerAnimator3rd() {
+        return playerAnimator3rd;
+    }
+
+    /** 手臂不随俯仰转动（例如抵在腰间的加特林） */
+    public boolean is3rdFixedHand() {
+        return is3rdFixedHand;
     }
 
     public boolean isShowCrosshair() {

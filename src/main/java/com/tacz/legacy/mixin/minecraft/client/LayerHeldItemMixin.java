@@ -1,9 +1,13 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationRenderer;
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender;
 import com.tacz.legacy.client.renderer.other.HumanoidGunShowRender;
+import net.minecraft.client.renderer.block.model.ItemCameraTransforms;
 import net.minecraft.client.renderer.entity.layers.LayerHeldItem;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.EnumHandSide;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,5 +30,17 @@ public abstract class LayerHeldItemMixin {
                                        float ageInTicks, float netHeadYaw, float headPitch, float scale, CallbackInfo ci) {
         MuzzleFlashRender.currentLayerEntity = null;
         HumanoidGunShowRender.renderGun(entity);
+    }
+
+    /** 第三人称动作可以单独移动手中的物品（PlayerAnimator 的 HeldItemMixin#changeItemLocation） */
+    @Inject(
+            method = "renderHeldItem",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/ItemRenderer;renderItemSide(Lnet/minecraft/entity/EntityLivingBase;Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/renderer/block/model/ItemCameraTransforms$TransformType;Z)V"
+            )
+    )
+    private void tacz$transformHeldItem(EntityLivingBase entity, ItemStack stack, ItemCameraTransforms.TransformType type, EnumHandSide side, CallbackInfo ci) {
+        PlayerAnimationRenderer.transformHeldItem(entity, side == EnumHandSide.LEFT);
     }
 }

@@ -2,6 +2,9 @@ package com.tacz.legacy.client.animation.third
 
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationRenderer
+import com.tacz.legacy.client.animation.third.player.PlayerPoses
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import net.minecraft.client.model.ModelBiped
@@ -24,8 +27,11 @@ public object ThirdPersonGunPose {
     public fun apply(model: ModelBiped, entity: EntityLivingBase) {
         val stack = entity.heldItemMainhand
         val iGun = stack.item as? IGun ?: return
-        // 睡觉、爬梯、鞘翅飞行时保持原版姿势（与上游一致）
-        if (entity.isPlayerSleeping || entity.isOnLadder || entity.isElytraFlying) {
+        if (!PlayerPoses.allowsGunPose(entity)) {
+            return
+        }
+        // 有第三人称动作的枪由动作决定全身姿势（上游 InnerThirdPersonManager）
+        if (PlayerAnimationRenderer.isRendering(entity) && PlayerAnimationManager.hasAnimation(stack)) {
             return
         }
         val animation = LegacyRuntimeTooltipSupport.resolveGunDisplayId(stack, iGun)

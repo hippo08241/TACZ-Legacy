@@ -136,6 +136,11 @@ internal object ConfigDefinitions {
             ClientConfigValues::renderMuzzleSmoke,
         ),
         BooleanOption(
+            "EnablePlayerAnimation", "render",
+            "Play full-body third person animations while holding a gun, as the original does with the PlayerAnimator mod installed. Disable this to use the simple arm pose, or if another player animation mod conflicts.",
+            ClientConfigValues::enablePlayerAnimation,
+        ),
+        BooleanOption(
             "DisableThirdPersonOffhandAndHotbarGunRender", "render", "Disable rendering guns in the offhand and hotbar on the player's body in third person.",
             ClientConfigValues::disableThirdPersonOffhandAndHotbarGunRender,
         ),

@@ -2,6 +2,7 @@ package com.tacz.legacy.client
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
+import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.event.GunDisplayCaseHighlightHandler
 import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
@@ -78,6 +79,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(LegacyClientInputEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyClientOverlayEventHandler)
         MinecraftForge.EVENT_BUS.register(LegacyMovementFovHandler)
+        MinecraftForge.EVENT_BUS.register(PlayerAnimationManager)
         MinecraftForge.EVENT_BUS.register(GunDisplayCaseHighlightHandler)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.event.DisplayCaseLockHint)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.client.gui.CreativePackSidebar::class.java)

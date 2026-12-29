@@ -54,4 +54,12 @@ public object AquaAcrobaticsCompat {
     /** 玩家当前是否处于强制爬行状态 */
     @JvmStatic
     public fun isCrawling(player: EntityPlayer): Boolean = isLoaded && AquaAcrobaticsBridge.isForcingCrawling(player)
+
+    /** 玩家是否趴着（包括在 1 格高的空间里被迫趴下）；其他玩家的姿势由它的数据同步传来 */
+    @JvmStatic
+    public fun isLying(player: EntityPlayer): Boolean = isLoaded && AquaAcrobaticsBridge.isLying(player)
+
+    /** 玩家是否在水中疾跑游泳 */
+    @JvmStatic
+    public fun isSwimming(player: EntityPlayer): Boolean = isLoaded && AquaAcrobaticsBridge.isSwimming(player)
 }
