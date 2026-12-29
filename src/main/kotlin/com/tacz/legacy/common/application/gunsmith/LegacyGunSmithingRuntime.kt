@@ -303,7 +303,8 @@ internal object LegacyGunSmithingRuntime {
             return ingredientFromTag(tagId)
         }
         if (obj.has("item")) {
-            ModernMaterials.forMissingItem(ResourceLocation(JsonUtils.getString(obj, "item")))?.let { return Ingredient.fromStacks(it) }
+            ModernMaterials.forMissingItem(ResourceLocation(JsonUtils.getString(obj, "item"))).takeIf { it.isNotEmpty() }
+                ?.let { return Ingredient.fromStacks(*it.toTypedArray()) }
         }
         return CraftingHelper.getIngredient(obj, context)
     }
@@ -348,7 +349,7 @@ internal object LegacyGunSmithingRuntime {
         if (hardcoded.isNotEmpty()) {
             return hardcoded
         }
-        return listOfNotNull(ModernMaterials.forTag(tagId))
+        return ModernMaterials.forTag(tagId)
     }
 
     private fun oreDictionaryName(tagId: String): String? {

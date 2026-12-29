@@ -31,19 +31,27 @@ internal object ModernMaterials {
         "forge:ingots/netherite" to "netherite_ingot",
     )
 
-    internal fun forTag(tagId: String): ItemStack? = TAG_ITEMS[tagId]?.let(::resolve)
+    /** 用拆开的单词也拼不出来的注册名 */
+    private val ALIASES: Map<String, Set<String>> = mapOf(
+        // Unseen's Nether Backport
+        "crying_obsidian" to setOf("cryobi"),
+    )
 
-    /** 已注册的物品返回 null（按正常配方解析）；没有对应物品也没有替代材料时同样返回 null */
-    internal fun forMissingItem(itemId: ResourceLocation): ItemStack? =
-        if (itemId.namespace != "minecraft" || ForgeRegistries.ITEMS.containsKey(itemId)) null else resolve(itemId.path)
+    /** 任何一个都可以用来制作；没有对应物品也没有替代材料时为空 */
+    internal fun forTag(tagId: String): List<ItemStack> = TAG_ITEMS[tagId]?.let(::resolve).orEmpty()
 
-    private fun resolve(path: String): ItemStack? = findBackport(path, ForgeRegistries.ITEMS)?.let(::ItemStack) ?: SUBSTITUTES[path]?.invoke()
+    /** 已注册的物品返回空（按正常配方解析）；没有对应物品也没有替代材料时同样为空 */
+    internal fun forMissingItem(itemId: ResourceLocation): List<ItemStack> =
+        if (itemId.namespace != "minecraft" || ForgeRegistries.ITEMS.containsKey(itemId)) emptyList() else resolve(itemId.path)
 
-    /** 回移植模组用自己的命名空间注册，写法可能是 crying_obsidian、cryingobsidian 或 block_copper */
-    internal fun findBackport(path: String, items: Iterable<Item>): Item? {
+    private fun resolve(path: String): List<ItemStack> =
+        findBackports(path, ForgeRegistries.ITEMS).map(::ItemStack).ifEmpty { listOfNotNull(SUBSTITUTES[path]?.invoke()) }
+
+    /** 回移植模组用自己的命名空间注册，写法可能是 crying_obsidian、cryingobsidian 或 block_copper；装了几个模组就可能有几个 */
+    internal fun findBackports(path: String, items: Iterable<Item>): List<Item> {
         val words = path.split('_')
-        val names = setOf(words.joinToString(""), words.reversed().joinToString(""))
+        val names = setOf(words.joinToString(""), words.reversed().joinToString("")) + ALIASES[path].orEmpty()
         return items.filter { item -> item.registryName?.path?.replace("_", "")?.lowercase() in names }
-            .minByOrNull { it.registryName.toString() }
+            .sortedBy { it.registryName.toString() }
     }
 }

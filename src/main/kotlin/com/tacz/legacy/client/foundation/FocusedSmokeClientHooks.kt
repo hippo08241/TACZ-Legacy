@@ -60,6 +60,7 @@ import kotlin.math.max
 
 internal object FocusedSmokeClientHooks {
     private const val WORLD_LOAD_TIMEOUT_MS: Long = 45_000L
+    private const val FOREIGN_MENU_TIMEOUT_MS: Long = 8_000L
     private const val GEAR_TIMEOUT_MS: Long = 20_000L
     private const val BASELINE_DELAY_MS: Long = 2_500L
     private const val ANIMATION_WAIT_MS: Long = 8_000L
@@ -205,6 +206,13 @@ internal object FocusedSmokeClientHooks {
 
         maintainClientLiveness(mc)
 
+        if (CompatSuite.standalone) {
+            if (System.currentTimeMillis() - worldReadyAtMs > 3000L) {
+                CompatSuite.tick()
+            }
+            return
+        }
+
         when (step) {
             Step.WAIT_GEAR -> handleWaitGear(player)
             Step.WAIT_BASELINE -> handleWaitBaseline(player)
@@ -303,7 +311,9 @@ internal object FocusedSmokeClientHooks {
             }
             return
         }
-        if (!worldLaunchRequested && mc.currentScreen is GuiMainMenu) {
+        // 有些模组会在主菜单之前显示自己的首次启动界面，等一会儿就直接进入世界
+        val menuReady = mc.currentScreen is GuiMainMenu || (step == Step.WAIT_MENU && mc.currentScreen != null && elapsedMs() > FOREIGN_MENU_TIMEOUT_MS)
+        if (!worldLaunchRequested && menuReady) {
             val settings = WorldSettings(
                 System.currentTimeMillis(),
                 if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.survival")) GameType.SURVIVAL else GameType.CREATIVE,

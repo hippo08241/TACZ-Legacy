@@ -24,7 +24,7 @@ internal class ModernTagIngredientFactory : IIngredientFactory {
 internal class ModernTagIngredient(ore: String, tag: String) : Ingredient(0) {
     private val ores: List<ItemStack> = OreDictionary.getOres(ore)
     private val fromOres = OreIngredient(ore)
-    private val substitute: Ingredient by lazy { ModernMaterials.forTag(tag)?.let { fromStacks(it) } ?: EMPTY }
+    private val substitute: Ingredient by lazy { fromStacks(*ModernMaterials.forTag(tag).toTypedArray()) }
 
     private fun current(): Ingredient = if (ores.isEmpty()) substitute else fromOres
 

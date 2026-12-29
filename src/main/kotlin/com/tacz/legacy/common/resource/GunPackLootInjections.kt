@@ -124,7 +124,7 @@ internal object GunPackLootInjections {
     /** 1.12 没有的原版物品：与制作材料用同样的替代规则 */
     private fun replaceMissingItem(entry: JsonObject) {
         val name = entry.get("name")?.asString ?: return
-        val substitute = ModernMaterials.forMissingItem(ResourceLocation(name)) ?: return
+        val substitute = ModernMaterials.forMissingItem(ResourceLocation(name)).firstOrNull() ?: return
         entry.addProperty("name", substitute.item.registryName.toString())
         if (substitute.metadata != 0) {
             val functions = JsonArray()

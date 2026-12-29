@@ -53,7 +53,7 @@ internal class AdvancementConverter(
     private fun icon(source: JsonObject): JsonObject {
         val id = ResourceLocation(source.get("item").asString)
         val result = JsonObject()
-        val substitute = ModernMaterials.forMissingItem(id)
+        val substitute = ModernMaterials.forMissingItem(id).firstOrNull()
         when {
             substitute != null -> {
                 result.addProperty("item", substitute.item.registryName.toString())

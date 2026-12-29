@@ -14,6 +14,9 @@ internal object CompatSuite {
     class Action(val waitMs: Long, val run: () -> Unit)
 
     private val names: List<String> = System.getProperty("tacz.focusedSmoke.compat").orEmpty().split(',').filter(String::isNotBlank)
+
+    /** 只运行这里的场景，跳过平时的射击与换弹流程 */
+    val standalone: Boolean = names.isNotEmpty() && java.lang.Boolean.getBoolean("tacz.focusedSmoke.compatOnly")
     private var actions: List<Action>? = null
     private var index = 0
     private var nextAt = 0L

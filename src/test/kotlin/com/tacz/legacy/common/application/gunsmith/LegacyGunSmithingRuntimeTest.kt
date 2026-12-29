@@ -92,11 +92,15 @@ class LegacyGunSmithingRuntimeTest {
         val shard = item("somebackport:amethyst_shard")
         val light = item("nether:shroomlight")
         val copper = item("oldstyle:blockcopper")
-        val items = listOf(item("other:amethyst_block"), shard, light, copper)
-        assertEquals(shard, ModernMaterials.findBackport("amethyst_shard", items))
-        assertEquals(light, ModernMaterials.findBackport("shroomlight", items))
-        assertEquals(copper, ModernMaterials.findBackport("copper_block", items))
-        assertEquals(null, ModernMaterials.findBackport("crying_obsidian", items))
+        val secondCopper = item("another:copper_block")
+        val crying = item("nb:cry_obi")
+        val items = listOf(item("other:amethyst_block"), shard, light, copper, secondCopper, item("other:waxed_copper_block"), crying)
+        assertEquals(listOf(shard), ModernMaterials.findBackports("amethyst_shard", items))
+        assertEquals(listOf(light), ModernMaterials.findBackports("shroomlight", items))
+        // 装了几个回移植模组时，每个模组的物品都能用
+        assertEquals(listOf(secondCopper, copper), ModernMaterials.findBackports("copper_block", items))
+        assertEquals(listOf(crying), ModernMaterials.findBackports("crying_obsidian", items))
+        assertEquals(emptyList<Any>(), ModernMaterials.findBackports("netherite_ingot", items))
     }
 
     @Test
