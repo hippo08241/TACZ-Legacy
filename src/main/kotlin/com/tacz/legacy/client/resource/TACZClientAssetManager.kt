@@ -30,6 +30,7 @@ import com.tacz.legacy.client.resource.pojo.model.CubesItem
 import com.tacz.legacy.client.resource.serialize.AnimationKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.SoundEffectKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.Vector3fSerializer
+import com.tacz.legacy.common.resource.GunPackScriptLoader
 import com.tacz.legacy.common.resource.TACZDisplayDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
@@ -40,12 +41,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureManager
 import net.minecraft.util.ResourceLocation
 import org.apache.logging.log4j.MarkerManager
-import org.luaj.vm2.*
-import org.luaj.vm2.compiler.LuaC
-import org.luaj.vm2.lib.Bit32Lib
-import org.luaj.vm2.lib.PackageLib
-import org.luaj.vm2.lib.TableLib
-import org.luaj.vm2.lib.jse.*
+import org.luaj.vm2.LuaError
+import org.luaj.vm2.LuaTable
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
@@ -303,7 +300,6 @@ internal object TACZClientAssetManager {
         }
         loadAssetsFromClasspath(loadPlan.models, loadPlan.textures, loadPlan.animations, loadPlan.scripts)
 
-        // Resolve scripts with dependency-aware retry (scripts use require() to reference each other)
         resolveAllScripts()
 
         val audioReferenceSnapshot = LinkedHashMap<ResourceLocation, Set<TACZAudioReference>>()
@@ -906,74 +902,17 @@ internal object TACZClientAssetManager {
 
     // ------ Script loading ------
 
-    private fun createSecureGlobals(): Globals {
-        val globals = Globals()
-        globals.load(JseBaseLib())
-        globals.load(PackageLib())
-        globals.load(Bit32Lib())
-        globals.load(TableLib())
-        globals.load(org.luaj.vm2.lib.StringLib())
-        globals.load(JseMathLib())
-        LuaC.install(globals)
-        // 建立沙盒：枪包脚本只能通过 require 引用其它枪包脚本，不允许读取/执行本地文件
-        globals.set("dofile", LuaValue.NIL)
-        globals.set("loadfile", LuaValue.NIL)
-        return globals
-    }
-
-    private fun loadScriptFromSource(id: ResourceLocation, source: String) {
-        val globals = createSecureGlobals()
-        for (lib in luaLibraries) {
-            lib.install(globals)
-        }
-        // Install previously loaded scripts as require()-able modules.
-        // Gun pack scripts use require("{namespace}_{path}") to reference each other.
-        val preload = globals.get("package").get("preload")
-        if (preload is LuaTable) {
-            for ((scriptId, scriptTable) in scripts) {
-                val requireName = "${scriptId.namespace}_${scriptId.path}"
-                preload.set(requireName, object : org.luaj.vm2.lib.ZeroArgFunction() {
-                    override fun call(): LuaValue = scriptTable
-                })
-            }
-        }
-        val chunk = globals.load(source, id.toString())
-        val result = chunk.call()
-        if (result is LuaTable) {
-            // Also mirror constants onto the returned script table for compatibility
-            // with scripts that access them through `self`/`this` instead of globals.
-            for (lib in luaLibraries) {
-                lib.install(result)
-            }
-            scripts[id] = result
-        } else {
-            TACZLegacy.logger.warn(MARKER, "Script {} did not return a table", id)
-        }
-    }
-
-    /**
-     * Resolve all pending script sources with a dependency-aware retry loop.
-     * Scripts may require() other scripts; we load repeatedly until no progress is made.
-     */
+    /** 所有枪包扫描完后统一加载：脚本之间用 require 互相引用，加载顺序不影响结果 */
     private fun resolveAllScripts() {
-        val remaining = LinkedHashMap(pendingScriptSources)
-        var lastSize = -1
-        while (remaining.isNotEmpty() && remaining.size != lastSize) {
-            lastSize = remaining.size
-            val iterator = remaining.entries.iterator()
-            while (iterator.hasNext()) {
-                val (id, source) = iterator.next()
-                try {
-                    loadScriptFromSource(id, source)
-                    iterator.remove()
-                } catch (_: Exception) {
-                    // Likely a require() for a script not yet loaded — will retry
-                }
-            }
-        }
-        if (remaining.isNotEmpty()) {
-            for (id in remaining.keys) {
-                TACZLegacy.logger.warn(MARKER, "Script {} could not be resolved (unmet require dependency)", id)
+        val loader = GunPackScriptLoader(pendingScriptSources) { globals -> luaLibraries.forEach { it.install(globals) } }
+        for (id in pendingScriptSources.keys) {
+            try {
+                val script = loader.load(id) ?: continue
+                // 有些脚本通过 self / this 而不是全局变量访问常量
+                luaLibraries.forEach { it.install(script) }
+                scripts[id] = script
+            } catch (error: LuaError) {
+                TACZLegacy.logger.warn(MARKER, "Failed to load script {}: {}", id, error.message)
             }
         }
         pendingScriptSources.clear()

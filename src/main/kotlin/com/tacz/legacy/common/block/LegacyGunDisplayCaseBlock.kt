@@ -229,7 +229,8 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         val held = playerIn.getHeldItem(hand)
         val holdingGun = held.item is IGun
         if (playerIn.isSneaking) {
-            if (holdingGun) {
+            // 上游 1.2.0-hotfix2：只有主手为空时才切换锁定，避免潜行放置方块时误锁
+            if (!held.isEmpty) {
                 return false
             }
             toggleLock(worldIn, pos, state)

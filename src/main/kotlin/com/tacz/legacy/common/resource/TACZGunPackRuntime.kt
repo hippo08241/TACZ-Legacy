@@ -392,8 +392,6 @@ internal object TACZGunPackRuntimeRegistry {
             }
             localSnapshot = loaded
             publish()
-            // 新快照发布后再清空脚本缓存，避免缓存住旧快照里的脚本
-            TACZDataScriptManager.reload()
             logSnapshotSummary(loaded)
             return snapshot
         }

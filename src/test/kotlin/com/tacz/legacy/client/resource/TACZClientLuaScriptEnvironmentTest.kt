@@ -1,5 +1,8 @@
 package com.tacz.legacy.client.resource
 
+import com.tacz.legacy.api.vmlib.LuaAnimationConstant
+import com.tacz.legacy.api.vmlib.LuaGunAnimationConstant
+import com.tacz.legacy.common.resource.GunPackScriptLoader
 import net.minecraft.util.ResourceLocation
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,13 +10,6 @@ import org.junit.Test
 class TACZClientLuaScriptEnvironmentTest {
     @Test
     fun `lua script functions can read animation constants from globals`() {
-        val method = TACZClientAssetManager::class.java.getDeclaredMethod(
-            "loadScriptFromSource",
-            ResourceLocation::class.java,
-            String::class.java,
-        )
-        method.isAccessible = true
-
         val id = ResourceLocation("tacz_test", "lua_env_constants_test")
         val source =
             """
@@ -32,10 +28,10 @@ class TACZClientLuaScriptEnvironmentTest {
             }
             """.trimIndent()
 
-        method.invoke(TACZClientAssetManager, id, source)
-
-        val script = TACZClientAssetManager.getScript(id)
-            ?: error("expected compiled script to be cached")
+        val loader = GunPackScriptLoader(mapOf(id to source)) { globals ->
+            listOf(LuaAnimationConstant(), LuaGunAnimationConstant()).forEach { it.install(globals) }
+        }
+        val script = loader.load(id) ?: error("expected the script to load")
         val result = script.get("check").call(script)
 
         assertTrue(
