@@ -460,12 +460,17 @@ internal class GunSmithTableScreen(
         val recipe = selectedRecipe ?: return
         GuiDrawing.scissor(guiLeft + 3, guiTop + 16, 128, 99) {
             GlStateManager.pushMatrix()
-            // 光源在旋转之前设置，才不会跟着模型一起转
-            RenderHelper.enableGUIStandardItemLighting()
             GlStateManager.translate(guiLeft + 68f, guiTop + 58f, 200f)
             GlStateManager.scale(previewScale.toFloat(), -previewScale.toFloat(), previewScale.toFloat())
             GlStateManager.rotate(15f, 1f, 0f, 0f)
             GlStateManager.rotate((GunTime.nowMillis() % PREVIEW_ROTATION_PERIOD_MS) * 360f / PREVIEW_ROTATION_PERIOD_MS, 0f, 1f, 0f)
+            // 上游的法线不包含预览的旋转，所以光源跟着模型一起转；方向与 1.20 的 Lighting.setupForFlatItems 相同
+            GlStateManager.pushMatrix()
+            GlStateManager.scale(1f, -1f, 1f)
+            GlStateManager.rotate(-22.5f, 0f, 1f, 0f)
+            GlStateManager.rotate(135f, 1f, 0f, 0f)
+            RenderHelper.enableStandardItemLighting()
+            GlStateManager.popMatrix()
             mc.textureManager.bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE)
             GlStateManager.enableRescaleNormal()
             GlStateManager.enableDepth()
