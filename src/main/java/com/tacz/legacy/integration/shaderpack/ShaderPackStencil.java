@@ -1,10 +1,9 @@
-package com.tacz.legacy.integration.optifine;
+package com.tacz.legacy.integration.shaderpack;
 
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.util.SceneFramebuffer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
-import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
@@ -14,33 +13,28 @@ import org.lwjgl.opengl.GL30;
 import java.nio.ByteBuffer;
 
 /**
- * 给 OptiFine 光影包的帧缓冲补上模板（上游 RenderHelper#enableItemEntityStencilTest 对 Oculus 的做法）：
- * 它只有深度纹理，瞄具的遮罩无处可写，镜片会整块盖住画面。
+ * 给光影包的帧缓冲补上模板（上游 RenderHelper#enableItemEntityStencilTest 对 Oculus 的做法）：
+ * OptiFine 的帧缓冲只有深度纹理，瞄具的遮罩无处可写，镜片会整块盖住画面。
+ * Iris 系的帧缓冲沿用主帧缓冲的深度格式，已经带模板，不需要处理。
  * <p>
  * 把深度纹理换成深度模板格式会丢掉原有深度。上游在第一次开镜时替换，那一帧的场景深度会丢失；
  * 这里在每帧刚清屏、还没画任何东西时检查，因此没有损失。OptiFine 改变窗口大小或换光影包时会重建帧缓冲，届时再补一次。
  */
-public final class OptifineShaderPack {
+public final class ShaderPackStencil {
     /** 换格式失败的深度纹理，不再重试 */
     private static int rejectedTexture;
 
-    private OptifineShaderPack() {
-    }
-
-    public static void registerIfPresent() {
-        if (OptifineCompat.isPresent()) {
-            MinecraftForge.EVENT_BUS.register(OptifineShaderPack.class);
-        }
+    private ShaderPackStencil() {
     }
 
     /** 清屏之后、绘制天空之前触发 */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onCameraSetup(EntityViewRenderEvent.CameraSetup event) {
-        if (!OptifineCompat.isShaderPackLoaded() || OptifineCompat.isRenderShadow() || SceneFramebuffer.isMainBound()) {
+        if (!ShaderPacks.isInUse() || ShaderPacks.isRenderShadow()) {
             return;
         }
         DeferredScopeLens.discard();
-        if (!SceneFramebuffer.hasStencil()) {
+        if (!SceneFramebuffer.isMainBound() && !SceneFramebuffer.hasStencil()) {
             SceneFramebuffer.Depth depth = SceneFramebuffer.depth();
             addStencil(depth.isTexture() ? depth.getName() : 0);
         }

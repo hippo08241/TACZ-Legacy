@@ -8,7 +8,7 @@ import com.tacz.legacy.client.gameplay.AimSensitivityHooks;
 import com.tacz.legacy.client.renderer.other.GunHurtBobTweak;
 import com.tacz.legacy.client.event.FirstPersonFovHooks;
 import com.tacz.legacy.common.config.LegacyConfigManager;
-import com.tacz.legacy.integration.optifine.DeferredScopeLens;
+import com.tacz.legacy.integration.shaderpack.DeferredScopeLens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.EntityRenderer;

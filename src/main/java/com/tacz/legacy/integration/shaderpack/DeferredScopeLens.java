@@ -1,4 +1,4 @@
-package com.tacz.legacy.integration.optifine;
+package com.tacz.legacy.integration.shaderpack;
 
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.renderer.scope.ScopeLensRenderer;
@@ -41,7 +41,7 @@ public final class DeferredScopeLens {
      */
     public static boolean capture(ScopeLensConfig config, float[] bounds, int stencil, Runnable division) {
         if (config == null || bounds == null || !LegacyConfigManager.isScopeLensEnabledForJava()
-                || !OptifineCompat.isShaderPackLoaded() || OptifineCompat.isRenderShadow() || SceneFramebuffer.isMainBound()) {
+                || !ShaderPacks.isInUse() || ShaderPacks.isRenderShadow() || SceneFramebuffer.isMainBound()) {
             return false;
         }
         Framebuffer main = Minecraft.getMinecraft().getFramebuffer();

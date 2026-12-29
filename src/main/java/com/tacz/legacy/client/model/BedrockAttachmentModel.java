@@ -16,7 +16,7 @@ import com.tacz.legacy.client.renderer.scope.ScopeLensRenderer;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
 import com.tacz.legacy.client.util.RenderHelper;
 import com.tacz.legacy.client.util.WhiteTexture;
-import com.tacz.legacy.integration.optifine.DeferredScopeLens;
+import com.tacz.legacy.integration.shaderpack.DeferredScopeLens;
 import com.tacz.legacy.client.resource.pojo.display.gun.TextShow;
 import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO;
 import com.tacz.legacy.client.resource.pojo.model.BedrockVersion;

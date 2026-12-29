@@ -31,7 +31,7 @@ public final class RenderHelper {
             return false;
         }
         // 当前帧缓冲不带模板缓冲时不要在渲染中途重建帧缓冲，直接放弃模板遮罩。
-        // 光影包的帧缓冲由 OptifineShaderPack 在每帧开头补上模板
+        // 光影包的帧缓冲由 ShaderPackStencil 在每帧开头补上模板
         if (!SceneFramebuffer.hasStencil()) {
             return false;
         }
