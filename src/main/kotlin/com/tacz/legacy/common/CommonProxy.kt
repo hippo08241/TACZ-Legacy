@@ -1,5 +1,7 @@
 package com.tacz.legacy.common
 
+import com.tacz.legacy.common.advancement.GunPackAdvancements
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.block.entity.LegacyBlockEntities
 import com.tacz.legacy.common.config.ServerConfigSync
@@ -39,11 +41,13 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(ServerConfigSync)
         MinecraftForge.EVENT_BUS.register(TACZPackSyncServer)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.resource.GunPackLootInjections)
+        MinecraftForge.EVENT_BUS.register(GunPackAdvancements)
         MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }
 
     internal open fun preInit(): Unit {
         LegacyBlockEntities.registerAll()
+        TACZCriteria.register()
         TACZNetworkHandler.init()
         NetworkRegistry.INSTANCE.registerGuiHandler(TACZLegacy, LegacyGuiHandler)
     }

@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.KnockBackModifier
 import com.tacz.legacy.api.event.AmmoHitBlockEvent
@@ -911,14 +912,17 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         if (!target.onProjectileHit(world, result.blockPos, state, result)) {
             return
         }
-        (thrower as? EntityPlayer)?.sendStatusMessage(
+        val player = thrower as? EntityPlayer ?: return
+        val distance = hitPos.distanceTo(player.positionVector)
+        player.sendStatusMessage(
             TextComponentTranslation(
                 "message.tacz.target_minecart.hit",
                 String.format(Locale.ROOT, "%.1f", resolveEffectiveDamageAt(hitPos)),
-                String.format(Locale.ROOT, "%.2f", hitPos.distanceTo(requireNotNull(thrower).positionVector)),
+                String.format(Locale.ROOT, "%.2f", distance),
             ),
             true,
         )
+        TACZCriteria.onTargetHit(player, distance)
     }
 
     private fun resolveEffectiveDamageAt(hitPosition: Vec3d): Float {
@@ -981,6 +985,7 @@ internal class TargetMinecartEntity : EntityMinecartEmpty {
         rollingAmplitude = 10
         this.damage = 10.0f
         markVelocityChanged()
+        TACZCriteria.onTargetHit(player, positionVector.distanceTo(player.positionVector))
         // 原版声音的传播距离 = 16 × 音量
         val volume = (LegacyConfigManager.common.targetSoundDistance / 16.0f).coerceAtLeast(0.0f)
         world.playSound(null, posX, posY, posZ, LegacySoundEvents.TARGET_BLOCK_HIT, SoundCategory.BLOCKS, volume, rand.nextFloat() * 0.1f + 0.9f)

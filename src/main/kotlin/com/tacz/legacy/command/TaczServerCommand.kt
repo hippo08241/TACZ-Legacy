@@ -6,6 +6,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.config.ServerToggleKey
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.common.item.GunTooltipPart
+import com.tacz.legacy.common.advancement.GunPackAdvancements
 import com.tacz.legacy.common.resource.GunPackLootInjections
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZPackSyncServer
@@ -95,6 +96,7 @@ internal object TaczServerCommand : CommandBase() {
         LegacyConfigManager.getGameDirectory()?.let(TACZGunPackRuntimeRegistry::reload)
         TACZPackSyncServer.broadcast()
         GunPackLootInjections.onPacksReloaded()
+        GunPackAdvancements.onPacksReloaded()
         TACZLegacy.proxy.onGunPacksReloaded()
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))

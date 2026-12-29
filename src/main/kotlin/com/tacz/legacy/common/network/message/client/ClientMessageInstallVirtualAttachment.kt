@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -68,7 +69,9 @@ public class ClientMessageInstallVirtualAttachment() : IMessage, IMessageHandler
             if (returnsPrevious && player.inventory.firstEmptyStack == -1) {
                 return@addScheduledTask
             }
+            val beforeRefit = gunStack.copy()
             val swapResult = LegacyGunRefitRuntime.swapAttachment(gunStack, virtualAttachment, message.attachmentType) ?: return@addScheduledTask
+            TACZCriteria.onGunRefit(player, beforeRefit, gunStack)
             if (returnsPrevious) {
                 ItemHandlerHelper.giveItemToPlayer(player, swapResult.previousAttachment)
             }

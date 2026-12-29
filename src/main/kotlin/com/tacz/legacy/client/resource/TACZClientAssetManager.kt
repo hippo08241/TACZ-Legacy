@@ -311,8 +311,11 @@ internal object TACZClientAssetManager {
         )
         // 粒子贴图随定义一起加载；枪包图标用于创造模式物品栏的枪包筛选
         val packLogos = snapshot.packInfos.mapNotNull { (namespace, info) -> info.logoTexture(namespace) }
+        val advancementBackgrounds = snapshot.advancements.values.mapNotNull { advancement ->
+            advancement.getAsJsonObject("display")?.get("background")?.asString?.let(::ResourceLocation)
+        }.toSet()
         val loadPlan = basePlan.copy(
-            textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture } + packLogos,
+            textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture } + packLogos + advancementBackgrounds,
         )
 
         // Load assets from each pack
@@ -320,6 +323,10 @@ internal object TACZClientAssetManager {
             loadAssetsFromPack(pack.sourceFile, loadPlan.models, loadPlan.textures, loadPlan.animations, loadPlan.scripts)
         }
         loadAssetsFromClasspath(loadPlan.models, loadPlan.textures, loadPlan.animations, loadPlan.scripts)
+
+        // 进度界面直接用原始 ID 绑定贴图，不经过 getTextureLocation
+        val textureManager = Minecraft.getMinecraft().textureManager
+        advancementBackgrounds.forEach { id -> textures[id]?.let(textureManager::getTexture)?.let { textureManager.loadTexture(id, it) } }
 
         resolveAllScripts()
 

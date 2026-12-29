@@ -2,6 +2,7 @@
 
 package com.tacz.legacy.common.block
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.entity.StatueTileEntity
 import net.minecraft.block.BlockDoor.EnumDoorHalf
@@ -44,6 +45,7 @@ internal class LegacyStatueBlock(path: String) : LegacyTallBlock(path, Material.
         val held = playerIn.getHeldItem(hand)
         if (held.item is IGun) {
             tile.setGun(held, state)
+            TACZCriteria.onItemUsedOnBlock(playerIn, registryName, held)
             held.shrink(1)
         } else if (held.isEmpty) {
             tile.dropGun(state)

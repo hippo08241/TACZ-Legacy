@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.item.AttachmentVariants
@@ -53,7 +54,9 @@ public class ClientMessageSetAttachmentVariant() : IMessage, IMessageHandler<Cli
             if (attachment.isEmpty || !AttachmentVariants.select(attachment, message.variantId)) {
                 return@addScheduledTask
             }
+            val beforeRefit = gunStack.copy()
             iGun.installAttachment(gunStack, attachment)
+            TACZCriteria.onGunRefit(player, beforeRefit, gunStack)
             player.inventory.markDirty()
             player.inventoryContainer.detectAndSendChanges()
             TACZNetworkHandler.sendToPlayer(ServerMessageRefreshRefitScreen(), player)

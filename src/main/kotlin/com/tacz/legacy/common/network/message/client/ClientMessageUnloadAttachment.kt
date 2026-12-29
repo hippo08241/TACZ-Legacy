@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
@@ -53,7 +54,9 @@ public class ClientMessageUnloadAttachment() : IMessage, IMessageHandler<ClientM
             if (returnsItem && !player.inventory.addItemStackToInventory(currentAttachment.copy())) {
                 return@addScheduledTask
             }
+            val beforeRefit = gunStack.copy()
             val unloadResult = LegacyGunRefitRuntime.unloadAttachment(gunStack, message.attachmentType) ?: return@addScheduledTask
+            TACZCriteria.onGunRefit(player, beforeRefit, gunStack)
             if (unloadResult.requiresAmmoRefund) {
                 LegacyGunRefitRuntime.refundLoadedAmmo(gunStack, player.capabilities.isCreativeMode).refundStacks.forEach { stack ->
                     ItemHandlerHelper.giveItemToPlayer(player, stack)

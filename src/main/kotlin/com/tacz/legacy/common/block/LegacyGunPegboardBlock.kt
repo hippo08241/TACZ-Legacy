@@ -2,6 +2,7 @@
 
 package com.tacz.legacy.common.block
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.common.config.GunPegboardItemConfigRead
 import net.minecraft.block.Block
 import com.tacz.legacy.common.block.entity.DisplayGridTileEntity
@@ -216,6 +217,7 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
                 return false
             }
             if (!worldIn.isRemote && pegboard.setItem(slot, held)) {
+                TACZCriteria.onItemUsedOnBlock(playerIn, registryName, held)
                 if (!playerIn.capabilities.isCreativeMode) {
                     held.shrink(1)
                 }

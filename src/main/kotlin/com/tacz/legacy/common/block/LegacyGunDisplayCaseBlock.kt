@@ -2,6 +2,7 @@
 
 package com.tacz.legacy.common.block
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.common.config.GunPegboardItemConfigRead
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
@@ -252,6 +253,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
                 return false
             }
             if (!worldIn.isRemote && displayCase.setItem(slot, held)) {
+                TACZCriteria.onItemUsedOnBlock(playerIn, registryName, held)
                 if (!playerIn.capabilities.isCreativeMode) {
                     held.shrink(1)
                 }

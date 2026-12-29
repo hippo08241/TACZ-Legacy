@@ -7,7 +7,8 @@
   "priority": 1000,
   "mixins": [
     "LivingEntityMixin",
-    "ContainerMixin"
+    "ContainerMixin",
+    "AdvancementManagerMixin"
   ],
   "client": [
     "client.EntityRendererMixin",

@@ -277,6 +277,12 @@ internal object GuiParityCapture {
         add(Step("hud_kill", 250) { repeat(3) { LegacyHitFeedbackState.markKill(3000L) } })
         add(Step("hud_interact_chest", 1500) { ahead(Blocks.CHEST) })
         add(Step("hud_interact_table", 1500) { ahead(LegacyBlocks.GUN_SMITH_TABLE) })
+
+        if (System.getProperty("tacz.focusedSmoke.parityOnly").orEmpty().let { it.isEmpty() || it.contains("advancements") }) {
+            AdvancementScene.steps().forEach { (wait, action) -> silent(wait, action) }
+            silent(6000) { mc.toastGui.clear() }
+            add(Step("advancements", 1000) { AdvancementScene.open() })
+        }
     }
 
     private class TipScreen(private val stack: ItemStack) : GuiScreen() {

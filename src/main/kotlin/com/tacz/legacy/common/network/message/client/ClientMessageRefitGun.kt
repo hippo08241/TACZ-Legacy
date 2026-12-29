@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.item.VirtualOemAttachment
@@ -50,7 +51,9 @@ public class ClientMessageRefitGun() : IMessage, IMessageHandler<ClientMessageRe
             }
             val gunStack = player.inventory.getStackInSlot(message.gunSlotIndex)
             val attachmentStack = player.inventory.getStackInSlot(message.attachmentSlotIndex)
+            val beforeRefit = gunStack.copy()
             val swapResult = LegacyGunRefitRuntime.swapAttachment(gunStack, attachmentStack, message.attachmentType) ?: return@addScheduledTask
+            TACZCriteria.onGunRefit(player, beforeRefit, gunStack)
             // 被换下的原厂（OEM）配件直接消失，不返还物品
             val previous = if (VirtualOemAttachment.isMarked(swapResult.previousAttachment)) ItemStack.EMPTY else swapResult.previousAttachment
             // 只消耗一个配件；若槽位里还有剩余，则把卸下的旧配件另行返还给玩家，避免整组被覆盖丢失
