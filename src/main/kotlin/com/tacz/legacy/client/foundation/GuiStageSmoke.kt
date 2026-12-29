@@ -10,11 +10,8 @@ import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.block.Block
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.GuiButton
-import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.gui.inventory.GuiContainerCreative
 import net.minecraft.client.settings.KeyBinding
-import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.item.ItemStack
 import net.minecraft.util.math.BlockPos
 import net.minecraftforge.fml.relauncher.Side
@@ -51,7 +48,7 @@ internal object GuiStageSmoke {
     }
 
     private fun run(mc: Minecraft, stage: String): Any = when (stage.substringBefore(':')) {
-        "creative" -> openCreativeTab(mc, stage.substringAfter(':'))
+        "creative" -> openCreativeTab(stage.substringAfter(':'))
         "button" -> pressButton(mc, stage.substringAfter(':').toInt())
         "ammo_storage" -> openAmmoStorage(mc)
         "block" -> placeBlockAhead(mc, stage.substringAfter(':'))
@@ -59,25 +56,13 @@ internal object GuiStageSmoke {
         else -> error("unknown stage")
     }
 
-    /** 仅在开发环境（MCP 名称）运行 */
-    private fun openCreativeTab(mc: Minecraft, label: String): Any {
-        val screen = GuiContainerCreative(mc.player)
-        mc.displayGuiScreen(screen)
-        val tab = CreativeTabs.CREATIVE_TAB_ARRAY.first { it.tabLabel == label }
-        GuiContainerCreative::class.java.getDeclaredMethod("setCurrentCreativeTab", CreativeTabs::class.java)
-            .apply { isAccessible = true }
-            .invoke(screen, tab)
-        return (screen.inventorySlots as GuiContainerCreative.ContainerCreative).itemList.size
-    }
+    private fun openCreativeTab(label: String): Any =
+        (HarnessAccess.openCreative(label).inventorySlots as GuiContainerCreative.ContainerCreative).itemList.size
 
     private fun pressButton(mc: Minecraft, index: Int): Any {
         val screen = mc.currentScreen ?: error("no screen")
-        @Suppress("UNCHECKED_CAST")
-        val buttons = GuiScreen::class.java.getDeclaredField("buttonList").apply { isAccessible = true }.get(screen) as List<GuiButton>
-        val button = buttons.filter { it.visible && it.enabled }[index]
-        GuiScreen::class.java.getDeclaredMethod("mouseClicked", Int::class.java, Int::class.java, Int::class.java)
-            .apply { isAccessible = true }
-            .invoke(screen, button.x + button.width / 2, button.y + button.height / 2, 0)
+        val button = HarnessAccess.buttons(screen).filter { it.visible && it.enabled }[index]
+        HarnessAccess.click(screen, button.x + button.width / 2, button.y + button.height / 2)
         return button.id
     }
 

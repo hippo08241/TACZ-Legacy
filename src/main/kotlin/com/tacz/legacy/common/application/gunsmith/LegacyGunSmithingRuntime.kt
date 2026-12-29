@@ -288,7 +288,7 @@ internal object LegacyGunSmithingRuntime {
         return LegacyGunSmithIngredient(ingredient = ingredient, count = count)
     }
 
-    private fun parseIngredient(element: JsonElement, context: JsonContext): Ingredient {
+    internal fun parseIngredient(element: JsonElement, context: JsonContext): Ingredient {
         if (element.isJsonArray) {
             // Kotlin 里写 .matchingStacks 会读到 Ingredient 的字段，矿物词典材料的字段是空的，必须调用 getter
             val merged = element.asJsonArray.flatMap { child -> parseIngredient(child, context).getMatchingStacks().map(ItemStack::copy) }

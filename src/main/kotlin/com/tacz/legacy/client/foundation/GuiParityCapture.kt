@@ -42,13 +42,11 @@ import net.minecraft.client.gui.Gui
 import net.minecraft.client.gui.GuiButton
 import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.gui.ScaledResolution
-import net.minecraft.client.gui.inventory.GuiContainerCreative
 import net.minecraft.client.renderer.GlStateManager
 import net.minecraft.client.renderer.RenderHelper
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.settings.KeyBinding
 import net.minecraft.client.tutorial.TutorialSteps
-import net.minecraft.creativetab.CreativeTabs
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Blocks
 import net.minecraft.item.ItemStack
@@ -281,9 +279,9 @@ internal object GuiParityCapture {
         playerAnimationSteps()
         silent(100) { mc.gameSettings.hideGUI = false }
 
-        add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
-        add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
-        add(Step("creative_other", 800) { openCreative("tacz.other") })
+        add(Step("creative_rifle", 1200) { mc.player.closeScreen(); HarnessAccess.openCreative("tacz.guns.rifle") })
+        add(Step("creative_ammo", 800) { HarnessAccess.openCreative("tacz.ammo") })
+        add(Step("creative_other", 800) { HarnessAccess.openCreative("tacz.other") })
 
         fun tip(name: String, stack: () -> ItemStack) = add(Step(name, 400) { mc.displayGuiScreen(TipScreen(stack())) })
         tip("tip_gun_ak47") { gun("ak47", FireMode.AUTO, 30) }
@@ -391,8 +389,7 @@ internal object GuiParityCapture {
     private fun togglePlayerAnimation(expected: Boolean) {
         openConfigCategory("config.tacz.client.render")
         pressConfigEntry("EnablePlayerAnimation")
-        val done = GuiConfig::class.java.getDeclaredMethod("actionPerformed", GuiButton::class.java).apply { isAccessible = true }
-        repeat(2) { done.invoke(mc.currentScreen, GuiButton(2000, 0, 0, "")) }
+        repeat(2) { HarnessAccess.press(mc.currentScreen!!, GuiButton(2000, 0, 0, "")) }
         val stack = mc.player.heldItemMainhand
         val file = LegacyConfigManager.configsForGui().toMap().getValue("client").configFile
         val saved = file.readLines().any { it.trim() == "B:EnablePlayerAnimation=$expected" }
@@ -573,15 +570,6 @@ internal object GuiParityCapture {
         player.displayGUIChest(chest)
     }
 
-    /** 仅在开发环境（MCP 名称）运行 */
-    private fun openCreative(label: String) {
-        val screen = GuiContainerCreative(mc.player)
-        mc.displayGuiScreen(screen)
-        GuiContainerCreative::class.java.getDeclaredMethod("setCurrentCreativeTab", CreativeTabs::class.java)
-            .apply { isAccessible = true }
-            .invoke(screen, CreativeTabs.CREATIVE_TAB_ARRAY.first { it.tabLabel == label })
-    }
-
     private fun ahead(block: Block) {
         val pos = BlockPos(mc.player.getPositionEyes(1f).add(mc.player.lookVec.scale(3.0)))
         server { it.world.setBlockState(pos, block.defaultState) }
@@ -594,9 +582,7 @@ internal object GuiParityCapture {
 
     private fun click(at: Pair<Int, Int>) {
         val screen = mc.currentScreen ?: return
-        GuiScreen::class.java.getDeclaredMethod("mouseClicked", Int::class.java, Int::class.java, Int::class.java)
-            .apply { isAccessible = true }
-            .invoke(screen, at.first, at.second, 0)
+        HarnessAccess.click(screen, at.first, at.second)
     }
 
     private fun moveMouse(step: Step) {

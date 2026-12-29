@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.foundation
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.client.foundation.compat.CompatSuite
 import net.minecraft.client.settings.KeyBinding
 import net.minecraft.network.play.client.CPacketEntityAction
 import com.tacz.legacy.common.entity.shooter.GunScriptHooks
@@ -179,7 +180,9 @@ internal object FocusedSmokeClientHooks {
             }
             step = Step.COMPLETE
             GuiStageSmoke.tick(mc)
-            GuiParityCapture.tick()
+            if (!CompatSuite.tick()) {
+                GuiParityCapture.tick()
+            }
             // 截图模式（延长了枪口火焰显示）下不恢复“失焦暂停”，否则 Xvfb 下会立即弹出暂停菜单挡住画面
             if (java.lang.Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L) <= 50L) {
                 restorePauseOnLostFocus(mc)
@@ -973,7 +976,7 @@ internal object FocusedSmokeClientHooks {
                 mc.currentScreen = null
                 mc.inGameHasFocus = true
                 // Alt 修饰键无法在 Xvfb 下真实按住，这里直接累加一次按下计数，走桥接层的真实处理路径
-                KeyBinding::class.java.getDeclaredField("pressTime").apply { isAccessible = true }.setInt(key, 1)
+                HarnessAccess.pressKey(key)
                 configTestStartMs = System.currentTimeMillis()
                 configTestPhase = 1
             }

@@ -3,7 +3,6 @@ package com.tacz.legacy.client.foundation
 import com.fuzs.aquaacrobatics.entity.Pose
 import com.fuzs.aquaacrobatics.entity.player.IPlayerResizeable
 import com.mojang.authlib.GameProfile
-import com.mojang.authlib.minecraft.MinecraftProfileTexture
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.event.GunMeleeEvent
 import com.tacz.legacy.api.event.GunReloadEvent
@@ -12,7 +11,6 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.client.Minecraft
 import net.minecraft.client.entity.EntityOtherPlayerMP
 import net.minecraft.client.multiplayer.WorldClient
-import net.minecraft.client.network.NetworkPlayerInfo
 import net.minecraft.entity.Entity
 import net.minecraft.entity.passive.EntityPig
 import net.minecraft.init.Items
@@ -24,7 +22,6 @@ import net.minecraft.world.World
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.common.Loader
 import net.minecraftforge.fml.common.eventhandler.Event
-import net.minecraftforge.fml.relauncher.ReflectionHelper
 import net.minecraftforge.fml.relauncher.Side
 import java.util.Random
 import java.util.UUID
@@ -128,10 +125,7 @@ internal object PlayerAnimationScene {
     /** 两边使用同样的皮肤才能比较第一人称的手臂 */
     fun setLocalSkin(slim: Boolean) {
         val info = Minecraft.getMinecraft().connection!!.getPlayerInfo(Minecraft.getMinecraft().player.uniqueID)
-        ReflectionHelper.setPrivateValue(NetworkPlayerInfo::class.java, info, if (slim) "slim" else "default", "skinType")
-        ReflectionHelper.getPrivateValue<MutableMap<MinecraftProfileTexture.Type, ResourceLocation>, NetworkPlayerInfo>(NetworkPlayerInfo::class.java, info, "playerTextures")[
-            MinecraftProfileTexture.Type.SKIN,
-        ] = skin(slim)
+        HarnessAccess.setSkin(info, if (slim) "slim" else "default", skin(slim))
     }
 
     fun skin(slim: Boolean): ResourceLocation = ResourceLocation("textures/entity/${if (slim) "alex" else "steve"}.png")
