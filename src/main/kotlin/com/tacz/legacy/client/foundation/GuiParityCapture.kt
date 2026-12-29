@@ -17,6 +17,7 @@ import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.client.gui.config.LegacyConfigScreen
+import com.tacz.legacy.client.util.SceneFramebuffer
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraftforge.fml.relauncher.ReflectionHelper
 import com.tacz.legacy.api.entity.IGunOperator
@@ -47,6 +48,7 @@ import net.minecraft.client.renderer.RenderHelper
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.settings.KeyBinding
 import net.minecraft.client.tutorial.TutorialSteps
+import net.minecraft.entity.passive.EntityPig
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Blocks
 import net.minecraft.item.ItemStack
@@ -57,6 +59,7 @@ import net.minecraft.util.EnumHand
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.ScreenShotHelper
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.Vec3d
 import net.minecraft.world.storage.loot.LootTableList
 import net.minecraftforge.client.event.GuiScreenEvent
 import net.minecraftforge.client.event.RenderGameOverlayEvent
@@ -74,6 +77,8 @@ import org.lwjgl.opengl.Display
 import org.lwjgl.opengl.GL11
 import java.io.File
 import javax.imageio.ImageIO
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 与原作逐屏对照用：设置 tacz.focusedSmoke.parityOut 后，测试通过时依次打开各界面，
@@ -105,6 +110,10 @@ internal object GuiParityCapture {
     private var captured = false
 
     val active: Boolean get() = outputDir != null
+
+    private const val THERMAL_DISTANCE = 12.0
+    private const val THERMAL_TAG = "tacz_thermal_scene"
+    private var thermalWall: BlockPos? = null
 
     /** 瞄准截图期间保持开镜 */
     private var aiming: Boolean = false
@@ -264,7 +273,9 @@ internal object GuiParityCapture {
         aim("mk5", riser("ai_awp", "", "scope_mk5hd"))
         aim("elcan", riser("m249", "", "scope_elcan_4x"))
         aim("iron", riser("ak47", "", ""))
-        silent(300) { aiming = false }
+        silent(300) { server { thermalTargets(it) } }
+        aim("thermal", riser("m4a1", "", "scope_reap_ir"))
+        silent(300) { aiming = false; server(::clearThermalTargets) }
 
         silent(1500) { mc.displayGuiScreen(null); worldScene() }
         add(Step("world_blocks", 1500, fill = false) { mc.gameSettings.hideGUI = true; look(10f) })
@@ -500,6 +511,30 @@ internal object GuiParityCapture {
         }
     }
 
+    /** 热成像：视线方向上三只静止的猪，最右边的一半挡在石墙后面 */
+    private fun thermalTargets(player: EntityPlayerMP) {
+        val yaw = Math.toRadians(player.rotationYaw.toDouble())
+        val forward = Vec3d(-sin(yaw), 0.0, cos(yaw))
+        for (side in -1..1) {
+            val at = player.positionVector.add(forward.scale(THERMAL_DISTANCE)).add(Vec3d(-forward.z, 0.0, forward.x).scale(side * 1.2))
+            EntityPig(player.world).apply {
+                setLocationAndAngles(at.x, player.posY, at.z, player.rotationYaw + 90f, 0f)
+                setNoAI(true)
+                tags.add(THERMAL_TAG)
+                player.world.spawnEntity(this)
+            }
+            if (side == 1) {
+                thermalWall = BlockPos(at.subtract(forward.scale(1.5)))
+                player.world.setBlockState(thermalWall!!, Blocks.STONE.defaultState)
+            }
+        }
+    }
+
+    private fun clearThermalTargets(player: EntityPlayerMP) {
+        player.world.loadedEntityList.filter { THERMAL_TAG in it.tags }.forEach { it.setDead() }
+        thermalWall?.let(player.world::setBlockToAir)
+    }
+
     private fun hold(stack: ItemStack) = server { player ->
         player.setHeldItem(EnumHand.MAIN_HAND, stack.copy())
         player.inventory.setInventorySlotContents(3, player.inventory.getStackInSlot(3))
@@ -631,6 +666,10 @@ internal object GuiParityCapture {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     fun onHand(event: RenderHandEvent) {
+        // 光影包把手部画进自己的多缓冲目标，那里不能单独清成灰色
+        if (!SceneFramebuffer.isMainBound()) {
+            return
+        }
         if (mc.currentScreen is GunRefitScreen || steps.getOrNull(index)?.name.orEmpty().startsWith("aim_")) {
             GlStateManager.clearColor(0.5f, 0.5f, 0.5f, 1f)
             GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT)
