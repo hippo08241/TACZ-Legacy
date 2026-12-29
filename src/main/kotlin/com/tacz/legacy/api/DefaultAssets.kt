@@ -16,7 +16,7 @@ public object DefaultAssets {
     public val EMPTY_GUN_ID: ResourceLocation = ResourceLocation("tacz", "empty")
 
     @JvmField
-    public val DEFAULT_ATTACHMENT_ID: ResourceLocation = ResourceLocation("tacz", "attachment")
+    public val DEFAULT_ATTACHMENT_ID: ResourceLocation = ResourceLocation("tacz", "sight_sro_dot")
 
     @JvmField
     public val EMPTY_ATTACHMENT_ID: ResourceLocation = ResourceLocation("tacz", "empty")

@@ -91,6 +91,8 @@ internal data class ServerConfigValues(
     var interactKeyWhitelistEntities: List<String> = emptyList(),
     var interactKeyBlacklistBlocks: List<String> = emptyList(),
     var interactKeyBlacklistEntities: List<String> = emptyList(),
+    var gunPegboardWhitelistItems: List<String> = emptyList(),
+    var gunPegboardBlacklistItems: List<String> = emptyList(),
     var enableTableFilter: Boolean = true,
     var serverShootNetworkCheck: Boolean = true,
     var serverShootCooldownCheck: Boolean = true,

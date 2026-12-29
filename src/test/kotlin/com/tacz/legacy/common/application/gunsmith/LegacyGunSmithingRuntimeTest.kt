@@ -71,6 +71,18 @@ class LegacyGunSmithingRuntimeTest {
     }
 
     @Test
+    fun `recipe tabs use the mod namespace and missing results are dropped`() {
+        withCustomSnapshot(includeAllowTags = true) {
+            val recipes = LegacyGunSmithingRuntime.recipes()
+            fun group(path: String) = recipes[ResourceLocation("demo", path)]?.group
+            assertEquals(ResourceLocation("tacz", "scope"), group("craft_scope"))
+            // 没写分类的自定义产物不出现在任何分类里
+            assertEquals(ResourceLocation("tacz", "empty"), group("craft_custom"))
+            assertEquals(null, group("craft_missing_gun"))
+        }
+    }
+
+    @Test
     fun `backported items are preferred over substitutes`() {
         fun item(id: String) = net.minecraft.item.Item().setRegistryName(ResourceLocation(id))
         val shard = item("somebackport:amethyst_shard")
@@ -300,8 +312,23 @@ class LegacyGunSmithingRuntimeTest {
                       ],
                       "result": {
                         "type": "attachment",
-                        "id": "demo:test_scope"
+                        "id": "demo:test_scope",
+                        "group": "scope"
                       }
+                    }
+                """.trimIndent())
+                writeEntry(zip, "data/demo/recipes/craft_missing_gun.json", """
+                    {
+                      "type": "tacz:gun_smith_table_crafting",
+                      "materials": [{ "item": { "item": "minecraft:stick" } }],
+                      "result": { "type": "gun", "id": "demo:not_installed" }
+                    }
+                """.trimIndent())
+                writeEntry(zip, "data/demo/recipes/craft_custom.json", """
+                    {
+                      "type": "tacz:gun_smith_table_crafting",
+                      "materials": [{ "item": { "item": "minecraft:stick" } }],
+                      "result": { "type": "custom", "item": { "item": "minecraft:bow" } }
                     }
                 """.trimIndent())
                 writeEntry(zip, "data/demo/recipes/craft_rifle.json", """

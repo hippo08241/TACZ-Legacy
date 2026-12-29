@@ -19,6 +19,7 @@ import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
 import com.tacz.legacy.common.block.LegacyGunSmithTableBlock
 import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
+import com.tacz.legacy.common.config.GunPegboardItemConfigRead
 import com.tacz.legacy.common.config.InteractKeyConfigRead
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.foundation.GunTime
@@ -484,7 +485,7 @@ internal object LegacyClientOverlayEventHandler {
             }
             val slot = LegacyGunDisplayCaseBlock.slotAt(state, hit.hitVec.x - pos.x, hit.hitVec.y - pos.y, hit.hitVec.z - pos.z)
             val displayCase = player.world.getTileEntity(pos) as? GunDisplayCaseTileEntity ?: return
-            if (slot >= 0 && (!displayCase.getItem(slot).isEmpty || LegacyGunDisplayCaseBlock.canPlace(player.heldItemMainhand))) {
+            if (slot >= 0 && (!displayCase.getItem(slot).isEmpty || GunPegboardItemConfigRead.canPlace(player.heldItemMainhand))) {
                 drawInteractText(event, interactKeyName(), null)
             }
             return

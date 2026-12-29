@@ -1,9 +1,11 @@
 package com.tacz.legacy.common.block.entity
 
+import com.tacz.legacy.common.block.PegboardShape
+import net.minecraft.entity.item.EntityItem
+import net.minecraft.util.Mirror
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
 import com.tacz.legacy.common.block.LegacyGunPegboardBlock
 import net.minecraft.block.state.IBlockState
-import net.minecraft.inventory.InventoryHelper
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.nbt.NBTTagList
@@ -33,14 +35,11 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
     /** 物品是否以满亮度显示 */
     internal abstract val isDisplayGlowing: Boolean
 
-    /** 物品掉落的方向（展示面正前方） */
-    protected open fun dropFacing(): EnumFacing = slotFacing(0)
-
     internal fun getItem(slot: Int): ItemStack = if (isSlotActive(slot)) items[slot] else ItemStack.EMPTY
 
     internal fun getRotation(slot: Int): Int = if (slot in 0 until slotCount) rotations[slot].toInt() and 7 else 0
 
-    internal fun setItem(slot: Int, stack: ItemStack): Boolean {
+    internal open fun setItem(slot: Int, stack: ItemStack): Boolean {
         if (!isSlotActive(slot) || !items[slot].isEmpty || stack.isEmpty) {
             return false
         }
@@ -64,8 +63,7 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
         if (!isSlotActive(slot) || items[slot].isEmpty) {
             return false
         }
-        spawn(world, items[slot])
-        clearSlot(slot)
+        drop(world, slot, slotFacing(slot))
         update()
         return true
     }
@@ -79,27 +77,51 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
         return true
     }
 
-    /** 拆除方块时掉落全部物品（包括转角变化后被挡住的格子，避免物品丢失） */
-    internal fun dropAllItems() {
+    /**
+     * 拆除方块时掉落全部物品（包括转角变化后被挡住的格子，避免物品丢失）。
+     * breakBlock 时世界里已经是新方块，所以由方块传入原来的状态。
+     */
+    internal fun dropAllItems(state: IBlockState) {
         val world = world ?: return
         for (slot in items.indices) {
-            if (!items[slot].isEmpty) {
-                spawn(world, items[slot])
-                clearSlot(slot)
+            if (hasItem(slot)) {
+                drop(world, slot, storedFacing(state, slot))
             }
         }
         markDirty()
     }
+
+    /** 该格物品所在展示面的朝向，只依赖方块状态和自身记录，不读取世界 */
+    protected abstract fun storedFacing(state: IBlockState, slot: Int): EnumFacing
 
     private fun clearSlot(slot: Int) {
         items[slot] = ItemStack.EMPTY
         rotations[slot] = 0
     }
 
-    private fun spawn(world: World, stack: ItemStack) {
-        val front: BlockPos = pos.offset(dropFacing())
-        InventoryHelper.spawnItemStack(world, front.x + 0.5, front.y + 0.5, front.z + 0.5, stack.copy())
+    /** 物品掉在展示面正前方那一格的中间（与上游 Block.popResource 相同的位置）并清空该格 */
+    protected fun drop(world: World, slot: Int, facing: EnumFacing) {
+        val front: BlockPos = pos.offset(facing)
+        fun spread(): Double = 0.25 + world.rand.nextFloat() * 0.5
+        world.spawnEntity(
+            EntityItem(world, front.x + spread(), front.y + spread() - 0.125, front.z + spread(), items[slot]).apply { setDefaultPickupDelay() },
+        )
+        clearSlot(slot)
     }
+
+    /** 左右镜像每一面的展示格：列翻转，旋转方向相反 */
+    protected fun mirrorColumns() {
+        val savedItems = items.copyOf()
+        val savedRotations = rotations.copyOf()
+        for (slot in items.indices) {
+            val column = slot % GRID_SIZE
+            val mirrored = slot - column + GRID_SIZE - 1 - column
+            items[mirrored] = savedItems[slot]
+            rotations[mirrored] = (-savedRotations[slot] and 7).toByte()
+        }
+    }
+
+    protected fun hasItem(slot: Int): Boolean = !items[slot].isEmpty
 
     protected fun update() {
         markDirty()
@@ -173,6 +195,8 @@ internal class GunDisplayCaseTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE) 
         return if (state != null && state.block is LegacyGunDisplayCaseBlock) state.getValue(LegacyGunDisplayCaseBlock.FACING) else EnumFacing.NORTH
     }
 
+    override fun storedFacing(state: IBlockState, slot: Int): EnumFacing = state.getValue(LegacyGunDisplayCaseBlock.FACING)
+
     override val isDisplayGlowing: Boolean get() = true
 
     /** 与相邻展示柜的连接（按绝对方向 EnumFacing.index 的位掩码）。只有放置时选择连接的方向才会拼成一体 */
@@ -228,6 +252,52 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
     override val isDisplayGlowing: Boolean
         get() = (world?.getBlockState(pos)?.block as? LegacyGunPegboardBlock)?.glowing == true
 
+    /** 展示格按哪种转角形状存放；null 表示还没放过物品，或是没有记录的旧存档 */
+    private var slotShape: PegboardShape? = null
+
+    override fun setItem(slot: Int, stack: ItemStack): Boolean {
+        if (slotShape == null) {
+            slotShape = actualState()?.getValue(LegacyGunPegboardBlock.SHAPE)
+        }
+        return super.setItem(slot, stack)
+    }
+
+    override fun storedFacing(state: IBlockState, slot: Int): EnumFacing {
+        val facing = state.getValue(LegacyGunPegboardBlock.FACING)
+        return if (slot < SLOTS_PER_FACE) facing else slotShape?.cornerFacing(facing) ?: facing
+    }
+
+    /** 形状变化时，被挡住的格子和重新折叠的那一面上的物品掉落 */
+    internal fun updateShape(state: IBlockState) {
+        val shape = state.getValue(LegacyGunPegboardBlock.SHAPE)
+        val previous = slotShape
+        if (previous == shape) {
+            return
+        }
+        slotShape = shape
+        val world = world ?: return
+        val facing = state.getValue(LegacyGunPegboardBlock.FACING)
+        var dropped = false
+        for (slot in 0 until slotCount) {
+            val secondFace = slot >= SLOTS_PER_FACE
+            if (hasItem(slot) && (!LegacyGunPegboardBlock.isSlotActive(state, slot) || (secondFace && previous != null))) {
+                drop(world, slot, if (secondFace) (previous ?: shape).cornerFacing(facing) else facing)
+                dropped = true
+            }
+        }
+        if (dropped) update() else markDirty()
+    }
+
+    /** 结构方块镜像放置：左右转角互换时，每一面的展示格也要镜像 */
+    override fun mirror(mirrorIn: Mirror) {
+        val shape = slotShape
+        if (mirrorIn == Mirror.NONE || shape == null || shape == PegboardShape.STRAIGHT) {
+            return
+        }
+        slotShape = if (shape == PegboardShape.CORNER_LEFT) PegboardShape.CORNER_RIGHT else PegboardShape.CORNER_LEFT
+        mirrorColumns()
+    }
+
     /** 染色颜色（RGB），-1 表示未染色 */
     internal var color: Int = -1
         private set
@@ -251,6 +321,7 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
         super.readFromNBT(compound)
         color = if (compound.hasKey(COLOR_TAG, Constants.NBT.TAG_INT)) compound.getInteger(COLOR_TAG) and 0xFFFFFF else -1
         inheritedColor = color >= 0 && compound.getBoolean(INHERITED_COLOR_TAG)
+        slotShape = compound.getString(SLOT_SHAPE_TAG).let { name -> PegboardShape.values().firstOrNull { it.getName() == name } }
         // 颜色改变后客户端需要重建区块网格才能刷新方块染色
         world?.takeIf { it.isRemote }?.markBlockRangeForRenderUpdate(pos, pos)
     }
@@ -259,11 +330,13 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
         val tag = super.writeToNBT(compound)
         if (color >= 0) tag.setInteger(COLOR_TAG, color)
         if (inheritedColor) tag.setBoolean(INHERITED_COLOR_TAG, true)
+        slotShape?.let { tag.setString(SLOT_SHAPE_TAG, it.getName()) }
         return tag
     }
 
     private companion object {
         const val COLOR_TAG: String = "Color"
         const val INHERITED_COLOR_TAG: String = "InheritedColor"
+        const val SLOT_SHAPE_TAG: String = "SlotShape"
     }
 }

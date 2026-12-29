@@ -2,9 +2,7 @@
 
 package com.tacz.legacy.common.block
 
-import com.tacz.legacy.api.item.IAmmo
-import com.tacz.legacy.api.item.IAmmoBox
-import com.tacz.legacy.api.item.IAttachment
+import com.tacz.legacy.common.config.GunPegboardItemConfigRead
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
 import net.minecraft.block.SoundType
@@ -250,7 +248,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
                 // 잠금 안내는 클라이언트 화면에 표시한다(DisplayCaseLockHint)
                 return true
             }
-            if (!canPlace(held)) {
+            if (!GunPegboardItemConfigRead.canPlace(held)) {
                 return false
             }
             if (!worldIn.isRemote && displayCase.setItem(slot, held)) {
@@ -299,7 +297,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
     }
 
     override fun breakBlock(worldIn: World, pos: BlockPos, state: IBlockState) {
-        (worldIn.getTileEntity(pos) as? GunDisplayCaseTileEntity)?.dropAllItems()
+        (worldIn.getTileEntity(pos) as? GunDisplayCaseTileEntity)?.dropAllItems(state)
         super.breakBlock(worldIn, pos, state)
     }
 
@@ -345,12 +343,6 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         internal fun isLinked(world: IBlockAccess, pos: BlockPos, facing: EnumFacing, direction: EnumFacing): Boolean {
             val te = if (world is ChunkCache) world.getTileEntity(pos, Chunk.EnumCreateEntityType.CHECK) else world.getTileEntity(pos)
             return (te as? GunDisplayCaseTileEntity)?.isConnected(direction) == true && connects(world, pos, facing, direction)
-        }
-
-        /** 与上游一致：枪械、配件、弹药、弹药盒可以放入 */
-        internal fun canPlace(stack: ItemStack): Boolean {
-            val item = stack.item
-            return item is IGun || item is IAttachment || item is IAmmo || item is IAmmoBox
         }
 
         /** 方块内坐标（0~1）→ 展示格编号；行从下往上 */

@@ -1353,8 +1353,8 @@ internal object FocusedSmokeRuntime {
         val ammoId = GunDataAccessor.getGunData(gunId)?.ammoId ?: return markFailure("ammo_storage_no_ammo")
         val ammoStack = net.minecraft.item.ItemStack(LegacyItems.AMMO).also { LegacyItems.AMMO.setAmmoId(it, ammoId) }
         val stackSize = ammoStack.maxStackSize
-        val inserted = storage.insert(ammoStack.copy().apply { count = stackSize }, false) + storage.insert(ammoStack.copy().apply { count = stackSize }, false)
-        val rejectedApple = storage.insert(net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE, 5), false) == 0
+        val inserted = storage.inventory.insert(ammoStack.copy().apply { count = stackSize }, false) + storage.inventory.insert(ammoStack.copy().apply { count = stackSize }, false)
+        val rejectedApple = storage.inventory.insert(net.minecraft.item.ItemStack(net.minecraft.init.Items.APPLE, 5), false) == 0
         fun storedCount(): Long = storage.contents().firstOrNull()?.count ?: 0
         val box = net.minecraft.item.ItemStack(LegacyItems.AMMO_BOX).also { LegacyItems.AMMO_BOX.setAmmoId(it, ammoId); LegacyItems.AMMO_BOX.setAmmoCount(it, 0) }
         player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, box)
@@ -1407,8 +1407,68 @@ internal object FocusedSmokeRuntime {
         if (ammoAfterKey - ammoBeforeKey != stackSize || ammoAfterCooldown != ammoAfterKey || storedCount() != storedBeforeKey - stackSize) {
             markFailure("ammo_storage_interact_key")
         }
+        testBlockDrops(player, world, base, boardA, boardB, storagePos, savedMain, ammoStack)
         if (java.lang.Boolean.getBoolean("tacz.focusedSmoke.ammoStorageGui")) {
             player.openGui(TACZLegacy, com.tacz.legacy.common.gui.LegacyGuiIds.AMMO_STORAGE, world, storagePos.x, storagePos.y, storagePos.z)
+        }
+    }
+
+    /** 转角拆开时折面上的物品掉落、展示柜拆掉时掉在正面、潜行把弹药盒倒进储存箱、漏斗抽取、制作产物掉在脚下 */
+    private fun testBlockDrops(
+        player: net.minecraft.entity.player.EntityPlayerMP,
+        world: net.minecraft.world.WorldServer,
+        casePos: net.minecraft.util.math.BlockPos,
+        cornerPos: net.minecraft.util.math.BlockPos,
+        cornerFrontPos: net.minecraft.util.math.BlockPos,
+        storagePos: net.minecraft.util.math.BlockPos,
+        savedMain: net.minecraft.item.ItemStack,
+        ammoStack: net.minecraft.item.ItemStack,
+    ) {
+        val mainHand = net.minecraft.util.EnumHand.MAIN_HAND
+        fun itemsIn(pos: net.minecraft.util.math.BlockPos) =
+            world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem::class.java, net.minecraft.util.math.AxisAlignedBB(pos)).map { it.item }
+        val corner = world.getTileEntity(cornerPos) as com.tacz.legacy.common.block.entity.GunPegboardTileEntity
+        val cornerFacing = corner.slotFacing(22)
+        world.setBlockToAir(cornerFrontPos)
+        val cornerDropped = itemsIn(cornerPos.offset(cornerFacing)).count { it.item is IGun }
+        val mainKept = !corner.getItem(5).isEmpty && corner.getItem(22).isEmpty
+        val caseFacing = world.getBlockState(casePos).getValue(com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock.FACING)
+        world.setBlockToAir(casePos)
+        val caseDropped = itemsIn(casePos.offset(caseFacing)).size
+
+        val storage = world.getTileEntity(storagePos) as com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
+        fun stored(): Long = storage.contents().sumOf { it.count }
+        val storedBefore = stored()
+        val ammoId = LegacyItems.AMMO.getAmmoId(ammoStack)
+        val box = ItemStack(LegacyItems.AMMO_BOX).also { LegacyItems.AMMO_BOX.setAmmoId(it, ammoId); LegacyItems.AMMO_BOX.setAmmoCount(it, 7) }
+        player.setHeldItem(mainHand, box)
+        player.isSneaking = true
+        player.interactionManager.processRightClickBlock(player, world, box, mainHand, storagePos, net.minecraft.util.EnumFacing.UP, 0.5f, 1.0f, 0.5f)
+        player.isSneaking = false
+        player.setHeldItem(mainHand, savedMain)
+        val unloaded = stored() - storedBefore
+        val hopperPos = storagePos.down()
+        world.setBlockState(hopperPos, net.minecraft.init.Blocks.HOPPER.defaultState)
+        val hopper = world.getTileEntity(hopperPos) as net.minecraft.tileentity.TileEntityHopper
+        net.minecraft.tileentity.TileEntityHopper.pullItems(hopper)
+        val pulled = (0 until hopper.sizeInventory).sumOf { hopper.getStackInSlot(it).count }
+
+        val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
+        val recipe = com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.recipes(snapshot).values
+            .first { it.result.item is com.tacz.legacy.api.item.IAmmo && it.result.count > it.result.maxStackSize }
+        val feet = net.minecraft.util.math.AxisAlignedBB(player.position).grow(1.0)
+        fun crafted() = world.getEntitiesWithinAABB(net.minecraft.entity.item.EntityItem::class.java, feet)
+            .map { it.item }.filter { ItemStack.areItemStackTagsEqual(it, recipe.result) }
+        val craftedBefore = crafted().sumOf { it.count }
+        val table = snapshot.blocks.keys.first { com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.isVisibleForWorkbench(recipe, it, snapshot = snapshot) }
+        com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.craft(player, table, recipe.id)
+        val craftedStacks = crafted().map { it.count }
+        log("BLOCK_DROPS_TEST cornerDropped=$cornerDropped mainKept=$mainKept caseDropped=$caseDropped unloaded=$unloaded pulled=$pulled " +
+            "crafted=$craftedStacks of ${recipe.result.count} limit=${recipe.result.maxStackSize}")
+        if (cornerDropped != 1 || !mainKept || caseDropped != 2 || unloaded != 7L || pulled != 1 ||
+            craftedStacks.sum() - craftedBefore != recipe.result.count || craftedStacks.any { it > recipe.result.maxStackSize }
+        ) {
+            markFailure("block_drops")
         }
     }
 

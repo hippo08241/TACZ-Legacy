@@ -91,7 +91,7 @@ internal object GuiStageSmoke {
             val storage = player.world.getTileEntity(pos) as AmmoStorageTileEntity
             TACZGunPackPresentation.sortedAmmos(TACZGunPackRuntimeRegistry.getSnapshot()).take(9).forEachIndexed { index, (id, _) ->
                 val stack = ItemStack(LegacyItems.AMMO).also { LegacyItems.AMMO.setAmmoId(it, id) }
-                repeat(1 shl index) { storage.insert(stack.copy().apply { count = stack.maxStackSize }, false) }
+                repeat(1 shl index) { storage.inventory.insert(stack.copy().apply { count = stack.maxStackSize }, false) }
             }
             player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
         }

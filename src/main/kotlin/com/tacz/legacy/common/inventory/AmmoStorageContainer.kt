@@ -53,16 +53,20 @@ internal class AmmoStorageContainer(
     override fun detectAndSendChanges() {
         super.detectAndSendChanges()
         val storage = storage ?: return
-        if (storage.revision == sentRevision && storage.capacityStacks == capacityStacks) {
+        val inventory = storage.inventory
+        // 重载枪包可能只改变堆叠数：数量没变，但剩余容量变了也要重新同步
+        if (inventory.revision == sentRevision && inventory.capacityStacks == capacityStacks && inventory.usedStacks == usedStacks &&
+            entries.all { it.remaining == inventory.remainingCapacity(it.sample) }
+        ) {
             return
         }
         entries = storage.contents().map { content ->
-            val previous = entries.firstOrNull { it.sample.item === content.sample.item && ItemStack.areItemStackTagsEqual(it.sample, content.sample) }
-            AmmoStorageEntry(previous?.id ?: nextEntryId++, content.sample, content.count, storage.remainingCapacity(content.sample))
+            val previous = entries.firstOrNull { AmmoStorageInventory.isSame(it.sample, content.sample) }
+            AmmoStorageEntry(previous?.id ?: nextEntryId++, content.sample, content.count, inventory.remainingCapacity(content.sample))
         }.sortedWith(ENTRY_ORDER)
-        capacityStacks = storage.capacityStacks
-        usedStacks = storage.usedStacks
-        sentRevision = storage.revision
+        capacityStacks = inventory.capacityStacks
+        usedStacks = inventory.usedStacks
+        sentRevision = inventory.revision
         (player as? EntityPlayerMP)?.let {
             TACZNetworkHandler.sendToPlayer(ServerMessageAmmoStorageContents(windowId, capacityStacks, usedStacks, entries), it)
         }
@@ -70,14 +74,14 @@ internal class AmmoStorageContainer(
 
     /** 服务端处理虚拟条目的点击 */
     internal fun handleInteraction(entryId: Int, action: Int) {
-        val storage = storage ?: return
+        val storage = storage?.inventory ?: return
         if (player.isSpectator || !player.isEntityAlive || !canInteractWith(player)) {
             return
         }
         val entry = entries.firstOrNull { it.id == entryId }
         val carried = player.inventory.itemStack
         when {
-            action == ACTION_QUICK_MOVE -> entry?.let { storage.moveToInventory(player, it.sample, it.sample.maxStackSize) }
+            action == ACTION_QUICK_MOVE -> entry?.let { storage.moveToInventory(player.inventory, PLAYER_SLOTS, it.sample, it.sample.maxStackSize) }
             !carried.isEmpty -> {
                 val requested = if (action == ACTION_PICKUP_HALF) 1 else carried.count
                 val inserted = storage.insert(carried.copy().apply { count = requested }, false)
@@ -106,7 +110,7 @@ internal class AmmoStorageContainer(
             return ItemStack.EMPTY
         }
         if (AmmoStorageTileEntity.isValidAmmo(stack)) {
-            val inserted = storage.insert(stack, false)
+            val inserted = storage.inventory.insert(stack, false)
             if (inserted == 0) {
                 return ItemStack.EMPTY
             }
@@ -130,6 +134,7 @@ internal class AmmoStorageContainer(
 
         private fun ammoId(entry: AmmoStorageEntry): ResourceLocation? = (entry.sample.item as? IAmmo)?.getAmmoId(entry.sample)
 
+        private const val PLAYER_SLOTS: Int = 36
         const val STORAGE_ROWS: Int = 3
         const val STORAGE_COLUMNS: Int = 9
         const val STATUS_HEIGHT: Int = 26

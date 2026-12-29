@@ -2,6 +2,8 @@
 
 package com.tacz.legacy.common.block
 
+import com.tacz.legacy.common.config.GunPegboardItemConfigRead
+import net.minecraft.block.Block
 import com.tacz.legacy.common.block.entity.DisplayGridTileEntity
 import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import net.minecraft.block.SoundType
@@ -210,7 +212,7 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
         }
         val pegboard = worldIn.getTileEntity(pos) as? GunPegboardTileEntity ?: return false
         if (pegboard.getItem(slot).isEmpty) {
-            if (held.isEmpty || !LegacyGunDisplayCaseBlock.canPlace(held)) {
+            if (!GunPegboardItemConfigRead.canPlace(held)) {
                 return false
             }
             if (!worldIn.isRemote && pegboard.setItem(slot, held)) {
@@ -254,8 +256,16 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
         return DisplayGridGeometry.slotBox(slotFacing(actual, slot), slot % DisplayGridTileEntity.SLOTS_PER_FACE)
     }
 
+    /** 转角形状随相邻洞洞板变化：被折面挡住或消失的展示格里的物品掉落（上游 GunPegboardBlockEntity.setBlockState） */
+    override fun neighborChanged(state: IBlockState, worldIn: World, pos: BlockPos, blockIn: Block, fromPos: BlockPos) {
+        super.neighborChanged(state, worldIn, pos, blockIn, fromPos)
+        if (!worldIn.isRemote && worldIn.isAreaLoaded(pos, 1)) {
+            (worldIn.getTileEntity(pos) as? GunPegboardTileEntity)?.updateShape(state.getActualState(worldIn, pos))
+        }
+    }
+
     override fun breakBlock(worldIn: World, pos: BlockPos, state: IBlockState) {
-        (worldIn.getTileEntity(pos) as? GunPegboardTileEntity)?.dropAllItems()
+        (worldIn.getTileEntity(pos) as? GunPegboardTileEntity)?.dropAllItems(state)
         super.breakBlock(worldIn, pos, state)
     }
 

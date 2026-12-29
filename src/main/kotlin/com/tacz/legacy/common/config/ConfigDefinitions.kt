@@ -182,6 +182,15 @@ internal object ConfigDefinitions {
             "InteractKeyBlacklistEntities", "interact_key", "These blacklist entities cannot be interacted with when the interact key is pressed.",
             ServerConfigValues::interactKeyBlacklistEntities,
         ),
+        StringListOption(
+            "GunPegboardWhitelistItems", "gun_pegboard", "Extra item ids allowed on the gun pegboard, in addition to TACZ guns, attachments, ammo, and ammo boxes.",
+            ServerConfigValues::gunPegboardWhitelistItems,
+        ),
+        StringListOption(
+            "GunPegboardBlacklistItems", "gun_pegboard",
+            "Item ids denied on the gun pegboard. This list takes priority over the default allowed TACZ item types and whitelist.",
+            ServerConfigValues::gunPegboardBlacklistItems,
+        ),
 
         FloatOption(
             "DamageBaseMultiplier", "base_multiplier", "All base damage numbers are multiplied by this factor.",

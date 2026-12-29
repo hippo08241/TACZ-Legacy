@@ -216,11 +216,9 @@ internal object LegacyGunRefitRuntime {
             iGun.setCurrentAmmoCount(gunStack, 0)
             return LegacyAmmoRefundResult(emptyList())
         }
-        val ammoId = gunData.ammoId ?: run {
-            iGun.setCurrentAmmoCount(gunStack, 0)
-            return LegacyAmmoRefundResult(emptyList())
-        }
-        val stackSize = TACZGunPackRuntimeRegistry.getSnapshot().ammos[ammoId]?.stackSize?.coerceAtLeast(1) ?: 1
+        // 与上游一样：弹药不在任何枪包里时不退弹，枪里的弹药保持不变
+        val ammoId = gunData.ammoId ?: return LegacyAmmoRefundResult(emptyList())
+        val stackSize = TACZGunPackRuntimeRegistry.getSnapshot().ammos[ammoId]?.stackSize?.coerceAtLeast(1) ?: return LegacyAmmoRefundResult(emptyList())
         val refundStacks = mutableListOf<ItemStack>()
         var remaining = currentAmmo
         while (remaining > 0) {

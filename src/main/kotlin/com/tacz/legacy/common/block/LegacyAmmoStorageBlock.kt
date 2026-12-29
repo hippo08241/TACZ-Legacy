@@ -68,7 +68,7 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
         world: World, pos: BlockPos, facing: EnumFacing, hitX: Float, hitY: Float, hitZ: Float, meta: Int, placer: EntityLivingBase, hand: EnumHand,
     ): IBlockState = defaultState.withProperty(FACING, placer.horizontalFacing.opposite)
 
-    override fun getPushReaction(state: IBlockState): EnumPushReaction = EnumPushReaction.BLOCK
+    override fun getPushReaction(state: IBlockState): EnumPushReaction = EnumPushReaction.DESTROY
 
     override fun onBlockActivated(
         worldIn: World, pos: BlockPos, state: IBlockState, playerIn: EntityPlayer, hand: EnumHand, facing: EnumFacing, hitX: Float, hitY: Float, hitZ: Float,
@@ -93,10 +93,11 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
 
     private fun fillAmmoBox(storage: AmmoStorageTileEntity, boxStack: ItemStack, ammoBox: IAmmoBox, player: EntityPlayer) {
         val ammoId = ammoBox.getAmmoId(boxStack)
-        if (ammoId == DefaultAssets.EMPTY_AMMO_ID || ammoBox.isCreative(boxStack)) {
-            if (!ammoBox.isCreative(boxStack)) {
-                player.sendStatusMessage(TextComponentTranslation("message.tacz.ammo_storage.ammo_box_empty"), true)
-            }
+        if (ammoId == DefaultAssets.EMPTY_AMMO_ID) {
+            player.sendStatusMessage(TextComponentTranslation("message.tacz.ammo_storage.ammo_box_empty"), true)
+            return
+        }
+        if (ammoBox.isCreative(boxStack)) {
             return
         }
         val stackSize = ItemStack(LegacyItems.AMMO).also { LegacyItems.AMMO.setAmmoId(it, ammoId) }.maxStackSize
@@ -120,12 +121,11 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
         val ammoId = ammoBox.getAmmoId(boxStack)
         val count = ammoBox.getAmmoCount(boxStack)
         if (ammoId == DefaultAssets.EMPTY_AMMO_ID || count <= 0 || ammoBox.isCreative(boxStack)) {
-            player.sendStatusMessage(TextComponentTranslation("message.tacz.ammo_storage.ammo_box_empty"), true)
             return
         }
         val ammo = ItemStack(LegacyItems.AMMO).also { (it.item as IAmmo).setAmmoId(it, ammoId) }
         ammo.count = count
-        val inserted = storage.insert(ammo, false)
+        val inserted = storage.inventory.insert(ammo, false)
         if (inserted <= 0) {
             return
         }
@@ -135,7 +135,7 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
             ammoBox.setAmmoId(boxStack, DefaultAssets.EMPTY_AMMO_ID)
         }
         player.sendStatusMessage(TextComponentTranslation("message.tacz.ammo_storage.unloaded", ammo.displayName, inserted), true)
-        player.world.playSound(null, player.position, SoundEvents.ITEM_ARMOR_EQUIP_IRON, SoundCategory.PLAYERS, 0.8f, 1.2f)
+        player.world.playSound(null, player.position, SoundEvents.ENTITY_ITEMFRAME_REMOVE_ITEM, SoundCategory.PLAYERS, 0.8f, 1.0f)
     }
 
     // ---- 拆除时保留内容：推迟移除方块，让掉落物能读到 TileEntity ----
@@ -154,12 +154,16 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
         drops.add(stackWithContents(world.getTileEntity(pos) as? AmmoStorageTileEntity))
     }
 
+    /** 与上游一样被炸毁时必定掉落，里面的弹药不会丢失 */
+    override fun dropBlockAsItemWithChance(worldIn: World, pos: BlockPos, state: IBlockState, chance: Float, fortune: Int): Unit =
+        super.dropBlockAsItemWithChance(worldIn, pos, state, 1.0f, fortune)
+
     override fun getPickBlock(state: IBlockState, target: RayTraceResult, world: World, pos: BlockPos, player: EntityPlayer): ItemStack =
         stackWithContents(world.getTileEntity(pos) as? AmmoStorageTileEntity)
 
     private fun stackWithContents(storage: AmmoStorageTileEntity?): ItemStack {
         val stack = ItemStack(this)
-        if (storage != null && storage.usedTypes > 0) {
+        if (storage != null && storage.contents().isNotEmpty()) {
             val data = NBTTagCompound()
             storage.writeContents(data)
             stack.setTagInfo(BLOCK_ENTITY_TAG, data)
@@ -170,7 +174,7 @@ internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks:
     override fun hasComparatorInputOverride(state: IBlockState): Boolean = true
 
     override fun getComparatorInputOverride(blockState: IBlockState, worldIn: World, pos: BlockPos): Int =
-        (worldIn.getTileEntity(pos) as? AmmoStorageTileEntity)?.comparatorSignal() ?: 0
+        (worldIn.getTileEntity(pos) as? AmmoStorageTileEntity)?.inventory?.comparatorSignal() ?: 0
 
     internal companion object {
         internal val FACING: PropertyDirection = PropertyDirection.create("facing", EnumFacing.Plane.HORIZONTAL)

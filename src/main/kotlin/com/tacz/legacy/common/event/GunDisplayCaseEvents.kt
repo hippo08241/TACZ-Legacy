@@ -1,7 +1,9 @@
 package com.tacz.legacy.common.event
 
+import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.DisplayGridBlock
+import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
 import com.tacz.legacy.common.item.GunPegboardItem
 import net.minecraft.block.BlockCauldron
@@ -30,14 +32,24 @@ internal object GunDisplayCaseEvents {
         }
     }
 
-    /** 上游 1.2.0-hotfix2：潜行且主手为空时，即使副手拿着物品（原版会跳过方块交互）也能切换展示柜的锁定 */
+    /**
+     * 潜行时手里有物品，原版会跳过方块交互；下面两种情况仍要交给方块处理：
+     * - 主手为空、副手拿着物品时切换展示柜的锁定（上游 1.2.0-hotfix2）
+     * - 拿着弹药盒右键弹药储存箱，把弹药倒进去（上游 AmmoStorageInteractionEvent）
+     */
     @SubscribeEvent
-    fun onSneakRightClickCase(event: PlayerInteractEvent.RightClickBlock) {
+    fun onSneakRightClickBlock(event: PlayerInteractEvent.RightClickBlock) {
         val player = event.entityPlayer ?: return
-        if (event.hand != EnumHand.MAIN_HAND || !player.isSneaking || !player.heldItemMainhand.isEmpty || event.useBlock != Event.Result.DEFAULT) {
+        if (event.hand != EnumHand.MAIN_HAND || !player.isSneaking || event.useBlock != Event.Result.DEFAULT) {
             return
         }
-        if (event.world.getBlockState(event.pos).block is LegacyGunDisplayCaseBlock) {
+        val held = player.heldItemMainhand
+        val handledByBlock = when (event.world.getBlockState(event.pos).block) {
+            is LegacyGunDisplayCaseBlock -> held.isEmpty
+            is LegacyAmmoStorageBlock -> held.item is IAmmoBox
+            else -> false
+        }
+        if (handledByBlock) {
             event.useBlock = Event.Result.ALLOW
         }
     }

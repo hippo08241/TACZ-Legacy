@@ -1,5 +1,10 @@
 package com.tacz.legacy.client.foundation
 
+import net.minecraft.util.math.AxisAlignedBB
+import net.minecraft.nbt.NBTTagCompound
+import net.minecraft.entity.item.EntityMinecart
+import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
+import com.tacz.legacy.common.block.LegacyGunPegboardBlock
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -234,6 +239,11 @@ internal object GuiParityCapture {
         add(Step("world_target", 700, fill = false) { mc.gameSettings.hideGUI = false; look(4.3f) })
         add(Step("world_target_hit", 700, fill = false) { LegacyClientShootCoordinator.attemptShoot(mc.player, IGunOperator.fromLivingEntity(mc.player)) })
         add(Step("world_target_reset", 5500, fill = false))
+        silent(1500) { mc.displayGuiScreen(null); wallScene(wall = false) }
+        add(Step("world_third", 1500, fill = false) { mc.gameSettings.hideGUI = true; mc.gameSettings.thirdPersonView = 2; look(0f) })
+        silent(1500) { mc.gameSettings.thirdPersonView = 0; hold(ItemStack.EMPTY); wallScene(wall = true) }
+        add(Step("world_wall", 1500, fill = false) { look(0f) })
+        silent(100) { mc.gameSettings.hideGUI = false }
 
         add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
         add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
@@ -304,6 +314,34 @@ internal object GuiParityCapture {
 
     private fun id(path: String) = if (':' in path) ResourceLocation(path) else ResourceLocation("tacz", path)
 
+    /** 正前方两格一面洞洞板墙：装配件的枪、缺少枪包的枪和配件；[wall] 为 false 时只清空场地、手持枪（第三人称用） */
+    private fun wallScene(wall: Boolean) {
+        if (!wall) {
+            hold(m4())
+        }
+        server { player ->
+            val world = player.world
+            val origin = BlockPos(player)
+            player.connection.setPlayerLocation(origin.x + 0.5, origin.y.toDouble(), origin.z + 0.5, 180f, 0f)
+            BlockPos.getAllInBox(origin.add(-6, 0, -6), origin.add(6, 4, 3)).forEach { world.setBlockState(it, Blocks.AIR.defaultState, 2) }
+            world.getEntitiesWithinAABB(EntityMinecart::class.java, AxisAlignedBB(origin).grow(8.0)).forEach { it.setDead() }
+            if (!wall) {
+                return@server
+            }
+            fun hang(x: Int, vararg items: Pair<Int, ItemStack>) {
+                val pos = origin.add(x, 1, -2)
+                world.setBlockState(pos, LegacyBlocks.GUN_PEGBOARD.defaultState.withProperty(LegacyGunPegboardBlock.FACING, EnumFacing.SOUTH))
+                val board = world.getTileEntity(pos) as GunPegboardTileEntity
+                items.forEach { (slot, stack) -> board.setItem(slot, stack) }
+            }
+            val unknownScope = attachment("nopack:scope")
+            val broken = m4().also { it.tagCompound?.setTag("AttachmentSCOPE", unknownScope.writeToNBT(NBTTagCompound())) }
+            hang(-1, 5 to m4(), 13 to riser("ak47", "", "scope_hamr"))
+            hang(0, 5 to riser("m249", "", "scope_elcan_4x"), 13 to gun("nopack:gun", FireMode.AUTO, 1), 15 to unknownScope)
+            hang(1, 5 to broken, 13 to attachment("scope_acog_ta31"), 15 to ammo("762x39", 1), 12 to ammo("nopack:ammo", 1))
+        }
+    }
+
     private fun gun(path: String, mode: FireMode, ammo: Int): ItemStack = ItemStack(LegacyItems.MODERN_KINETIC_GUN).also {
         val gun = LegacyItems.MODERN_KINETIC_GUN
         gun.setGunId(it, id(path))
@@ -371,7 +409,7 @@ internal object GuiParityCapture {
         player.world.setBlockState(pos, LegacyBlocks.AMMO_STORAGE.defaultState)
         val storage = player.world.getTileEntity(pos) as AmmoStorageTileEntity
         listOf("9mm", "762x39", "556x45", "12g", "338", "50bmg", "45acp").forEachIndexed { i, path ->
-            repeat(1 shl i) { storage.insert(ammo(path, 1).apply { count = maxStackSize }, false) }
+            repeat(1 shl i) { storage.inventory.insert(ammo(path, 1).apply { count = maxStackSize }, false) }
         }
         player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
     }

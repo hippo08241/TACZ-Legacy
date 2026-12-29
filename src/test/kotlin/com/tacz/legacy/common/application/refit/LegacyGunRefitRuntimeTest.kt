@@ -132,12 +132,23 @@ class LegacyGunRefitRuntimeTest {
         }
     }
 
-    private fun withCustomSnapshot(block: () -> Unit) {
+    @Test
+    fun `ammo stays loaded when its pack is missing`() {
+        withCustomSnapshot(installAmmo = false) {
+            val gunStack = ItemStack(LegacyItems.MODERN_KINETIC_GUN)
+            LegacyItems.MODERN_KINETIC_GUN.setGunId(gunStack, ResourceLocation("demo", "refit_rifle"))
+            LegacyItems.MODERN_KINETIC_GUN.setCurrentAmmoCount(gunStack, 12)
+            assertTrue(LegacyGunRefitRuntime.refundLoadedAmmo(gunStack, creativeMode = false).refundStacks.isEmpty())
+            assertEquals(12, LegacyItems.MODERN_KINETIC_GUN.getCurrentAmmoCount(gunStack))
+        }
+    }
+
+    private fun withCustomSnapshot(installAmmo: Boolean = true, block: () -> Unit) {
         val gameDir = Files.createTempDirectory("tacz-refit-runtime").toFile()
         try {
             TACZGunPackRuntimeRegistry.clearForTests()
             val root = File(gameDir, "tacz").apply { mkdirs() }
-            createRuntimeDemoPack(File(root, "refit_runtime_demo.zip"))
+            createRuntimeDemoPack(File(root, "refit_runtime_demo.zip"), installAmmo)
             TACZGunPackRuntimeRegistry.reload(gameDir)
             block()
         } finally {
@@ -146,7 +157,7 @@ class LegacyGunRefitRuntimeTest {
         }
     }
 
-    private fun createRuntimeDemoPack(target: File) {
+    private fun createRuntimeDemoPack(target: File, installAmmo: Boolean) {
         FileOutputStream(target).use { output ->
             ZipOutputStream(output).use { zip ->
                 writeEntry(zip, "gunpack.meta.json", """
@@ -183,7 +194,7 @@ class LegacyGunRefitRuntimeTest {
                       "allow_attachment_types": ["scope", "laser", "extended_mag"]
                     }
                 """.trimIndent())
-                writeEntry(zip, "data/demo/index/ammo/test_round.json", """
+                if (installAmmo) writeEntry(zip, "data/demo/index/ammo/test_round.json", """
                     {
                       "name": "demo.ammo.test_round.name",
                       "stack_size": 16

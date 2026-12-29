@@ -64,7 +64,7 @@ public class ClientMessageInstallVirtualAttachment() : IMessage, IMessageHandler
                 return@addScheduledTask
             }
             val previous = iGun.getAttachment(gunStack, message.attachmentType)
-            val returnsPrevious = !previous.isEmpty && !VirtualOemAttachment.isMarked(previous) && !player.capabilities.isCreativeMode
+            val returnsPrevious = !previous.isEmpty && !VirtualOemAttachment.isMarked(previous)
             if (returnsPrevious && player.inventory.firstEmptyStack == -1) {
                 return@addScheduledTask
             }

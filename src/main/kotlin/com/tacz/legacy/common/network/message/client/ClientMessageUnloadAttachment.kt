@@ -49,7 +49,7 @@ public class ClientMessageUnloadAttachment() : IMessage, IMessageHandler<ClientM
                 return@addScheduledTask
             }
             // 原厂（OEM）配件拆下后直接消失，不返还物品
-            val returnsItem = !player.capabilities.isCreativeMode && !VirtualOemAttachment.isMarked(currentAttachment)
+            val returnsItem = !VirtualOemAttachment.isMarked(currentAttachment)
             if (returnsItem && !player.inventory.addItemStackToInventory(currentAttachment.copy())) {
                 return@addScheduledTask
             }

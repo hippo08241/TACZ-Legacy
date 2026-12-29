@@ -20,8 +20,7 @@ import com.tacz.legacy.common.resource.TACZRecipeDefinition
 import com.tacz.legacy.common.resource.TACZRecipeFilterDefinition
 import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
 import com.tacz.legacy.common.resource.TACZWorkbenchTabDefinition
-import net.minecraft.block.Block
-import net.minecraftforge.items.ItemHandlerHelper
+import net.minecraft.entity.item.EntityItem
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.init.Blocks
 import net.minecraft.init.Items
@@ -95,9 +94,9 @@ internal object LegacyGunSmithingRuntime {
     internal fun defaultGroupFor(stack: ItemStack, snapshot: TACZRuntimeSnapshot): ResourceLocation {
         val item = stack.item
         return when (item) {
-            is IGun -> ResourceLocation(TACZLegacy.MOD_ID, snapshot.guns[item.getGunId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
+            is IGun -> tabId(snapshot.guns[item.getGunId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
             is com.tacz.legacy.api.item.IAmmo -> ResourceLocation(TACZLegacy.MOD_ID, "ammo")
-            is IAttachment -> ResourceLocation(TACZLegacy.MOD_ID, snapshot.attachments[item.getAttachmentId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
+            is IAttachment -> tabId(snapshot.attachments[item.getAttachmentId(stack)]?.index?.type.orEmpty().ifBlank { "misc" })
             else -> ResourceLocation(TACZLegacy.MOD_ID, "misc")
         }
     }
@@ -232,13 +231,20 @@ internal object LegacyGunSmithingRuntime {
         applyConsumptionPlan(player, plan)
         val output = recipe.result.copy()
         if (!player.world.isRemote) {
-            // 与上游一致直接放入背包，背包满时才掉落在脚下（原实现总是生成掉落物，可能被他人捡走）
-            ItemHandlerHelper.giveItemToPlayer(player, output.copy())
+            spawnResult(player, output.copy())
         }
         player.inventory.markDirty()
         player.inventoryContainer.detectAndSendChanges()
         player.openContainer.detectAndSendChanges()
         return output
+    }
+
+    /** 与上游一样在玩家脚下生成能立即捡起的掉落物；实体数据包里的数量是一个字节，所以按堆叠上限拆开 */
+    private fun spawnResult(player: EntityPlayer, result: ItemStack) {
+        val limit = result.maxStackSize.coerceIn(1, Byte.MAX_VALUE.toInt())
+        while (!result.isEmpty) {
+            player.world.spawnEntity(EntityItem(player.world, player.posX, player.posY + 0.5, player.posZ, result.splitStack(limit)).apply { setNoPickupDelay() })
+        }
     }
 
     fun packName(snapshot: TACZRuntimeSnapshot, recipe: LegacyGunSmithRecipe): String? {
@@ -251,13 +257,17 @@ internal object LegacyGunSmithingRuntime {
         val resultObject = root.getAsJsonObject("result") ?: return null
         val context = JsonContext(definition.id.namespace)
         return runCatching {
-            val result = buildResultStack(resultObject, context)
+            val result = buildResultStack(resultObject, context, snapshot)
+            if (result.isEmpty) {
+                // 上游把产物不存在的配方归到隐藏的分类，任何工作台都看不到
+                return null
+            }
             val materials = root.getAsJsonArray("materials")
                 ?.mapNotNull { materialElement -> parseMaterial(materialElement, context) }
                 .orEmpty()
             LegacyGunSmithRecipe(
                 id = definition.id,
-                group = resolveResultGroup(definition.id, resultObject, result, snapshot),
+                group = resolveResultGroup(resultObject, result, snapshot),
                 result = result,
                 materials = materials,
                 sourceNamespace = definition.id.namespace,
@@ -366,17 +376,20 @@ internal object LegacyGunSmithingRuntime {
         return singular + material
     }
 
-    private fun buildResultStack(result: JsonObject, context: JsonContext): ItemStack {
+    /** 配方要产出的枪械或配件不在任何枪包里时返回空 */
+    private fun buildResultStack(result: JsonObject, context: JsonContext, snapshot: TACZRuntimeSnapshot): ItemStack {
         val type = JsonUtils.getString(result, "type", "custom").trim().lowercase(Locale.ROOT)
         val stack = when (type) {
-            "gun" -> buildGunResult(result, context)
+            "gun" -> if (contextualId(context, result, "id") in snapshot.guns) buildGunResult(result, context) else ItemStack.EMPTY
             "ammo" -> buildAmmoResult(result, context)
-            "attachment" -> buildAttachmentResult(result, context)
+            "attachment" -> if (contextualId(context, result, "id") in snapshot.attachments) buildAttachmentResult(result, context) else ItemStack.EMPTY
             "custom" -> CraftingHelper.getItemStack(JsonUtils.getJsonObject(result, "item"), context)
             else -> throw IllegalArgumentException("Unsupported gunsmith result type: $type")
         }
-        applyExtraNbt(stack, result.get("nbt"))
-        return if (stack.isEmpty) ItemStack(LegacyItems.GUN_SMITH_TABLE) else stack
+        if (!stack.isEmpty) {
+            applyExtraNbt(stack, result.get("nbt"))
+        }
+        return stack
     }
 
     private fun buildGunResult(result: JsonObject, context: JsonContext): ItemStack {
@@ -421,28 +434,29 @@ internal object LegacyGunSmithingRuntime {
         return stack
     }
 
+    /** 分类 ID 没写命名空间时一律是 tacz（上游 GunSmithTableResultSerializer），不是枪包自己的命名空间 */
+    private fun tabId(raw: String): ResourceLocation = appendNamespace(TACZLegacy.MOD_ID, raw)
+
     private fun resolveResultGroup(
-        recipeId: ResourceLocation,
         result: JsonObject,
         resultStack: ItemStack,
         snapshot: TACZRuntimeSnapshot,
     ): ResourceLocation {
         result.get("group")?.let { groupValue ->
-            groupValue.asString.takeIf(String::isNotBlank)?.let { return appendNamespace(recipeId.namespace, it) }
+            groupValue.asString.takeIf(String::isNotBlank)?.let { return tabId(it) }
         }
         return when (JsonUtils.getString(result, "type", "custom").trim().lowercase(Locale.ROOT)) {
             "gun" -> {
                 val gunId = (resultStack.item as? IGun)?.getGunId(resultStack) ?: DefaultAssets.EMPTY_GUN_ID
-                val type = snapshot.guns[gunId]?.index?.type.orEmpty().ifBlank { "misc" }
-                ResourceLocation(TACZLegacy.MOD_ID, type)
+                tabId(snapshot.guns[gunId]?.index?.type.orEmpty().ifBlank { "misc" })
             }
             "ammo" -> ResourceLocation(TACZLegacy.MOD_ID, "ammo")
             "attachment" -> {
                 val attachmentId = (resultStack.item as? IAttachment)?.getAttachmentId(resultStack) ?: DefaultAssets.EMPTY_ATTACHMENT_ID
-                val type = snapshot.attachments[attachmentId]?.index?.type.orEmpty().ifBlank { "misc" }
-                ResourceLocation(TACZLegacy.MOD_ID, type)
+                tabId(snapshot.attachments[attachmentId]?.index?.type.orEmpty().ifBlank { "misc" })
             }
-            else -> ResourceLocation(TACZLegacy.MOD_ID, "misc")
+            // 上游：没写分类的自定义产物放在隐藏的 empty 分类
+            else -> ResourceLocation(TACZLegacy.MOD_ID, "empty")
         }
     }
 
