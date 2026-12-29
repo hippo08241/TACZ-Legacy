@@ -349,7 +349,7 @@ internal class LegacyGunPegboardBlock(path: String, internal val glowing: Boolea
     }
 }
 
-/** 展示类方块的左键取出与准星高亮（[com.tacz.legacy.common.event.GunDisplayCaseEvents]、客户端高亮使用）。 */
+/** 展示类方块的左键取出与准星高亮（[com.tacz.legacy.common.event.BlockInteractionEvents]、客户端高亮使用）。 */
 internal interface DisplayGridBlock {
     fun takeItem(world: World, pos: BlockPos, state: IBlockState, player: EntityPlayer, hitX: Double, hitY: Double, hitZ: Double): Boolean
 

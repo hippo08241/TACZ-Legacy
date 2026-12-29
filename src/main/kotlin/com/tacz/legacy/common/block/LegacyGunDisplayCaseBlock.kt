@@ -265,7 +265,7 @@ internal class LegacyGunDisplayCaseBlock(path: String) : LegacyBaseBlock(path, M
         return true
     }
 
-    /** 左键取出（由 [com.tacz.legacy.common.event.GunDisplayCaseEvents] 调用）：生存模式掉落，创造模式直接移除（潜行时也掉落） */
+    /** 左键取出（由 [com.tacz.legacy.common.event.BlockInteractionEvents] 调用）：生存模式掉落，创造模式直接移除（潜行时也掉落） */
     override fun takeItem(world: World, pos: BlockPos, state: IBlockState, player: EntityPlayer, hitX: Double, hitY: Double, hitZ: Double): Boolean {
         if (state.getValue(LOCKED)) {
             return false

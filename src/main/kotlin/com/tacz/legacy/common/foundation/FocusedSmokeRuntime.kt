@@ -1333,7 +1333,7 @@ internal object FocusedSmokeRuntime {
         player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, washStack)
         val washEvent = net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(player, net.minecraft.util.EnumHand.MAIN_HAND, cauldronPos,
             net.minecraft.util.EnumFacing.UP, net.minecraft.util.math.Vec3d(cauldronPos).add(0.5, 1.0, 0.5))
-        com.tacz.legacy.common.event.GunDisplayCaseEvents.onRightClickBlock(washEvent)
+        com.tacz.legacy.common.event.BlockInteractionEvents.onRightClickBlock(washEvent)
         player.setHeldItem(net.minecraft.util.EnumHand.MAIN_HAND, savedMain)
         val washedColor = com.tacz.legacy.common.item.GunPegboardItem.getColor(washStack)
         val cauldronLevel = world.getBlockState(cauldronPos).getValue(net.minecraft.block.BlockCauldron.LEVEL)
@@ -1413,7 +1413,7 @@ internal object FocusedSmokeRuntime {
         }
     }
 
-    /** 转角拆开时折面上的物品掉落、展示柜拆掉时掉在正面、潜行把弹药盒倒进储存箱、漏斗抽取、制作产物掉在脚下 */
+    /** 转角拆开时折面上的物品掉落、展示柜拆掉时掉在正面、潜行把弹药盒倒进储存箱、漏斗抽取、投射物命中标靶、制作产物掉在脚下 */
     private fun testBlockDrops(
         player: net.minecraft.entity.player.EntityPlayerMP,
         world: net.minecraft.world.WorldServer,
@@ -1453,6 +1453,24 @@ internal object FocusedSmokeRuntime {
         net.minecraft.tileentity.TileEntityHopper.pullItems(hopper)
         val pulled = (0 until hopper.sizeInventory).sumOf { hopper.getStackInSlot(it).count }
 
+        // 雪球和箭从正面命中标靶的上半格：标靶倒下；从背面命中没有反应
+        val target = com.tacz.legacy.common.block.LegacyBlocks.TARGET
+        val targetPos = player.position.up(20)
+        fun targetFalls(projectile: net.minecraft.entity.Entity, fromFront: Boolean): Boolean {
+            target.onBlockPlacedBy(world, targetPos, target.defaultState.withProperty(com.tacz.legacy.common.block.LegacyTallBlock.FACING, net.minecraft.util.EnumFacing.NORTH)
+                .also { world.setBlockState(targetPos, it) }, player, ItemStack.EMPTY)
+            val side = if (fromFront) 1.0 else -1.0
+            projectile.setPosition(targetPos.x + 0.5, targetPos.y + 1.3, targetPos.z + 0.5 + side)
+            projectile.motionZ = -2.0 * side
+            projectile.onUpdate()
+            val fallen = !world.getBlockState(targetPos).getValue(com.tacz.legacy.common.block.LegacyTargetBlock.STAND)
+            world.setBlockToAir(targetPos)
+            return fallen
+        }
+        val snowballHit = targetFalls(net.minecraft.entity.projectile.EntitySnowball(world), fromFront = true)
+        val arrowHit = targetFalls(net.minecraft.entity.projectile.EntityTippedArrow(world), fromFront = true)
+        val backIgnored = !targetFalls(net.minecraft.entity.projectile.EntitySnowball(world), fromFront = false)
+
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val recipe = com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.recipes(snapshot).values
             .first { it.result.item is com.tacz.legacy.api.item.IAmmo && it.result.count > it.result.maxStackSize }
@@ -1464,8 +1482,10 @@ internal object FocusedSmokeRuntime {
         com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime.craft(player, table, recipe.id)
         val craftedStacks = crafted().map { it.count }
         log("BLOCK_DROPS_TEST cornerDropped=$cornerDropped mainKept=$mainKept caseDropped=$caseDropped unloaded=$unloaded pulled=$pulled " +
+            "snowballHit=$snowballHit arrowHit=$arrowHit backIgnored=$backIgnored " +
             "crafted=$craftedStacks of ${recipe.result.count} limit=${recipe.result.maxStackSize}")
         if (cornerDropped != 1 || !mainKept || caseDropped != 2 || unloaded != 7L || pulled != 1 ||
+            !snowballHit || !arrowHit || !backIgnored ||
             craftedStacks.sum() - craftedBefore != recipe.result.count || craftedStacks.any { it > recipe.result.maxStackSize }
         ) {
             markFailure("block_drops")

@@ -4,7 +4,7 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.block.entity.LegacyBlockEntities
 import com.tacz.legacy.common.config.ServerConfigSync
 import com.tacz.legacy.common.crafting.AmmoStorageRecipeRegisterer
-import com.tacz.legacy.common.event.GunDisplayCaseEvents
+import com.tacz.legacy.common.event.BlockInteractionEvents
 import com.tacz.legacy.common.event.LegacyMissingMappingHandler
 import com.tacz.legacy.common.event.PreventGunLeftClickHandler
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
@@ -29,7 +29,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(SoundRegisterer)
         MinecraftForge.EVENT_BUS.register(LegacyMissingMappingHandler)
         MinecraftForge.EVENT_BUS.register(PreventGunLeftClickHandler)
-        MinecraftForge.EVENT_BUS.register(GunDisplayCaseEvents)
+        MinecraftForge.EVENT_BUS.register(BlockInteractionEvents)
         MinecraftForge.EVENT_BUS.register(AmmoStorageRecipeRegisterer)
         MinecraftForge.EVENT_BUS.register(ShooterTickHandler)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.event.BulletKnockbackHandler)

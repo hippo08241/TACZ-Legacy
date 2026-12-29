@@ -5,17 +5,23 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.block.DisplayGridBlock
 import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
+import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.item.GunPegboardItem
 import net.minecraft.block.BlockCauldron
 import net.minecraft.stats.StatList
 import net.minecraft.util.EnumActionResult
 import net.minecraft.util.EnumHand
+import net.minecraft.util.math.RayTraceResult
+import net.minecraftforge.event.entity.ProjectileImpactEvent
 import net.minecraftforge.event.entity.player.PlayerInteractEvent
 import net.minecraftforge.fml.common.eventhandler.Event
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
 
-/** 展示柜/洞洞板左键取出物品（上游 GunDisplayCaseInteractionEvent / GunPegboardInteractionEvent）。客户端与服务端都取消破坏，实际取出只在服务端执行。 */
-internal object GunDisplayCaseEvents {
+/**
+ * 方块自身的回调处理不到的交互：展示柜和洞洞板左键取出物品（上游 GunDisplayCaseInteractionEvent /
+ * GunPegboardInteractionEvent，客户端与服务端都取消破坏，实际取出只在服务端执行）、潜行右键、投射物命中标靶。
+ */
+internal object BlockInteractionEvents {
     @SubscribeEvent
     fun onLeftClickBlock(event: PlayerInteractEvent.LeftClickBlock) {
         val player = event.entityPlayer ?: return
@@ -52,6 +58,18 @@ internal object GunDisplayCaseEvents {
         if (handledByBlock) {
             event.useBlock = Event.Result.ALLOW
         }
+    }
+
+    /** 箭、雪球、鸡蛋等投射物命中标靶（子弹由 EntityKineticBullet 处理，不会发出这个事件） */
+    @SubscribeEvent
+    fun onProjectileImpact(event: ProjectileImpactEvent) {
+        val hit = event.rayTraceResult ?: return
+        if (hit.typeOfHit != RayTraceResult.Type.BLOCK) {
+            return
+        }
+        val world = event.entity.world
+        val state = world.getBlockState(hit.blockPos)
+        (state.block as? LegacyTargetBlock)?.onProjectileHit(world, hit.blockPos, state, hit)
     }
 
     /** 拿着染色洞洞板右键有水的炼药锅：洗掉颜色并消耗一格水（与原版皮革盔甲相同） */

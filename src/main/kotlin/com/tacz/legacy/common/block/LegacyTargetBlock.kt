@@ -13,7 +13,6 @@ import net.minecraft.block.state.BlockStateContainer
 import net.minecraft.block.state.IBlockState
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
-import net.minecraft.entity.projectile.EntityArrow
 import net.minecraft.item.ItemStack
 import net.minecraft.tileentity.TileEntity
 import net.minecraft.util.EnumFacing
@@ -63,7 +62,7 @@ internal class LegacyTargetBlock(path: String) : LegacyTallBlock(path, Material.
 
     // ---------------- 命中 ----------------
 
-    /** 子弹或箭命中。只有打在正面、并且标靶立着时有效 */
+    /** 子弹、箭或其他投射物命中。只有打在正面、并且标靶立着时有效 */
     internal fun onProjectileHit(world: World, pos: BlockPos, state: IBlockState, hit: RayTraceResult): Boolean {
         if (world.isRemote || !state.getValue(STAND) || hit.sideHit.opposite != state.getValue(FACING)) {
             return false
@@ -77,20 +76,6 @@ internal class LegacyTargetBlock(path: String) : LegacyTallBlock(path, Material.
         val volume = (LegacyConfigManager.common.targetSoundDistance / 16.0f).coerceAtLeast(0.0f)
         world.playSound(null, lower, LegacySoundEvents.TARGET_BLOCK_HIT, SoundCategory.BLOCKS, volume, world.rand.nextFloat() * 0.1f + 0.9f)
         return true
-    }
-
-    /** 1.12 只有箭会在命中时回调方块；箭只是经过这一格时也会回调，所以要再确认弹道真的碰到标靶 */
-    override fun onEntityCollision(worldIn: World, pos: BlockPos, state: IBlockState, entityIn: Entity) {
-        if (worldIn.isRemote || entityIn !is EntityArrow || !state.getValue(STAND)) {
-            return
-        }
-        val direction = Vec3d(entityIn.motionX, entityIn.motionY, entityIn.motionZ)
-        if (direction.lengthSquared() < 1.0e-4) {
-            return
-        }
-        val position = entityIn.positionVector
-        val hit = collisionRayTrace(state, worldIn, pos, position.subtract(direction), position.add(direction)) ?: return
-        onProjectileHit(worldIn, pos, state, hit)
     }
 
     override fun updateTick(worldIn: World, pos: BlockPos, state: IBlockState, rand: Random) {
