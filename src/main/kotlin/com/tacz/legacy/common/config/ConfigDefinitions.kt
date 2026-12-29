@@ -137,7 +137,7 @@ internal object ConfigDefinitions {
         ),
         BooleanOption(
             "EnablePlayerAnimation", "render",
-            "Play full-body third person animations while holding a gun, as the original does with the PlayerAnimator mod installed. Disable this to use the simple arm pose, or if another player animation mod conflicts.",
+            "true: full-body third person gun animations, the same as the original with the PlayerAnimator mod installed. false: the simple arm pose, the same as the original without PlayerAnimator. Disable this if another player animation mod conflicts.",
             ClientConfigValues::enablePlayerAnimation,
         ),
         BooleanOption(

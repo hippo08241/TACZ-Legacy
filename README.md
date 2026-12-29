@@ -102,7 +102,8 @@ table.removeAll()
 | GregTech CEu / Lumenized | 발광 효과 |
 
 3인칭 총 동작에 쓰는 PlayerAnimator는 필요한 부분이 이미 들어 있어 따로 설치하지 않아도 됩니다.
-다른 플레이어 동작 모드와 충돌하면 클라이언트 설정에서 "3인칭 플레이어 동작"을 끄세요.
+설정 화면의 렌더링 분류에서 "PlayerAnimator 3인칭 동작"(`tacz-client.cfg`의 `EnablePlayerAnimation`)을 끄면 PlayerAnimator를
+설치하지 않은 원작과 같은 자세가 됩니다. 다른 플레이어 동작 모드와 충돌할 때도 끄세요.
 
 ---
 

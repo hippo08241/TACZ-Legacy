@@ -448,5 +448,5 @@ config.tacz.common.gun.default_gun_sound_neutral_mob_anger_distance=枪声激怒
 config.tacz.common.gun.default_gun_sound_neutral_mob_anger_distance.desc=开火枪声激怒中立敌对生物的默认范围（格），最大 64
 config.tacz.common.gun.default_gun_sound_hostile_mob_anger_distance=枪声吸引敌对生物范围
 config.tacz.common.gun.default_gun_sound_hostile_mob_anger_distance.desc=开火枪声吸引敌对生物的默认范围（格），最大 64
-config.tacz.client.render.player_animation=第三人称玩家动作
-config.tacz.client.render.player_animation.desc=持枪时播放全身动作，与原作安装 PlayerAnimator 时相同。关闭后只使用简单的持枪手势；与其他玩家动作模组冲突时请关闭。
+config.tacz.client.render.player_animation=PlayerAnimator 第三人称动作
+config.tacz.client.render.player_animation.desc=开启：使用全身持枪动作，与安装了 PlayerAnimator 的原作相同。关闭：只使用简单的持枪手势，与没有安装 PlayerAnimator 的原作相同。与其他玩家动作模组冲突时请关闭。
