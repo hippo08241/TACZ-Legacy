@@ -8,6 +8,7 @@ import com.tacz.legacy.client.gameplay.AimSensitivityHooks;
 import com.tacz.legacy.client.renderer.other.GunHurtBobTweak;
 import com.tacz.legacy.client.event.FirstPersonFovHooks;
 import com.tacz.legacy.common.config.LegacyConfigManager;
+import com.tacz.legacy.integration.optifine.DeferredScopeLens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.renderer.EntityRenderer;
@@ -36,6 +37,12 @@ public abstract class EntityRendererMixin {
     @Inject(method = "getFOVModifier", at = @At("HEAD"))
     private void tacz$trackRenderType(float partialTicks, boolean useFOVSetting, CallbackInfoReturnable<Float> cir) {
         tacz$renderingHand = !useFOVSetting;
+    }
+
+    /** 光影包合成完毕、HUD 之前 */
+    @Inject(method = "renderWorld", at = @At("RETURN"))
+    private void tacz$drawDeferredScopeLenses(float partialTicks, long finishTimeNano, CallbackInfo ci) {
+        DeferredScopeLens.flush();
     }
 
     @Inject(method = "applyBobbing", at = @At("HEAD"), cancellable = true)

@@ -17,7 +17,7 @@ class OptifineCompatTest {
 
     @Test
     fun `reads the shadow flag from the first class that exists`() {
-        val field = OptifineCompat.findShadowPass(arrayOf("missing.Shaders", FakeShaders::class.java.name), "isShadowPass")
+        val field = OptifineCompat.findFlag(arrayOf("missing.Shaders", FakeShaders::class.java.name), "isShadowPass")
         listOf(true, false).forEach { shadow ->
             FakeShaders.isShadowPass = shadow
             assertEquals(shadow, OptifineCompat.isTrue(field))
@@ -26,8 +26,8 @@ class OptifineCompatTest {
 
     @Test
     fun `without OptiFine nothing counts as a shadow pass`() {
-        assertNull(OptifineCompat.findShadowPass(arrayOf("missing.Shaders"), "isShadowPass"))
-        assertNull(OptifineCompat.findShadowPass(arrayOf(FakeShaders::class.java.name), "wrongType"))
+        assertNull(OptifineCompat.findFlag(arrayOf("missing.Shaders"), "isShadowPass"))
+        assertNull(OptifineCompat.findFlag(arrayOf(FakeShaders::class.java.name), "wrongType"))
         assertFalse(OptifineCompat.isRenderShadow())
     }
 }

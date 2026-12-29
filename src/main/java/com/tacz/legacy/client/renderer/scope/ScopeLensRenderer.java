@@ -2,6 +2,7 @@ package com.tacz.legacy.client.renderer.scope;
 
 import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
+import com.tacz.legacy.client.util.SceneFramebuffer;
 import com.tacz.legacy.common.config.LegacyConfigManager;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
@@ -70,7 +71,8 @@ public final class ScopeLensRenderer {
      * @return 是否已处理
      */
     public static boolean apply(ScopeLensConfig config, float[] bounds, int stencil) {
-        if (config == null || bounds == null || !LegacyConfigManager.isScopeLensEnabledForJava()) {
+        // 光影包的多缓冲目标不能就地处理，见 DeferredScopeLens
+        if (config == null || bounds == null || !LegacyConfigManager.isScopeLensEnabledForJava() || !SceneFramebuffer.isMainBound()) {
             return false;
         }
         if (bounds[2] - bounds[0] <= 1.0e-5f || bounds[3] - bounds[1] <= 1.0e-5f) {

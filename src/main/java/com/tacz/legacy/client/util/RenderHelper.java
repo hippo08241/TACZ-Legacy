@@ -30,9 +30,9 @@ public final class RenderHelper {
         if (minecraft == null) {
             return false;
         }
-        Framebuffer framebuffer = minecraft.getFramebuffer();
-        // 帧缓冲不可用或未带模板缓冲时不要在渲染中途重建帧缓冲，直接放弃模板遮罩
-        if (framebuffer == null || !framebuffer.isStencilEnabled()) {
+        // 当前帧缓冲不带模板缓冲时不要在渲染中途重建帧缓冲，直接放弃模板遮罩。
+        // 光影包的帧缓冲由 OptifineShaderPack 在每帧开头补上模板
+        if (!SceneFramebuffer.hasStencil()) {
             return false;
         }
         GL11.glEnable(GL11.GL_STENCIL_TEST);

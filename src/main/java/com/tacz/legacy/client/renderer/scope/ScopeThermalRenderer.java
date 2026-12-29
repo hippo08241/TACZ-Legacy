@@ -8,6 +8,7 @@ import com.tacz.legacy.client.gameplay.ClientAimingProgress;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
+import com.tacz.legacy.client.util.SceneFramebuffer;
 import com.tacz.legacy.common.config.LegacyConfigManager;
 import com.tacz.legacy.common.config.ThermalImagingConfigRead;
 import net.minecraft.client.Minecraft;
@@ -233,10 +234,16 @@ public final class ScopeThermalRenderer {
         CLEAR_COLOR.clear();
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, CLEAR_COLOR);
 
+        int sceneFramebuffer = SceneFramebuffer.bound();
+        int sceneDepthTexture = SceneFramebuffer.isMainBound() ? 0 : SceneFramebuffer.depthTexture();
         OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
-        // 借用场景深度：只做深度测试，不写入
-        OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT,
-                OpenGlHelper.GL_RENDERBUFFER, main.depthBuffer);
+        // 借用场景深度：只做深度测试，不写入。使用光影包时场景深度在它自己的深度纹理里
+        if (sceneDepthTexture != 0) {
+            OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, sceneDepthTexture, 0);
+        } else {
+            OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT,
+                    OpenGlHelper.GL_RENDERBUFFER, main.depthBuffer);
+        }
         try {
             if (OpenGlHelper.glCheckFramebufferStatus(OpenGlHelper.GL_FRAMEBUFFER) != OpenGlHelper.GL_FRAMEBUFFER_COMPLETE) {
                 return false;
@@ -269,7 +276,7 @@ public final class ScopeThermalRenderer {
             GL20.glUseProgram(previousProgram);
             OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT,
                     OpenGlHelper.GL_RENDERBUFFER, 0);
-            main.bindFramebuffer(false);
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, sceneFramebuffer);
             GL11.glClearColor(CLEAR_COLOR.get(0), CLEAR_COLOR.get(1), CLEAR_COLOR.get(2), CLEAR_COLOR.get(3));
             GlStateManager.doPolygonOffset(offsetFactor, offsetUnits);
             if (polygonOffset) GlStateManager.enablePolygonOffset(); else GlStateManager.disablePolygonOffset();

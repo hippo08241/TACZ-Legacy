@@ -15,6 +15,8 @@ import com.tacz.legacy.client.model.functional.TextShowRender;
 import com.tacz.legacy.client.renderer.scope.ScopeLensRenderer;
 import com.tacz.legacy.client.resource.pojo.display.attachment.ScopeLensConfig;
 import com.tacz.legacy.client.util.RenderHelper;
+import com.tacz.legacy.client.util.WhiteTexture;
+import com.tacz.legacy.integration.optifine.DeferredScopeLens;
 import com.tacz.legacy.client.resource.pojo.display.gun.TextShow;
 import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO;
 import com.tacz.legacy.client.resource.pojo.model.BedrockVersion;
@@ -406,8 +408,9 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_INVERT);
         GlStateManager.colorMask(false, false, false, false);
         GlStateManager.depthMask(false);
-        // 绘制纯色圆盘时关闭纹理，避免采样到透明像素被 alpha 测试丢弃而无法写入模板
-        GlStateManager.disableTexture2D();
+        // 绘制纯色圆盘时换成白色纹理，避免采样到透明像素被 alpha 测试丢弃而无法写入模板
+        int scopeTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        WhiteTexture.bind();
 
         float radius = 80.0f * scopeViewRadiusModifier * resolveCurrentAimingProgress();
         for (int i = 0; i < ocularNodePaths.size(); i++) {
@@ -428,7 +431,7 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             }
             tessellator.draw();
         }
-        GlStateManager.enableTexture2D();
+        GlStateManager.bindTexture(scopeTexture);
 
         GlStateManager.depthMask(true);
         GlStateManager.colorMask(true, true, true, true);
@@ -447,6 +450,11 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             // 镜片后处理（上游 1.2.0）：只处理已透视的区域，分划随后照常绘制，不受畸变/着色影响
             if (radius > 0.001f && scopeLens != null) {
                 float[] lensBounds = computeLensBounds(ocularNodePaths.get(i));
+                List<BedrockPart> division = divisionNodePaths.get(i);
+                if (DeferredScopeLens.capture(scopeLens, lensBounds, i + 1, () -> renderDivision(division))) {
+                    logFocusedSmokeLens(i, lensBounds, true, radius);
+                    continue;
+                }
                 boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds, i + 1);
                 logFocusedSmokeLens(i, lensBounds, applied, radius);
             }

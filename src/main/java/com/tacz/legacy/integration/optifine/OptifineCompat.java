@@ -9,13 +9,24 @@ import java.lang.reflect.Field;
 public final class OptifineCompat {
     /** 新旧两种包名：HD_U_F 之后 / 之前 */
     private static final String[] SHADERS_CLASSES = {"net.optifine.shaders.Shaders", "shadersmod.client.Shaders"};
-    private static final Field SHADOW_PASS = findShadowPass(SHADERS_CLASSES, "isShadowPass");
+    private static final Field SHADOW_PASS = findFlag(SHADERS_CLASSES, "isShadowPass");
+    private static final Field SHADER_PACK_LOADED = findFlag(SHADERS_CLASSES, "shaderPackLoaded");
 
     private OptifineCompat() {
     }
 
     public static boolean isRenderShadow() {
         return isTrue(SHADOW_PASS);
+    }
+
+    /** 装有带光影功能的 OptiFine */
+    public static boolean isPresent() {
+        return SHADER_PACK_LOADED != null;
+    }
+
+    /** 正在使用光影包 */
+    public static boolean isShaderPackLoaded() {
+        return isTrue(SHADER_PACK_LOADED);
     }
 
     static boolean isTrue(Field field) {
@@ -26,7 +37,7 @@ public final class OptifineCompat {
         }
     }
 
-    static Field findShadowPass(String[] classNames, String fieldName) {
+    static Field findFlag(String[] classNames, String fieldName) {
         for (String className : classNames) {
             try {
                 Field field = Class.forName(className, false, OptifineCompat.class.getClassLoader()).getField(fieldName);
