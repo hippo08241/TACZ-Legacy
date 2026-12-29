@@ -26,6 +26,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.fml.relauncher.SideOnly
 import org.lwjgl.input.Mouse
+import java.awt.Rectangle
 import java.util.IdentityHashMap
 
 /**
@@ -72,6 +73,10 @@ internal object CreativePackSidebar {
             event.isCanceled = true
         }
     }
+
+    /** [screen] 上正在显示的筛选按钮所占的位置 */
+    fun occupiedAreas(screen: GuiContainerCreative): List<Rectangle> =
+        active?.takeIf { it.screen === screen }?.buttons.orEmpty().filter { it.visible }.map { Rectangle(it.x, it.y, it.width, it.height) }
 
     private var active: Sidebar? = null
 

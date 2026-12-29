@@ -35,6 +35,7 @@ import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.item.AttachmentVariants
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.SlotAdapters
+import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.integration.jei.JeiParityScene
 import net.minecraft.block.Block
 import net.minecraft.block.state.IBlockState
@@ -228,6 +229,11 @@ internal object GuiParityCapture {
             add(Step("jei_q_gun_attachment", 800) { JeiParityScene.showQuery(gun("m4a1", FireMode.AUTO, 0), "gun_attachment_query") })
             add(Step("jei_q_gun_ammo", 800) { JeiParityScene.showQuery(gun("m4a1", FireMode.AUTO, 0), "gun_ammo_query") })
             add(Step("jei_q_ammo", 800) { JeiParityScene.showQuery(ammo("556x45", 1), "ammo_query") })
+            add(Step("jei_creative", 1500) {
+                JeiParityScene.bookmark(TACZGunPackRuntimeRegistry.getSnapshot().guns.keys.map { gun(it.toString(), FireMode.SEMI, 0) })
+                mc.displayGuiScreen(null)
+                HarnessAccess.openCreative("tacz.guns.rifle")
+            })
             add(Step("jei_storage", 800) { JeiParityScene.showRecipes(ItemStack(LegacyItems.AMMO_STORAGE_GOLD)) })
         }
 

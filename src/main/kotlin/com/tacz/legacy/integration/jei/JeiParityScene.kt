@@ -27,5 +27,14 @@ internal object JeiParityScene {
         TACZLegacy.logger.error("[FocusedSmoke] JEI_CATEGORY_MISSING {}", category)
     }
 
+    /** 往书签里加满 [items]，用来检查书签列表是否避开创造模式的枪包筛选 */
+    fun bookmark(items: List<ItemStack>) {
+        val overlay = (Class.forName("mezz.jei.Internal").getMethod("getRuntime").invoke(null) as IJeiRuntime).bookmarkOverlay
+        val list = generateSequence<Class<*>>(overlay.javaClass) { it.superclass }.flatMap { it.declaredFields.asSequence() }
+            .first { it.type.simpleName == "BookmarkList" }.apply { isAccessible = true }.get(overlay)
+        val add = list.javaClass.methods.first { it.name == "add" && it.parameterCount == 1 }
+        items.forEach { add.invoke(list, it) }
+    }
+
     private const val MAX_CATEGORIES: Int = 16
 }

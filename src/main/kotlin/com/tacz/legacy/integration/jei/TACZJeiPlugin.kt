@@ -73,6 +73,7 @@ public class TACZJeiPlugin : IModPlugin {
 
     override fun register(registry: IModRegistry) {
         stackHelper = registry.jeiHelpers.stackHelper
+        registry.addAdvancedGuiHandlers(*JeiGuiAreas.handlers)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         categories.forEach { category ->
             shownRecipes[category.uid] = wrappers(category).also { registry.addRecipes(it, category.uid) }
