@@ -54,19 +54,7 @@ internal class GunSmithTableTileEntityRenderer : TileEntitySpecialRenderer<GunSm
         GlStateManager.rotate(resolveFacing(te).horizontalIndex * 90f, 0f, 1f, 0f)
 
         GlStateManager.enableLighting()
-        GlStateManager.enableRescaleNormal()
-        GlStateManager.enableBlend()
-        GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA,
-            GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE,
-            GlStateManager.DestFactor.ZERO,
-        )
-
-        model.render()
-
-        GlStateManager.disableBlend()
-        GlStateManager.disableRescaleNormal()
+        drawBlockEntityModel(model)
         GlStateManager.popMatrix()
     }
 

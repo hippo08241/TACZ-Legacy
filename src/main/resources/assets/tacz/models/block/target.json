@@ -1,3 +1,5 @@
 {
-  "parent": "tacz:block/steel_target"
+  "textures": {
+    "particle": "minecraft:blocks/planks_oak"
+  }
 }

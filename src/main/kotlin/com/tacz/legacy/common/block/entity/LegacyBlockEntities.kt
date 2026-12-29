@@ -4,7 +4,6 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import net.minecraft.item.ItemStack
 import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.tileentity.TileEntity
 import net.minecraft.util.ResourceLocation
@@ -72,61 +71,5 @@ internal class GunSmithTableTileEntity : TileEntity() {
 
     override fun onDataPacket(net: net.minecraft.network.NetworkManager, pkt: net.minecraft.network.play.server.SPacketUpdateTileEntity) {
         readFromNBT(pkt.nbtCompound)
-    }
-}
-
-internal class TargetTileEntity : TileEntity() {
-    internal var triggered: Boolean = false
-
-    internal fun trigger(): Unit {
-        triggered = true
-        markDirty()
-    }
-
-    internal fun reset(): Unit {
-        triggered = false
-        markDirty()
-    }
-
-    override fun readFromNBT(compound: NBTTagCompound): Unit {
-        super.readFromNBT(compound)
-        triggered = compound.getBoolean("Triggered")
-    }
-
-    override fun writeToNBT(compound: NBTTagCompound): NBTTagCompound {
-        val tag = super.writeToNBT(compound)
-        tag.setBoolean("Triggered", triggered)
-        return tag
-    }
-}
-
-internal class StatueTileEntity : TileEntity() {
-    internal var storedItem: ItemStack = ItemStack.EMPTY
-
-    internal fun store(stack: ItemStack): Unit {
-        storedItem = stack.copy()
-        markDirty()
-    }
-
-    internal fun clear(): Unit {
-        storedItem = ItemStack.EMPTY
-        markDirty()
-    }
-
-    override fun readFromNBT(compound: NBTTagCompound): Unit {
-        super.readFromNBT(compound)
-        storedItem = if (compound.hasKey("StoredItem")) {
-            ItemStack(compound.getCompoundTag("StoredItem"))
-        } else {
-            ItemStack.EMPTY
-        }
-    }
-
-    override fun writeToNBT(compound: NBTTagCompound): NBTTagCompound {
-        val tag = super.writeToNBT(compound)
-        if (!storedItem.isEmpty) {
-            tag.setTag("StoredItem", storedItem.writeToNBT(NBTTagCompound()))
-        }
-        return tag
     }
 }

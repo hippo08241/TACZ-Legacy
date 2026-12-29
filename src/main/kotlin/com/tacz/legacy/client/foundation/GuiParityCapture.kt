@@ -9,9 +9,14 @@ import com.tacz.legacy.client.event.LegacyHitFeedbackState
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.gui.RecipeViewerHooks
+import com.tacz.legacy.api.entity.IGunOperator
+import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
 import com.tacz.legacy.common.block.LegacyBlocks
+import com.tacz.legacy.common.block.LegacyTallBlock
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
+import com.tacz.legacy.common.block.entity.StatueTileEntity
+import com.tacz.legacy.common.entity.TargetMinecartEntity
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.gui.LegacyGuiIds
@@ -20,6 +25,7 @@ import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.SlotAdapters
 import com.tacz.legacy.integration.jei.JeiParityScene
 import net.minecraft.block.Block
+import net.minecraft.block.state.IBlockState
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
 import net.minecraft.client.gui.GuiScreen
@@ -34,6 +40,7 @@ import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Blocks
 import net.minecraft.item.ItemStack
 import net.minecraft.tileentity.TileEntityChest
+import net.minecraft.util.EnumFacing
 import net.minecraft.util.EnumHand
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.ScreenShotHelper
@@ -221,6 +228,13 @@ internal object GuiParityCapture {
         aim("iron", riser("ak47", "", ""))
         silent(300) { aiming = false }
 
+        silent(1500) { mc.displayGuiScreen(null); worldScene() }
+        add(Step("world_blocks", 1500, fill = false) { mc.gameSettings.hideGUI = true; look(10f) })
+        add(Step("world_cart", 700, fill = false) { mc.player.rotationYaw = 222f })
+        add(Step("world_target", 700, fill = false) { mc.gameSettings.hideGUI = false; look(4.3f) })
+        add(Step("world_target_hit", 700, fill = false) { LegacyClientShootCoordinator.attemptShoot(mc.player, IGunOperator.fromLivingEntity(mc.player)) })
+        add(Step("world_target_reset", 5500, fill = false))
+
         add(Step("creative_rifle", 1200) { mc.player.closeScreen(); openCreative("tacz.guns.rifle") })
         add(Step("creative_ammo", 800) { openCreative("tacz.ammo") })
         add(Step("creative_other", 800) { openCreative("tacz.other") })
@@ -360,6 +374,36 @@ internal object GuiParityCapture {
             repeat(1 shl i) { storage.insert(ammo(path, 1).apply { count = maxStackSize }, false) }
         }
         player.openGui(TACZLegacy, LegacyGuiIds.AMMO_STORAGE, player.world, pos.x, pos.y, pos.z)
+    }
+
+    private fun look(pitch: Float) {
+        mc.player.rotationYaw = 180f
+        mc.player.rotationPitch = pitch
+    }
+
+    /** 正前方一排：雕像、制作台、标靶（旁边是红石灯）、命名过的标靶、靶车 */
+    private fun worldScene() {
+        hold(gun("ak47", FireMode.SEMI, 30))
+        server { player ->
+            val world = player.world
+            val origin = BlockPos(player)
+            player.connection.setPlayerLocation(origin.x + 0.5, origin.y.toDouble(), origin.z + 0.5, 180f, 0f)
+            val row = origin.north(4)
+            BlockPos.getAllInBox(row.add(-6, 0, -1), row.add(6, 4, 3)).forEach { world.setBlockState(it, Blocks.AIR.defaultState, 2) }
+            fun place(pos: BlockPos, state: IBlockState, stack: ItemStack) {
+                world.setBlockState(pos, state)
+                state.block.onBlockPlacedBy(world, pos, state, player, stack)
+            }
+            val target = LegacyBlocks.TARGET.defaultState.withProperty(LegacyTallBlock.FACING, EnumFacing.NORTH)
+            place(row.add(-4, 0, 0), LegacyBlocks.STATUE.defaultState.withProperty(LegacyTallBlock.FACING, EnumFacing.SOUTH), ItemStack.EMPTY)
+            (world.getTileEntity(row.add(-4, 0, 0)) as StatueTileEntity).setGun(gun("ak47", FireMode.SEMI, 30), world.getBlockState(row.add(-4, 0, 0)))
+            place(row.add(-2, 0, 0), LegacyBlocks.GUN_SMITH_TABLE.defaultState.withProperty(LegacyTallBlock.FACING, EnumFacing.NORTH), ItemStack.EMPTY)
+            place(row, target, ItemStack.EMPTY)
+            world.setBlockState(row.east(), Blocks.REDSTONE_LAMP.defaultState)
+            place(row.add(3, 0, 0), target, ItemStack(LegacyItems.TARGET).setStackDisplayName("Tester"))
+            world.setBlockState(row.add(4, 0, 1), Blocks.RAIL.defaultState)
+            world.spawnEntity(TargetMinecartEntity(world, row.x + 4.5, row.y + 0.0625, row.z + 1.5).apply { customNameTag = "jeb_" })
+        }
     }
 
     private fun openBonusChest() = server { player ->

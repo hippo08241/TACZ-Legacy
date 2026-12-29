@@ -3,9 +3,13 @@ package com.tacz.legacy.client.registry
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.common.block.LegacyBlocks
+import com.tacz.legacy.common.block.LegacyTallBlock
+import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.item.AmmoBoxItem
 import com.tacz.legacy.common.item.LegacyItems
 import net.minecraft.client.renderer.block.model.ModelResourceLocation
+import net.minecraft.client.renderer.block.statemap.StateMap
 import net.minecraft.client.renderer.color.IItemColor
 import net.minecraft.item.IItemPropertyGetter
 import net.minecraft.item.Item
@@ -38,6 +42,9 @@ internal object ModelRegisterer {
     @SubscribeEvent
     internal fun onModelRegister(event: ModelRegistryEvent): Unit {
         LegacyItems.allItems.forEach(::registerInventoryModel)
+        // 标靶和雕像由 TileEntity 渲染，方块模型只提供破坏粒子的贴图
+        ModelLoader.setCustomStateMapper(LegacyBlocks.TARGET, StateMap.Builder().ignore(LegacyTallBlock.FACING, LegacyTallBlock.HALF, LegacyTargetBlock.STAND).build())
+        ModelLoader.setCustomStateMapper(LegacyBlocks.STATUE, StateMap.Builder().ignore(LegacyTallBlock.FACING, LegacyTallBlock.HALF).build())
     }
 
     @SubscribeEvent

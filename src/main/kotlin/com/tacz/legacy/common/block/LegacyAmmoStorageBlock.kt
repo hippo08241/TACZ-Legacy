@@ -42,8 +42,9 @@ import net.minecraft.world.World
  */
 internal class LegacyAmmoStorageBlock(path: String, internal val capacityStacks: Int) : LegacyBaseBlock(path, Material.IRON, SoundType.METAL) {
     init {
-        setHardness(5.0f)
-        setResistance(6.0f)
+        setHardness(2.0f)
+        // 新版本的爆炸抗性 2.0
+        setResistance(10.0f / 3.0f)
         defaultState = blockState.baseState.withProperty(FACING, EnumFacing.NORTH)
     }
 

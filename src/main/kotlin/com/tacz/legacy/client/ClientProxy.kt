@@ -19,6 +19,9 @@ import com.tacz.legacy.client.particle.LegacyParticleFactoryRegistry
 import com.tacz.legacy.client.registry.ModelRegisterer
 import com.tacz.legacy.client.renderer.block.DisplayGridRenderer
 import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
+import com.tacz.legacy.client.renderer.block.StatueRenderer
+import com.tacz.legacy.client.renderer.block.TargetMinecartRenderer
+import com.tacz.legacy.client.renderer.block.TargetRenderer
 import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
 import com.tacz.legacy.client.renderer.entity.RenderKineticBullet
 import com.tacz.legacy.client.renderer.item.TACZAmmoItemRenderer
@@ -33,7 +36,10 @@ import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
 import com.tacz.legacy.common.block.entity.GunDisplayCaseTileEntity
 import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
+import com.tacz.legacy.common.block.entity.StatueTileEntity
+import com.tacz.legacy.common.block.entity.TargetTileEntity
 import com.tacz.legacy.common.entity.EntityKineticBullet
+import com.tacz.legacy.common.entity.TargetMinecartEntity
 import com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier
 import com.tacz.legacy.common.entity.shooter.SprintAttemptNotifier
 import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
@@ -91,6 +97,7 @@ internal class ClientProxy : CommonProxy() {
             EntityKineticBullet::class.java,
             IRenderFactory { manager -> RenderKineticBullet(manager) },
         )
+        RenderingRegistry.registerEntityRenderingHandler(TargetMinecartEntity::class.java, IRenderFactory { manager -> TargetMinecartRenderer(manager) })
     }
 
     override fun init(): Unit {
@@ -123,6 +130,8 @@ internal class ClientProxy : CommonProxy() {
 
         // World-space TESR for gun smith table / workbench blocks
         ClientRegistry.bindTileEntitySpecialRenderer(GunSmithTableTileEntity::class.java, GunSmithTableTileEntityRenderer())
+        ClientRegistry.bindTileEntitySpecialRenderer(TargetTileEntity::class.java, TargetRenderer())
+        ClientRegistry.bindTileEntitySpecialRenderer(StatueTileEntity::class.java, StatueRenderer())
         ClientRegistry.bindTileEntitySpecialRenderer(
             GunDisplayCaseTileEntity::class.java,
             DisplayGridRenderer(),

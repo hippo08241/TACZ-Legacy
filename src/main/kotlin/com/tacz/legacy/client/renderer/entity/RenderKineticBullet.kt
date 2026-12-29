@@ -1,16 +1,11 @@
 package com.tacz.legacy.client.renderer.entity
 
-import com.google.gson.GsonBuilder
-import com.google.gson.stream.JsonReader
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.client.resource.InternalBedrockModels
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.model.BedrockAmmoModel
-import com.tacz.legacy.client.model.bedrock.BedrockModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
-import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO
-import com.tacz.legacy.client.resource.pojo.model.BedrockVersion
-import com.tacz.legacy.client.resource.pojo.model.CubesItem
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -34,10 +29,8 @@ import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 import org.lwjgl.opengl.GL11
-import java.io.StringReader
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
-import java.nio.charset.StandardCharsets
 import java.util.LinkedHashMap
 import org.lwjgl.BufferUtils
 import kotlin.math.max
@@ -61,12 +54,7 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
         private val tracerDebugProjectionLogged = HashSet<Int>()
         private val tracerDebugFirstPersonLatchLogged = HashSet<Int>()
         private val tracerDebugRotationCompareLogged = HashSet<Int>()
-        private val internalModelGson = GsonBuilder()
-            .registerTypeAdapter(CubesItem::class.java, CubesItem.Deserializer())
-            .create()
         private val defaultTracerTexture = ResourceLocation(TACZLegacy.MOD_ID, "textures/entity/basic_bullet.png")
-        private var defaultTracerModel: BedrockModel? = null
-        private var defaultTracerModelResolved = false
         private val tracerModelViewBuffer: FloatBuffer = BufferUtils.createFloatBuffer(16)
         private val tracerProjectionBuffer: FloatBuffer = BufferUtils.createFloatBuffer(16)
         private val tracerViewportBuffer: IntBuffer = BufferUtils.createIntBuffer(16)
@@ -414,7 +402,7 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
     }
 
     private fun drawTracerModel(red: Float, green: Float, blue: Float): Boolean {
-        val tracerModel = resolveDefaultTracerModel() ?: return false
+        val tracerModel = InternalBedrockModels.get("basic_bullet") ?: return false
         val mc = Minecraft.getMinecraft()
         mc.textureManager.bindTexture(defaultTracerTexture)
         GlStateManager.enableTexture2D()
@@ -431,34 +419,6 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
         GlStateManager.enableCull()
         GlStateManager.enableLighting()
         return true
-    }
-
-    private fun resolveDefaultTracerModel(): BedrockModel? {
-        if (defaultTracerModelResolved) {
-            return defaultTracerModel
-        }
-        defaultTracerModelResolved = true
-        val resourcePath = "assets/${TACZLegacy.MOD_ID}/models/bedrock/basic_bullet.json"
-        val json = RenderKineticBullet::class.java.classLoader
-            .getResourceAsStream(resourcePath)
-            ?.bufferedReader(StandardCharsets.UTF_8)
-            ?.use { it.readText() }
-        if (json == null) {
-            TACZLegacy.logger.warn("[RenderKineticBullet] Failed to open bundled tracer model: {}", resourcePath)
-            return null
-        }
-        return runCatching {
-            val reader = JsonReader(StringReader(json))
-            reader.isLenient = true
-            val pojo = internalModelGson.fromJson<BedrockModelPOJO>(reader, BedrockModelPOJO::class.java)
-            val version = BedrockVersion.fromPojo(pojo)
-                ?: error("unknown bedrock format version ${pojo.formatVersion}")
-            BedrockModel(pojo, version)
-        }.onFailure { error ->
-            TACZLegacy.logger.warn("[RenderKineticBullet] Failed to parse bundled tracer model: {}", error.message)
-        }.getOrNull().also {
-            defaultTracerModel = it
-        }
     }
 
     private fun drawTracerBeam(red: Float, green: Float, blue: Float) {

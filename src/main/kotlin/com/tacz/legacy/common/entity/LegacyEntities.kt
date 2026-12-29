@@ -7,6 +7,7 @@ import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.event.GunDamageSourcePart
 import com.tacz.legacy.api.event.EntityKillByGunEvent
 import com.tacz.legacy.client.particle.LegacyBulletClientEffects
+import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.resource.BulletCombatData
 import com.tacz.legacy.common.resource.DistanceDamagePoint
@@ -53,6 +54,9 @@ import org.joml.Vector3d
 import org.joml.Vector3f
 import kotlin.math.max
 import kotlin.math.sqrt
+import net.minecraft.util.EnumHand
+import net.minecraft.util.text.TextComponentTranslation
+import java.util.Locale
 
 internal object LegacyEntities {
     internal val BULLET: EntityEntry = EntityEntryBuilder.create<EntityKineticBullet>()
@@ -400,7 +404,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 }
                 // DestroyGlass：击碎 DestroyBlocks 里的方块（不掉落），子弹仍然停在这里
                 val destroyed = tryBreakFragileBlock(blockPos, state)
-                (state.block as? LegacyTargetBlock)?.onBulletHit(world, blockPos, state)
+                hitTarget(state, result, hitPos)
                 if (hasExplosion) {
                     triggerExplosion(hitPos)
                     // 爆炸直接结束不留弹孔
@@ -901,6 +905,22 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource =
         BulletDamageSources.create(ammoId, this, thrower, ignoreArmor, directFromOwner = BulletHitRules.ignoresIndirectDamage(target))
 
+    /** 命中标靶：标靶倒下，并告诉射手伤害和距离（上游 TargetBlock.onProjectileHit） */
+    private fun hitTarget(state: IBlockState, result: RayTraceResult, hitPos: Vec3d) {
+        val target = state.block as? LegacyTargetBlock ?: return
+        if (!target.onProjectileHit(world, result.blockPos, state, result)) {
+            return
+        }
+        (thrower as? EntityPlayer)?.sendStatusMessage(
+            TextComponentTranslation(
+                "message.tacz.target_minecart.hit",
+                String.format(Locale.ROOT, "%.1f", resolveEffectiveDamageAt(hitPos)),
+                String.format(Locale.ROOT, "%.2f", hitPos.distanceTo(requireNotNull(thrower).positionVector)),
+            ),
+            true,
+        )
+    }
+
     private fun resolveEffectiveDamageAt(hitPosition: Vec3d): Float {
         val origin = Vec3d(startPosX, startPosY, startPosZ)
         val travelDistance = origin.distanceTo(hitPosition)
@@ -926,6 +946,27 @@ internal class TargetMinecartEntity : EntityMinecartEmpty {
     constructor(worldIn: World) : super(worldIn)
 
     constructor(worldIn: World, x: Double, y: Double, z: Double) : super(worldIn, x, y, z)
+
+    init {
+        // 标靶立在矿车上，子弹要能打中整个人形
+        setSize(0.75f, 2.4f)
+    }
+
+    override fun canBeRidden(): Boolean = false
+
+    override fun processInitialInteract(player: EntityPlayer, hand: EnumHand): Boolean = false
+
+    override fun getMaxCartSpeedOnRail(): Float = 0.2f
+
+    /** 只用来让矿车渲染器去画车上的内容，实际画的是 TargetMinecartRenderer 里的模型 */
+    override fun getDefaultDisplayTile(): IBlockState = LegacyBlocks.TARGET.defaultState
+
+    @SideOnly(Side.CLIENT)
+    override fun isInRangeToRenderDist(distance: Double): Boolean {
+        val range = entityBoundingBox.averageEdgeLength.takeUnless(Double::isNaN) ?: 1.0
+        val limit = range * LegacyConfigManager.client.targetRenderDistance * getRenderDistanceWeight()
+        return distance < limit * limit
+    }
 
     /**
      * 被子弹击中（上游 TargetMinecart.onProjectileHit）：只有玩家射出的子弹有效，播放晃动与受击音效、
@@ -978,13 +1019,13 @@ internal class TargetMinecartEntity : EntityMinecartEmpty {
     override fun killMinecart(source: DamageSource) {
         setDead()
         if (world.gameRules.getBoolean("doEntityDrops")) {
-            val stack = ItemStack(LegacyItems.TARGET_MINECART)
-            if (hasCustomName()) {
-                stack.setStackDisplayName(customNameTag)
-            }
-            entityDropItem(stack, 0.0f)
+            entityDropItem(cartItem, 0.0f)
         }
     }
 
-    override fun getCartItem(): ItemStack = ItemStack(LegacyItems.TARGET_MINECART)
+    override fun getCartItem(): ItemStack = ItemStack(LegacyItems.TARGET_MINECART).also { stack ->
+        if (hasCustomName()) {
+            stack.setStackDisplayName(customNameTag)
+        }
+    }
 }

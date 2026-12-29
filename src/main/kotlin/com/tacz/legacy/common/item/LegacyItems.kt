@@ -54,9 +54,9 @@ internal object LegacyItems {
     internal val WORKBENCH_A: LegacyBlockItem = createBlockItem(LegacyBlocks.WORKBENCH_A)
     internal val WORKBENCH_B: LegacyBlockItem = createBlockItem(LegacyBlocks.WORKBENCH_B)
     internal val WORKBENCH_C: LegacyBlockItem = createBlockItem(LegacyBlocks.WORKBENCH_C)
-    internal val TARGET: LegacyBlockItem = createBlockItem(LegacyBlocks.TARGET)
-    internal val STATUE: LegacyBlockItem = createBlockItem(LegacyBlocks.STATUE)
-    /** 展示柜等普通装饰方块：可堆叠 64，不带工作台的 BlockId */
+    /** 标靶、展示柜等普通装饰方块：可堆叠 64，不带工作台的 BlockId */
+    internal val TARGET: ItemBlock = createPlainBlockItem(LegacyBlocks.TARGET)
+    internal val STATUE: ItemBlock = createPlainBlockItem(LegacyBlocks.STATUE)
     internal val GUN_DISPLAY_CASE: ItemBlock = createPlainBlockItem(LegacyBlocks.GUN_DISPLAY_CASE)
     internal val GUN_PEGBOARD: GunPegboardItem = GunPegboardItem(LegacyBlocks.GUN_PEGBOARD).also { it.setupBlockItem() }
     internal val GLOW_GUN_PEGBOARD: GunPegboardItem = GunPegboardItem(LegacyBlocks.GLOW_GUN_PEGBOARD).also { it.setupBlockItem() }
