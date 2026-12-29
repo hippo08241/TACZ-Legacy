@@ -8,6 +8,10 @@ import org.jetbrains.gradle.ext.compiler
 import org.jetbrains.gradle.ext.runConfigurations
 import org.jetbrains.gradle.ext.settings
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 buildscript { 
     repositories {
@@ -338,6 +342,41 @@ tasks.named<ReobfuscatedJar>("reobfJar") {
     dependsOn(shadowJarTask)
     inputJar.set(shadowJarTask.flatMap { it.archiveFile })
 }
+
+/**
+ * 개발 환경에서는 의존 모드(CodeChickenLib, HEI 등)의 접근 변환기가 마인크래프트의 private 멤버까지 공개로 바꾼다.
+ * 그런 멤버를 직접 쓰면 개발 중에는 잘 돌지만, 그 모드가 없는 실제 게임에서는 IllegalAccessError로 튕긴다.
+ * 배포 jar가 이런 멤버를 쓰고 있으면 빌드를 실패시킨다.
+ */
+val checkReleaseAccess = tasks.register("checkReleaseAccess") {
+    val releaseJar = tasks.named<ReobfuscatedJar>("reobfJar").flatMap { it.archiveFile }
+    val dependencyAt = layout.buildDirectory.file("rfg/dependency_at.cfg")
+    val forgeAt = provider { fileTree(gradle.gradleUserHomeDir.resolve("caches/minecraft/net/minecraftforge/forge")).matching { include("**/forge_at.cfg") }.files }
+    inputs.file(releaseJar)
+    doLast {
+        fun members(file: File) = file.readLines().map { it.substringBefore('#').trim().split(Regex("\\s+")) }
+            .filter { it.size > 2 }.map { it[2].substringBefore('(') }.filter { it.startsWith("func_") || it.startsWith("field_") }.toSet()
+        if (!dependencyAt.get().asFile.exists()) return@doLast
+        val opened = members(dependencyAt.get().asFile) - forgeAt.get().flatMap(::members).toSet()
+        val problems = sortedSetOf<String>()
+        ZipInputStream(releaseJar.get().asFile.inputStream().buffered()).use { zip ->
+            generateSequence { zip.nextEntry }.filter { it.name.startsWith("com/tacz/legacy/") && it.name.endsWith(".class") }.forEach { entry ->
+                fun report(owner: String, name: String) {
+                    if (name in opened) problems += "${entry.name}: $owner.$name"
+                }
+                ClassReader(zip.readBytes()).accept(object : ClassVisitor(Opcodes.ASM9) {
+                    override fun visitMethod(access: Int, name: String, desc: String, signature: String?, exceptions: Array<out String>?) =
+                        object : MethodVisitor(Opcodes.ASM9) {
+                            override fun visitFieldInsn(opcode: Int, owner: String, name: String, desc: String) = report(owner, name)
+                            override fun visitMethodInsn(opcode: Int, owner: String, name: String, desc: String, itf: Boolean) = report(owner, name)
+                        }
+                }, ClassReader.SKIP_DEBUG)
+            }
+        }
+        if (problems.isNotEmpty()) throw GradleException("개발 환경에서만 공개된 멤버를 씁니다:\n" + problems.joinToString("\n"))
+    }
+}
+tasks.named("check") { dependsOn(checkReleaseAccess) }
 
 idea {
     module {
