@@ -120,6 +120,8 @@ internal class AmmoStorageContainer(
         }
         slot.putStack(if (stack.isEmpty) ItemStack.EMPTY else stack)
         slot.onSlotChanged()
+        // 客户端不预测 Shift 点击；而点击处理期间原版不会发送格子的变化，不主动同步的话客户端会留下已经移走的物品
+        (playerIn as? EntityPlayerMP)?.sendContainerToPlayer(this)
         // 返回空：避免 GuiContainer 的 Shift 点击循环把同一格反复塞入
         return ItemStack.EMPTY
     }
