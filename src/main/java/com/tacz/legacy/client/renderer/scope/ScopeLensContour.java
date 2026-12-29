@@ -1,13 +1,13 @@
 package com.tacz.legacy.client.renderer.scope;
 
 import com.tacz.legacy.TACZLegacy;
+import com.tacz.legacy.client.util.SceneFramebuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.shader.Framebuffer;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
 
 import javax.annotation.Nullable;
 import java.nio.ByteBuffer;
@@ -20,7 +20,6 @@ import java.nio.ByteBuffer;
 final class ScopeLensContour {
     static final int MAX_SIZE = 512;
     private static final String SHADER_ROOT = "/assets/tacz/shaders/legacy/";
-    private static final int STENCIL_ATTACHMENT = GL30.GL_STENCIL_ATTACHMENT;
 
     private static boolean failed;
     private static int maskProgram = -1;
@@ -30,7 +29,7 @@ final class ScopeLensContour {
     private static int maskTexture = -1;
     private static int maskWidth;
     private static int maskHeight;
-    private static int maskDepthBuffer = -1;
+    private static SceneFramebuffer.Depth maskDepth;
     private static final int[] MAP_FRAMEBUFFERS = {-1, -1};
     private static final int[] MAP_TEXTURES = {-1, -1};
 
@@ -59,7 +58,7 @@ final class ScopeLensContour {
             return null;
         }
         try {
-            ensureResources(main);
+            ensureResources(main, SceneFramebuffer.depth());
         } catch (Exception e) {
             failed = true;
             TACZLegacy.logger.error("Could not set up the scope lens contour; using elliptical lens edges", e);
@@ -140,7 +139,7 @@ final class ScopeLensContour {
         GL11.glEnd();
     }
 
-    private static void ensureResources(Framebuffer main) throws java.io.IOException {
+    private static void ensureResources(Framebuffer main, SceneFramebuffer.Depth depth) throws java.io.IOException {
         if (maskProgram < 0) {
             seedProgram = ScopeLensRenderer.createProgram(SHADER_ROOT + "scope_lens.vsh", SHADER_ROOT + "scope_lens_seed.fsh");
             floodProgram = ScopeLensRenderer.createProgram(SHADER_ROOT + "scope_lens.vsh", SHADER_ROOT + "scope_lens_distance.fsh");
@@ -150,19 +149,19 @@ final class ScopeLensContour {
             if (MAP_TEXTURES[i] < 0) {
                 MAP_TEXTURES[i] = createTexture(-1, MAX_SIZE, MAX_SIZE);
                 MAP_FRAMEBUFFERS[i] = OpenGlHelper.glGenFramebuffers();
-                attach(MAP_FRAMEBUFFERS[i], MAP_TEXTURES[i], -1);
+                attach(MAP_FRAMEBUFFERS[i], MAP_TEXTURES[i], null);
             }
         }
         if (maskFramebuffer < 0) {
             maskFramebuffer = OpenGlHelper.glGenFramebuffers();
         }
         // 与主帧缓冲共用深度模板缓冲；窗口大小改变时主帧缓冲会重建
-        if (maskWidth != main.framebufferWidth || maskHeight != main.framebufferHeight || maskDepthBuffer != main.depthBuffer) {
+        if (maskWidth != main.framebufferWidth || maskHeight != main.framebufferHeight || !depth.equals(maskDepth)) {
             maskTexture = createTexture(maskTexture, main.framebufferWidth, main.framebufferHeight);
-            attach(maskFramebuffer, maskTexture, main.depthBuffer);
+            attach(maskFramebuffer, maskTexture, depth);
             maskWidth = main.framebufferWidth;
             maskHeight = main.framebufferHeight;
-            maskDepthBuffer = main.depthBuffer;
+            maskDepth = depth;
         }
     }
 
@@ -178,12 +177,11 @@ final class ScopeLensContour {
         return texture;
     }
 
-    private static void attach(int framebuffer, int texture, int depthStencilBuffer) {
+    private static void attach(int framebuffer, int texture, @Nullable SceneFramebuffer.Depth depthStencil) {
         OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
         OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, texture, 0);
-        if (depthStencilBuffer >= 0) {
-            OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT, OpenGlHelper.GL_RENDERBUFFER, depthStencilBuffer);
-            OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, STENCIL_ATTACHMENT, OpenGlHelper.GL_RENDERBUFFER, depthStencilBuffer);
+        if (depthStencil != null) {
+            depthStencil.attach(true);
         }
         int status = OpenGlHelper.glCheckFramebufferStatus(OpenGlHelper.GL_FRAMEBUFFER);
         if (status != OpenGlHelper.GL_FRAMEBUFFER_COMPLETE) {

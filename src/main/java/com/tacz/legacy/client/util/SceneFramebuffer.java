@@ -35,13 +35,72 @@ public final class SceneFramebuffer {
         return canQueryAttachments() && bound() != 0 && attachment(GL30.GL_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_NONE;
     }
 
-    /** 当前帧缓冲的深度附件为纹理时返回纹理号，否则返回 0 */
-    public static int depthTexture() {
-        if (!canQueryAttachments() || bound() == 0
-                || attachment(GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_TEXTURE) {
-            return 0;
+    /** 当前绑定的帧缓冲的深度附件 */
+    public static Depth depth() {
+        Framebuffer main = Minecraft.getMinecraft().getFramebuffer();
+        if (!canQueryAttachments() || bound() == 0) {
+            return new Depth(GL30.GL_RENDERBUFFER, main == null ? 0 : Math.max(0, main.depthBuffer), main != null && main.isStencilEnabled());
         }
-        return attachment(GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+        int type = attachment(GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        if (type != GL30.GL_RENDERBUFFER && type != GL11.GL_TEXTURE) {
+            return new Depth(GL30.GL_RENDERBUFFER, 0, false);
+        }
+        return new Depth(type, attachment(GL30.GL_DEPTH_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME),
+                attachment(GL30.GL_STENCIL_ATTACHMENT, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) != GL11.GL_NONE);
+    }
+
+    /**
+     * 场景的深度（可能带模板），供自己的帧缓冲共用。
+     * 原版主帧缓冲用的是渲染缓冲，光影包和一些渲染模组（例如 CrankShaft）换成了纹理，两种都要能接上。
+     */
+    public static final class Depth {
+        private final int type;
+        private final int name;
+        private final boolean stencil;
+
+        private Depth(int type, int name, boolean stencil) {
+            this.type = type;
+            this.name = name;
+            this.stencil = stencil;
+        }
+
+        public boolean isPresent() {
+            return name != 0;
+        }
+
+        public boolean isTexture() {
+            return type == GL11.GL_TEXTURE;
+        }
+
+        public int getName() {
+            return name;
+        }
+
+        /** 接到当前绑定的帧缓冲上；withStencil 为真时连同模板 */
+        public void attach(boolean withStencil) {
+            attach(OpenGlHelper.GL_DEPTH_ATTACHMENT);
+            if (withStencil && stencil) {
+                attach(GL30.GL_STENCIL_ATTACHMENT);
+            }
+        }
+
+        private void attach(int attachment) {
+            if (isTexture()) {
+                OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, attachment, GL11.GL_TEXTURE_2D, name, 0);
+            } else {
+                OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, attachment, OpenGlHelper.GL_RENDERBUFFER, name);
+            }
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Depth && ((Depth) other).type == type && ((Depth) other).name == name && ((Depth) other).stencil == stencil;
+        }
+
+        @Override
+        public int hashCode() {
+            return name * 31 + type;
+        }
     }
 
     private static boolean canQueryAttachments() {

@@ -41,7 +41,8 @@ public final class OptifineShaderPack {
         }
         DeferredScopeLens.discard();
         if (!SceneFramebuffer.hasStencil()) {
-            addStencil(SceneFramebuffer.depthTexture());
+            SceneFramebuffer.Depth depth = SceneFramebuffer.depth();
+            addStencil(depth.isTexture() ? depth.getName() : 0);
         }
     }
 

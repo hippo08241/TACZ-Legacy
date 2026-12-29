@@ -182,7 +182,8 @@ public final class ScopeThermalRenderer {
     private static boolean renderMask(float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
         Framebuffer main = mc.getFramebuffer();
-        if (main == null || !main.useDepth || main.depthBuffer < 0) {
+        SceneFramebuffer.Depth sceneDepth = SceneFramebuffer.depth();
+        if (main == null || !sceneDepth.isPresent()) {
             return false;
         }
         int width = main.framebufferWidth;
@@ -235,15 +236,9 @@ public final class ScopeThermalRenderer {
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, CLEAR_COLOR);
 
         int sceneFramebuffer = SceneFramebuffer.bound();
-        int sceneDepthTexture = SceneFramebuffer.isMainBound() ? 0 : SceneFramebuffer.depthTexture();
         OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
-        // 借用场景深度：只做深度测试，不写入。使用光影包时场景深度在它自己的深度纹理里
-        if (sceneDepthTexture != 0) {
-            OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, sceneDepthTexture, 0);
-        } else {
-            OpenGlHelper.glFramebufferRenderbuffer(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_DEPTH_ATTACHMENT,
-                    OpenGlHelper.GL_RENDERBUFFER, main.depthBuffer);
-        }
+        // 借用场景深度：只做深度测试，不写入
+        sceneDepth.attach(false);
         try {
             if (OpenGlHelper.glCheckFramebufferStatus(OpenGlHelper.GL_FRAMEBUFFER) != OpenGlHelper.GL_FRAMEBUFFER_COMPLETE) {
                 return false;
