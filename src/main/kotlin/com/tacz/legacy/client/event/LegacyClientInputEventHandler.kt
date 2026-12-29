@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.event
 
+import com.tacz.legacy.api.client.event.SwapItemWithOffHand
 import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
 import com.tacz.legacy.common.foundation.GunTime
@@ -25,6 +26,9 @@ internal object LegacyClientInputEventHandler {
             GunTime.updatePaused(Minecraft.getMinecraft().isGamePaused)
         }
     }
+
+    @SubscribeEvent
+    fun onSwapOffHand(event: SwapItemWithOffHand): Unit = LegacyClientPlayerGunBridge.onSwapOffHand()
 
     /** 点击界面按钮后的短时间内不开火（上游 AbstractButtonMixin → clientClickButtonTimestamp） */
     @SubscribeEvent

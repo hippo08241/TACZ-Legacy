@@ -70,6 +70,7 @@ public object TACZNetworkHandler {
         registerS2C(ServerMessageSyncAimingProgress.Handler::class.java, ServerMessageSyncAimingProgress::class.java)
         registerC2S<ClientMessageSetSlotAdapter>()
         registerC2S<ClientMessageSetAttachmentVariant>()
+        registerS2C(ServerMessageSwapItem.Handler::class.java, ServerMessageSwapItem::class.java)
     }
 
     /**

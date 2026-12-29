@@ -112,6 +112,14 @@ internal object LegacyClientPlayerGunBridge {
         return heldGunSignature(player, stack, iGun) != lastHeldGunSignature
     }
 
+    /** 按 F 交换主副手后总要重新切枪：两把同型号的枪互换时 [heldGunSignature] 不变（上游 InventoryEvent#onPlayerSwapMainHand） */
+    internal fun onSwapOffHand(): Unit {
+        val player = Minecraft.getMinecraft().player ?: return
+        if (IGun.mainHandHoldGun(player)) {
+            lastHeldGunSignature = null
+        }
+    }
+
     private fun syncHeldGun(player: EntityPlayerSP, operator: IGunOperator): Unit {
         if (!IGun.mainHandHoldGun(player)) {
             if (lastHeldGunSignature != null) {
