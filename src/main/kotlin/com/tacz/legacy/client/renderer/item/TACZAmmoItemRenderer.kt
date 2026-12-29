@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.renderer.item
 
 import com.tacz.legacy.api.item.IAmmo
-import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
@@ -10,7 +9,6 @@ import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer
 import net.minecraft.item.ItemStack
@@ -27,8 +25,6 @@ import net.minecraftforge.fml.relauncher.SideOnly
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
-    private val SLOT_MODEL = SlotModel()
-
     override fun renderByItem(stack: ItemStack) {
         renderByItem(stack, 1.0f)
     }
@@ -40,14 +36,18 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         val ammoId = item.getAmmoId(stack)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
 
-        val displayId = TACZGunPackPresentation.resolveAmmoDisplayId(snapshot, ammoId) ?: return
-        val display: AmmoDisplay = TACZClientAssetManager.getAmmoDisplay(displayId) ?: return
+        val display: AmmoDisplay? = TACZGunPackPresentation.resolveAmmoDisplayId(snapshot, ammoId)?.let(TACZClientAssetManager::getAmmoDisplay)
+        if (display == null) {
+            // 与上游一样：没有这个弹药 ID 时画错误材质提醒
+            SlotTextureRenderer.renderMissing()
+            return
+        }
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
         // 与上游一样只有 GUI 用平面图标，手持、掉落、展示框、头上都是 3D 模型
         if (transformType == TransformType.GUI) {
-            renderSlotTexture(display)
+            SlotTextureRenderer.render(display.slotTextureLocation)
             return
         }
 
@@ -57,7 +57,7 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         val registeredTexture: ResourceLocation? = if (textureLoc != null) TACZClientAssetManager.getTextureLocation(textureLoc) else null
 
         if (model == null || registeredTexture == null) {
-            renderSlotTexture(display)
+            SlotTextureRenderer.render(display.slotTextureLocation)
             return
         }
 
@@ -94,36 +94,4 @@ internal object TACZAmmoItemRenderer : TileEntityItemStackRenderer() {
         GlStateManager.disableRescaleNormal()
         GlStateManager.popMatrix()
     }
-
-    private fun renderSlotTexture(display: AmmoDisplay) {
-        val slotTexLoc = display.slotTextureLocation ?: return
-        val registeredSlot = TACZClientAssetManager.getTextureLocation(slotTexLoc) ?: return
-        Minecraft.getMinecraft().textureManager.bindTexture(registeredSlot)
-
-        GlStateManager.pushMatrix()
-        GlStateManager.translate(0.5f, 1.5f, 0.5f)
-        GlStateManager.rotate(180f, 0f, 0f, 1f)
-
-        // GUI 中的槽位贴图是平面图标，应与原版 2D 物品一样不受光照影响，否则会显得发暗
-        if (TACZPerspectiveAwareBakedModel.getCurrentTransformType() == ItemCameraTransforms.TransformType.GUI) {
-            GlStateManager.disableLighting()
-        } else {
-            GlStateManager.enableLighting()
-        }
-        GlStateManager.enableRescaleNormal()
-        GlStateManager.enableBlend()
-        GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA,
-            GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE,
-            GlStateManager.DestFactor.ZERO,
-        )
-
-        SLOT_MODEL.render()
-
-        GlStateManager.disableBlend()
-        GlStateManager.disableRescaleNormal()
-        GlStateManager.popMatrix()
-    }
-
 }

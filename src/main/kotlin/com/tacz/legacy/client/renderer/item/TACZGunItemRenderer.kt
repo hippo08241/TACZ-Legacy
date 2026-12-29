@@ -3,12 +3,12 @@ package com.tacz.legacy.client.renderer.item
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.client.model.BedrockAnimatedModel
 import com.tacz.legacy.client.model.BedrockGunModel
-import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
 import com.tacz.legacy.client.model.bedrock.BedrockModel
 import com.tacz.legacy.client.model.functional.BeamRenderer
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
+import com.tacz.legacy.client.renderer.RenderDistance
 import com.tacz.legacy.client.renderer.bloom.TACZBloomBridge
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.GunDisplayInstance
@@ -35,6 +35,7 @@ import net.minecraftforge.fml.relauncher.SideOnly
  * - **Third person right hand** → 3D bedrock model with gun pack texture
  * - **Third person left hand** → skipped (upstream convention)
  * - **Dropped, fixed, head** → 3D bedrock model
+ * - outside first person the low-poly model is used according to [RenderDistance]
  *
  * Positioning for FIXED / GROUND / THIRD_PERSON contexts is derived at render time
  * from the gun model's own positioning nodes (root/positioning/fixed/ground/thirdperson_hand),
@@ -42,8 +43,6 @@ import net.minecraftforge.fml.relauncher.SideOnly
  */
 @SideOnly(Side.CLIENT)
 internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
-    private val SLOT_MODEL = SlotModel()
-
     override fun renderByItem(stack: ItemStack) {
         renderByItem(stack, 1.0f)
     }
@@ -55,8 +54,13 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         val gunId = item.getGunId(stack)
 
-        val displayId = TACZGunPackPresentation.resolveGunDisplayId(snapshot, gunId) ?: return
-        val display: GunDisplay = TACZClientAssetManager.getGunDisplay(displayId) ?: return
+        val displayId = TACZGunPackPresentation.resolveGunDisplayId(snapshot, gunId)
+        val display: GunDisplay? = displayId?.let(TACZClientAssetManager::getGunDisplay)
+        if (displayId == null || display == null) {
+            // 与上游一样：没有这个枪械 ID 时画错误材质提醒
+            SlotTextureRenderer.renderMissing()
+            return
+        }
         val displayInstance = TACZClientAssetManager.getGunDisplayInstance(displayId)
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
@@ -73,7 +77,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
 
         // 与上游一样只有 GUI 用平面图标；掉落物、展示框、第三人称挂在身上的枪都是 3D 模型，位置由模型的定位组决定
         if (transformType == ItemCameraTransforms.TransformType.GUI) {
-            renderSlotTexture(display)
+            SlotTextureRenderer.render(display.slotTextureLocation)
             return
         }
 
@@ -81,41 +85,15 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         renderGunModel(stack, display, displayInstance)
     }
 
-    private fun renderSlotTexture(display: GunDisplay) {
-        val slotTexLoc = display.slotTextureLocation ?: return
-        val registeredSlot = TACZClientAssetManager.getTextureLocation(slotTexLoc) ?: return
-        Minecraft.getMinecraft().textureManager.bindTexture(registeredSlot)
-
-        GlStateManager.pushMatrix()
-        GlStateManager.translate(0.5f, 1.5f, 0.5f)
-        GlStateManager.rotate(180f, 0f, 0f, 1f)
-
-        // GUI 中的槽位贴图是平面图标，应与原版 2D 物品一样不受光照影响，否则会显得发暗
-        if (TACZPerspectiveAwareBakedModel.getCurrentTransformType() == ItemCameraTransforms.TransformType.GUI) {
-            GlStateManager.disableLighting()
-        } else {
-            GlStateManager.enableLighting()
-        }
-        GlStateManager.enableRescaleNormal()
-        GlStateManager.enableBlend()
-        GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA,
-            GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE,
-            GlStateManager.DestFactor.ZERO,
-        )
-
-        SLOT_MODEL.render()
-
-        GlStateManager.disableBlend()
-        GlStateManager.disableRescaleNormal()
-        GlStateManager.popMatrix()
-    }
-
     private fun renderGunModel(stack: ItemStack, display: GunDisplay, displayInstance: GunDisplayInstance?) {
-        val textureLocation: ResourceLocation = displayInstance?.modelTexture ?: display.modelTexture ?: return
-        val registeredTexture: ResourceLocation = TACZClientAssetManager.getTextureLocation(textureLocation) ?: return
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
+        val firstPerson = transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND ||
+            transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND
+        val lowPoly = !firstPerson && RenderDistance.useLowPoly()
+        val lod = if (lowPoly) displayInstance?.lodModel else null
+        val lodTexture = lod?.texture?.let(TACZClientAssetManager::getTextureLocation)
+        val textureLocation: ResourceLocation = displayInstance?.modelTexture ?: display.modelTexture ?: return
+        val registeredTexture: ResourceLocation = lodTexture ?: TACZClientAssetManager.getTextureLocation(textureLocation) ?: return
         val beamRenderContext = when (transformType) {
             ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND -> BeamRenderer.RenderContext.THIRD_PERSON_RIGHT_HAND
             ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND,
@@ -123,7 +101,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             else -> BeamRenderer.RenderContext.NONE
         }
 
-        val runtimeModel = displayInstance?.gunModel
+        val runtimeModel = if (lod != null && lodTexture != null) lod.model else displayInstance?.gunModel
         val fallbackModel = if (runtimeModel == null) {
             val modelLocation: ResourceLocation = display.modelLocation ?: return
             val modelData = TACZClientAssetManager.getModel(modelLocation) ?: return
@@ -164,8 +142,8 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             GlStateManager.DestFactor.ZERO,
         )
 
-        displayInstance?.setActiveGunTexture(registeredTexture)
         if (runtimeModel != null) {
+            runtimeModel.setActiveGunTexture(registeredTexture)
             runtimeModel.renderHand = false
             // 枪口火焰/抛壳只属于本地玩家手中正在开火的那把枪：地上的掉落物、展示框、其他玩家手里的枪不应跟着闪
             val isLocalHeldGun = transformType == ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND &&
@@ -183,7 +161,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             runtimeModel.muzzleFlashRender?.setActiveMuzzleFlash(display.muzzleFlash)
             val previousBeamContext = BeamRenderer.pushRenderContext(beamRenderContext)
             try {
-                runtimeModel.render(stack)
+                RenderDistance.withLowPolyPass(lowPoly) { runtimeModel.render(stack) }
                 if (transformType == ItemCameraTransforms.TransformType.THIRD_PERSON_RIGHT_HAND) {
                     captureThirdPersonMuzzle(stack, runtimeModel)
                 }
@@ -196,7 +174,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             }
             captureBloomIfSupported(transformType, registeredTexture, runtimeModel) {
                 runtimeModel.renderHand = false
-                runtimeModel.renderBloom(stack)
+                RenderDistance.withLowPolyPass(lowPoly) { runtimeModel.renderBloom(stack) }
             }
             runtimeModel.cleanAnimationTransform()
             runtimeModel.cleanCameraAnimationTransform()

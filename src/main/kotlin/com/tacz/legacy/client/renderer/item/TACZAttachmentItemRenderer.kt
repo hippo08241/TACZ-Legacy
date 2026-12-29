@@ -1,16 +1,16 @@
 package com.tacz.legacy.client.renderer.item
 
 import com.tacz.legacy.api.item.IAttachment
-import com.tacz.legacy.client.model.SlotModel
 import com.tacz.legacy.client.model.TACZPerspectiveAwareBakedModel
 import com.tacz.legacy.client.model.functional.BeamRenderer
+import com.tacz.legacy.client.renderer.RenderDistance
 import com.tacz.legacy.client.resource.TACZClientAssetManager
+import com.tacz.legacy.client.resource.index.ClientAttachmentIndex
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.GlStateManager
-import net.minecraft.client.renderer.block.model.ItemCameraTransforms
 import net.minecraft.client.renderer.block.model.ItemCameraTransforms.TransformType
 import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer
 import net.minecraft.item.ItemStack
@@ -26,8 +26,6 @@ import net.minecraftforge.fml.relauncher.SideOnly
  */
 @SideOnly(Side.CLIENT)
 internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
-    private val SLOT_MODEL = SlotModel()
-
     override fun renderByItem(stack: ItemStack) {
         renderByItem(stack, 1.0f)
     }
@@ -39,23 +37,31 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
         val attachmentId = item.getAttachmentId(stack)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
 
-        val displayId = TACZGunPackPresentation.resolveAttachmentDisplayId(snapshot, attachmentId) ?: return
-        val display: AttachmentDisplay = TACZClientAssetManager.getAttachmentDisplay(displayId) ?: return
+        val display: AttachmentDisplay? = TACZGunPackPresentation.resolveAttachmentDisplayId(snapshot, attachmentId)
+            ?.let(TACZClientAssetManager::getAttachmentDisplay)
+        if (display == null) {
+            // 与上游一样：没有这个配件 ID 时画错误材质提醒
+            SlotTextureRenderer.renderMissing()
+            return
+        }
 
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
         // 与上游一样只有 GUI 用平面图标，手持、掉落、展示框、头上都是 3D 模型
         if (transformType == TransformType.GUI) {
-            renderSlotTexture(display)
+            SlotTextureRenderer.render(display.slotTextureLocation)
             return
         }
 
-        val index = TACZClientAssetManager.getAttachmentVariantIndex(stack)?.takeIf { !it.isOverlayVariant && it.hasModel() }
-            ?: TACZClientAssetManager.getAttachmentIndex(attachmentId)
-        val model = index?.attachmentModel
-        val registeredTexture = index?.modelTexture?.let(TACZClientAssetManager::getTextureLocation)
+        val attachmentIndex = TACZClientAssetManager.getAttachmentIndex(attachmentId)
+        val variant = TACZClientAssetManager.getAttachmentVariantIndex(stack)?.takeIf(ClientAttachmentIndex::hasModel)
+        val index = variant?.takeIf { !it.isOverlayVariant } ?: attachmentIndex
+        val firstPerson = transformType == TransformType.FIRST_PERSON_LEFT_HAND || transformType == TransformType.FIRST_PERSON_RIGHT_HAND
+        val lod = if (!firstPerson && RenderDistance.useLowPoly()) attachmentIndex?.lodModel else null
+        val model = lod?.model ?: index?.attachmentModel
+        val registeredTexture = (if (lod != null) lod.texture else index?.modelTexture)?.let(TACZClientAssetManager::getTextureLocation)
         if (model == null || registeredTexture == null) {
-            renderSlotTexture(display)
+            SlotTextureRenderer.render(display.slotTextureLocation)
             return
         }
 
@@ -83,40 +89,15 @@ internal object TACZAttachmentItemRenderer : TileEntityItemStackRenderer() {
         val previousBeamContext = BeamRenderer.pushRenderContext(BeamRenderer.RenderContext.NONE)
         try {
             model.render(null, null)
+            if (variant != null && variant.isOverlayVariant) {
+                variant.modelTexture?.let(TACZClientAssetManager::getTextureLocation)?.let {
+                    Minecraft.getMinecraft().textureManager.bindTexture(it)
+                    variant.attachmentModel?.render(null, null)
+                }
+            }
         } finally {
             BeamRenderer.popRenderContext(previousBeamContext)
         }
-
-        GlStateManager.disableBlend()
-        GlStateManager.disableRescaleNormal()
-        GlStateManager.popMatrix()
-    }
-
-    private fun renderSlotTexture(display: AttachmentDisplay) {
-        val slotTexLoc = display.slotTextureLocation ?: return
-        val registeredSlot = TACZClientAssetManager.getTextureLocation(slotTexLoc) ?: return
-        Minecraft.getMinecraft().textureManager.bindTexture(registeredSlot)
-
-        GlStateManager.pushMatrix()
-        GlStateManager.translate(0.5f, 1.5f, 0.5f)
-        GlStateManager.rotate(180f, 0f, 0f, 1f)
-
-        // GUI 中的槽位贴图是平面图标，应与原版 2D 物品一样不受光照影响，否则会显得发暗
-        if (TACZPerspectiveAwareBakedModel.getCurrentTransformType() == ItemCameraTransforms.TransformType.GUI) {
-            GlStateManager.disableLighting()
-        } else {
-            GlStateManager.enableLighting()
-        }
-        GlStateManager.enableRescaleNormal()
-        GlStateManager.enableBlend()
-        GlStateManager.tryBlendFuncSeparate(
-            GlStateManager.SourceFactor.SRC_ALPHA,
-            GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-            GlStateManager.SourceFactor.ONE,
-            GlStateManager.DestFactor.ZERO,
-        )
-
-        SLOT_MODEL.render()
 
         GlStateManager.disableBlend()
         GlStateManager.disableRescaleNormal()

@@ -17,6 +17,7 @@ import com.tacz.legacy.client.gui.GunSmithTableScreen
 import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.particle.LegacyParticleFactoryRegistry
 import com.tacz.legacy.client.registry.ModelRegisterer
+import com.tacz.legacy.client.renderer.RenderDistance
 import com.tacz.legacy.client.renderer.block.DisplayGridRenderer
 import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
 import com.tacz.legacy.client.renderer.block.StatueRenderer
@@ -63,6 +64,7 @@ internal class ClientProxy : CommonProxy() {
     init {
         MinecraftForge.EVENT_BUS.register(ModelRegisterer)
         MinecraftForge.EVENT_BUS.register(ClientConfigEventHandler)
+        MinecraftForge.EVENT_BUS.register(RenderDistance)
         MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
         // 物品提示需要客户端的字体折行与按键名
         LegacyRuntimeTooltipSupport.wrapText = { text, width ->

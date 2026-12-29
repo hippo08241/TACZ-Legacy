@@ -5,6 +5,8 @@ import com.tacz.legacy.api.item.attachment.AttachmentType;
 import com.tacz.legacy.client.model.BedrockAttachmentModel;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.model.IFunctionalRenderer;
+import com.tacz.legacy.client.renderer.RenderDistance;
+import com.tacz.legacy.client.renderer.item.SlotTextureRenderer;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.index.ClientAttachmentIndex;
 import net.minecraft.client.Minecraft;
@@ -54,6 +56,14 @@ public class AttachmentRender implements IFunctionalRenderer {
         ResourceLocation attachmentId = iAttachment.getAttachmentId(attachmentItem);
         ClientAttachmentIndex attachmentIndex = TACZClientAssetManager.INSTANCE.getAttachmentIndex(attachmentId);
         if (attachmentIndex == null) {
+            // 没有对应的配件，渲染黑紫材质以提醒
+            if (!bloomOnly) {
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(0.0f, -1.5f, 0.0f);
+                SlotTextureRenderer.renderMissingAttachment();
+                GlStateManager.popMatrix();
+                rebindTexture(gunTexture);
+            }
             return;
         }
         ClientAttachmentIndex slotAdapter = TACZClientAssetManager.INSTANCE.getSlotAdapterIndex(gunItem, type, attachmentId);
@@ -80,7 +90,12 @@ public class AttachmentRender implements IFunctionalRenderer {
         } else if (variant != null && variant.hasModel()) {
             rendered = variant;
         }
-        renderModel(rendered, attachmentItem, gunItem, bloomOnly);
+        ClientAttachmentIndex.LodModel lodModel = RenderDistance.isLowPolyPass() ? attachmentIndex.getLodModel() : null;
+        if (lodModel != null) {
+            renderModel(lodModel.getModel(), lodModel.getTexture(), attachmentItem, gunItem, bloomOnly);
+        } else {
+            renderModel(rendered, attachmentItem, gunItem, bloomOnly);
+        }
         GlStateManager.popMatrix();
         rebindTexture(gunTexture);
     }
@@ -98,8 +113,10 @@ public class AttachmentRender implements IFunctionalRenderer {
     }
 
     private static void renderModel(ClientAttachmentIndex index, ItemStack attachmentItem, ItemStack gunItem, boolean bloomOnly) {
-        BedrockAttachmentModel model = index.getAttachmentModel();
-        ResourceLocation textureId = index.getModelTexture();
+        renderModel(index.getAttachmentModel(), index.getModelTexture(), attachmentItem, gunItem, bloomOnly);
+    }
+
+    private static void renderModel(@Nullable BedrockAttachmentModel model, @Nullable ResourceLocation textureId, ItemStack attachmentItem, ItemStack gunItem, boolean bloomOnly) {
         ResourceLocation registeredTexture = textureId == null ? null : TACZClientAssetManager.INSTANCE.getTextureLocation(textureId);
         if (model == null || registeredTexture == null) {
             return;

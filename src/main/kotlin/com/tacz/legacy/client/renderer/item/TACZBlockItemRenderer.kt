@@ -36,8 +36,12 @@ internal object TACZBlockItemRenderer : TileEntityItemStackRenderer() {
         val blockId = item.getBlockId(stack)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
 
-        val displayId = TACZGunPackPresentation.resolveBlockDisplayId(snapshot, blockId) ?: return
-        val display: BlockDisplay = TACZClientAssetManager.getBlockDisplay(displayId) ?: return
+        val display: BlockDisplay? = TACZGunPackPresentation.resolveBlockDisplayId(snapshot, blockId)?.let(TACZClientAssetManager::getBlockDisplay)
+        if (display == null) {
+            // 与上游一样：没有这个工作台 ID 时画错误材质提醒
+            SlotTextureRenderer.renderMissing()
+            return
+        }
 
         val modelLocation: ResourceLocation = display.modelLocation ?: return
         val model: BedrockModel = TACZClientAssetManager.getStaticBlockModel(modelLocation) ?: return
