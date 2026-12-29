@@ -6,6 +6,7 @@ import com.tacz.legacy.common.block.DisplayGridBlock
 import com.tacz.legacy.common.block.LegacyAmmoStorageBlock
 import com.tacz.legacy.common.block.LegacyGunDisplayCaseBlock
 import com.tacz.legacy.common.block.LegacyTargetBlock
+import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.item.GunPegboardItem
 import net.minecraft.block.BlockCauldron
 import net.minecraft.stats.StatList
@@ -60,11 +61,11 @@ internal object BlockInteractionEvents {
         }
     }
 
-    /** 箭、雪球、鸡蛋等投射物命中标靶（子弹由 EntityKineticBullet 处理，不会发出这个事件） */
+    /** 箭、雪球、鸡蛋等投射物命中标靶。子弹也会发出这个事件，但它自己处理命中（还要显示伤害和距离），这里跳过 */
     @SubscribeEvent
     fun onProjectileImpact(event: ProjectileImpactEvent) {
         val hit = event.rayTraceResult ?: return
-        if (hit.typeOfHit != RayTraceResult.Type.BLOCK) {
+        if (hit.typeOfHit != RayTraceResult.Type.BLOCK || event.entity is EntityKineticBullet) {
             return
         }
         val world = event.entity.world
