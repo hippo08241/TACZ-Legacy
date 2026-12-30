@@ -211,6 +211,13 @@ internal object GuiParityCapture {
         add(Step("refit_diagrams", 500, fill = false) { click(150 to 18) })
         add(Step("refit_slot_tip", 500, mouse = 427 - 30 + 9 to 19, fill = false))
         silent(300) { click(150 to 215) }
+        silent(1500) { refitView(AttachmentType.LASER) }
+        add(Step("refit_laser_drag", 500, fill = false) {
+            val screen = mc.currentScreen as GunRefitScreen
+            val before = screen.currentEditableLaserColor() ?: error("no editable laser")
+            val after = RefitScreenDriver.dragLaserColor(screen) ?: error("no editable laser")
+            HarnessLog.log("LASER_DRAG ${"%06X".format(before and 0xFFFFFF)} -> ${"%06X".format(after and 0xFFFFFF)}")
+        })
 
         silent(300) { mc.displayGuiScreen(null) }
         add(Step("storage", 1500) { openStorage() })
