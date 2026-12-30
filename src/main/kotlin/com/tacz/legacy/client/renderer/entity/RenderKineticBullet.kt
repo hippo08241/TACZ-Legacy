@@ -3,7 +3,6 @@ package com.tacz.legacy.client.renderer.entity
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.resource.InternalBedrockModels
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
-import com.tacz.legacy.client.model.BedrockAmmoModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
 import com.tacz.legacy.common.entity.EntityKineticBullet
@@ -36,7 +35,6 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
     companion object {
         private const val CAMERA_SETUP_YAW_OFFSET = 180.0f
 
-        private val ammoModelCache = LinkedHashMap<ResourceLocation, BedrockAmmoModel?>()
         private val defaultTracerTexture = ResourceLocation(TACZLegacy.MOD_ID, "textures/entity/basic_bullet.png")
     }
 
@@ -80,8 +78,7 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
         val display = ammoDisplay ?: return
         val entityDisplay = display.ammoEntity ?: return
         val modelLocation = entityDisplay.modelLocation ?: return
-        val modelData = TACZClientAssetManager.getModel(modelLocation) ?: return
-        val ammoModel = ammoModelCache.getOrPut(modelLocation) { BedrockAmmoModel(modelData.pojo, modelData.version) } ?: return
+        val ammoModel = TACZClientAssetManager.getAmmoModel(modelLocation) ?: return
         val textureLocation = entityDisplay.modelTexture?.let(TACZClientAssetManager::getTextureLocation) ?: return
 
         val yaw = entity.prevRotationYaw + (entity.rotationYaw - entity.prevRotationYaw) * partialTicks - 180.0f
