@@ -46,11 +46,9 @@ import net.minecraftforge.fml.relauncher.SideOnly
 import org.joml.Matrix4f
 import org.joml.Quaternionf
 import org.joml.Vector3f
-import org.joml.Vector4f
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL11
 import java.nio.FloatBuffer
-import java.nio.IntBuffer
 import kotlin.math.abs
 import kotlin.math.tan
 
@@ -89,31 +87,18 @@ internal object FirstPersonRenderGunEvent {
         val transitionKey: String?,
     )
 
-    private val tracerDebugEnabled: Boolean
-        get() = java.lang.Boolean.getBoolean("tacz.tracerDebug") ||
-            java.lang.Boolean.parseBoolean(System.getProperty("tacz.focusedSmoke.tracerDebug", "false"))
-
     private var lastStateMachine: AnimationStateMachine<*>? = null
     private var lastRenderedModel: BedrockAnimatedModel? = null
     private val positioningMatrixBuffer: FloatBuffer = BufferUtils.createFloatBuffer(16)
     private val muzzleMatrixBuffer: FloatBuffer = BufferUtils.createFloatBuffer(16)
-    private val muzzleProjectionBuffer: FloatBuffer = BufferUtils.createFloatBuffer(16)
-    private val muzzleViewportBuffer: IntBuffer = BufferUtils.createIntBuffer(16)
-    private var loggedFirstPersonRender = false
     private var cachedMuzzleRenderOffset: Vector3f? = null
     private var cachedCameraPitch: Float? = null
     private var cachedCameraYaw: Float? = null
     private var cachedMuzzleCameraPitch: Float? = null
     private var cachedMuzzleCameraYaw: Float? = null
-    private var cachedMuzzleFrameId: Long? = null
-    private var cachedMuzzleGunId: ResourceLocation? = null
-    private var lastCameraAnimationLoggedShootTimestamp: Long = Long.MIN_VALUE
     private var renderFrameId: Long = 0L
     private var preparedRenderContext: PreparedFirstPersonRenderContext? = null
     private val positioningFallbackWarnings = hashSetOf<String>()
-    private val exitingFirstPersonUpdateLogs = hashSetOf<String>()
-    private val firstPersonBloomLogs = hashSetOf<String>()
-    private val tracerDebugMuzzleLogs = hashSetOf<String>()
 
     // --- Procedural animation state (port of upstream FirstPersonRenderGunEvent) ---
     // SecondOrderDynamics for smooth aim transition
@@ -177,12 +162,6 @@ internal object FirstPersonRenderGunEvent {
 
     @JvmStatic
     internal fun getCachedMuzzleCameraYaw(): Float? = cachedMuzzleCameraYaw
-
-    @JvmStatic
-    internal fun getCachedMuzzleFrameId(): Long? = cachedMuzzleFrameId
-
-    @JvmStatic
-    internal fun getCachedMuzzleGunId(): ResourceLocation? = cachedMuzzleGunId
 
     /** 手持枪械时不使用原版的走路摇晃：枪的跑动、走路由自己的动画表现（上游 cancelItemInHandViewBobbing） */
     @SubscribeEvent
@@ -409,7 +388,6 @@ internal object FirstPersonRenderGunEvent {
             cachedMuzzleRenderOffset = null
             cachedMuzzleCameraPitch = null
             cachedMuzzleCameraYaw = null
-            cachedMuzzleFrameId = null
             resetScopeViewTransition()
             lastPreparedAimingProgress = 0.0f
         }
@@ -436,7 +414,6 @@ internal object FirstPersonRenderGunEvent {
             cachedMuzzleRenderOffset = null
             cachedMuzzleCameraPitch = null
             cachedMuzzleCameraYaw = null
-            cachedMuzzleFrameId = null
             resetScopeViewTransition()
             lastPreparedAimingProgress = 0.0f
             return null
@@ -466,8 +443,6 @@ internal object FirstPersonRenderGunEvent {
             if (!sm.isInitialized && sm.exitingTime < now) {
                 sm.initialize()
                 sm.trigger(GunAnimationConstant.INPUT_DRAW)
-            } else if (!sm.isInitialized && sm.exitingTime >= now) {
-                logFocusedSmokeExitingFirstPersonUpdate(gunId, sm.exitingTime - now)
             }
             sm.update()
         }
@@ -579,15 +554,6 @@ internal object FirstPersonRenderGunEvent {
             )
 
             try {
-                if (!bloomOnly && !loggedFirstPersonRender) {
-                    TACZLegacy.logger.info("[FirstPersonRenderGunEvent] First-person render hook active for {}", gunId)
-                    loggedFirstPersonRender = true
-                }
-
-                if (bloomOnly) {
-                    logFocusedSmokeFirstPersonBloom(gunId)
-                }
-
                 if (!bloomOnly) {
                     val previousBeamContext = BeamRenderer.pushRenderContext(BeamRenderer.RenderContext.FIRST_PERSON)
                     // renew 开火瞬间提亮第一人称枪模的方块光（上游 getFirstPersonModelLight）
@@ -616,11 +582,8 @@ internal object FirstPersonRenderGunEvent {
                         )
                     }
                     if (inlineBloom) {
-                        val renderedInlineBloom = TACZBloomBridge.renderInlineFirstPersonBloom(prepared.registeredTexture) {
+                        TACZBloomBridge.renderInlineFirstPersonBloom(prepared.registeredTexture) {
                             model.renderBloom(prepared.stack)
-                        }
-                        if (renderedInlineBloom) {
-                            logFocusedSmokeFirstPersonBloom(gunId)
                         }
                     }
                 } else {
@@ -921,20 +884,6 @@ internal object FirstPersonRenderGunEvent {
                 (1 - 2 * (q.y() * q.y() + q.z() * q.z())).toDouble()
             )
         ).toFloat()
-        if (System.getProperty("tacz.focusedSmoke", "false").toBoolean()
-            && shootTimeStamp > 0L
-            && lastCameraAnimationLoggedShootTimestamp != shootTimeStamp
-            && (abs(yawDelta) > 0.01f || abs(pitchDelta) > 0.01f || abs(rollDelta) > 0.01f)
-        ) {
-            lastCameraAnimationLoggedShootTimestamp = shootTimeStamp
-            TACZLegacy.logger.info(
-                "[FocusedSmoke] CAMERA_ANIMATION_APPLIED shootTimestamp={} yawDelta={} pitchDelta={} rollDelta={}",
-                shootTimeStamp,
-                "%.3f".format(yawDelta),
-                "%.3f".format(pitchDelta),
-                "%.3f".format(rollDelta),
-            )
-        }
         return Triple(yaw + yawDelta, pitch + pitchDelta, roll + rollDelta)
     }
 
@@ -991,8 +940,6 @@ internal object FirstPersonRenderGunEvent {
             cachedMuzzleRenderOffset = null
             cachedMuzzleCameraPitch = null
             cachedMuzzleCameraYaw = null
-            cachedMuzzleFrameId = null
-            cachedMuzzleGunId = null
             return
         }
         GlStateManager.pushMatrix()
@@ -1010,107 +957,9 @@ internal object FirstPersonRenderGunEvent {
             cachedMuzzleRenderOffset = Vector3f(poseMatrix.m30() * lateral, poseMatrix.m31() * lateral, poseMatrix.m32())
             cachedMuzzleCameraYaw = cachedCameraYaw
             cachedMuzzleCameraPitch = cachedCameraPitch
-            cachedMuzzleFrameId = renderFrameId
-            cachedMuzzleGunId = model.currentGunItem.takeIf { !it.isEmpty }?.let {
-                (it.item as? IGun)?.getGunId(it)
-            }
-            logTracerDebugMuzzleOffset(partialTicks, zFovScale)
-            logTracerDebugMuzzleScreenPosition()
         } finally {
             GlStateManager.popMatrix()
         }
-    }
-
-    private fun logTracerDebugMuzzleOffset(partialTicks: Float, zFovScale: Float) {
-        if (!tracerDebugEnabled) {
-            return
-        }
-        val offset = cachedMuzzleRenderOffset ?: return
-        val gunId = cachedMuzzleGunId ?: ResourceLocation(TACZLegacy.MOD_ID, "unknown")
-        val key = buildString {
-            append(gunId)
-            append('|')
-            append("x=")
-            append("%.3f".format(offset.x))
-            append('|')
-            append("y=")
-            append("%.3f".format(offset.y))
-            append('|')
-            append("z=")
-            append("%.3f".format(offset.z))
-            append('|')
-            append("pitch=")
-            append("%.3f".format(cachedCameraPitch ?: 0.0f))
-            append('|')
-            append("yaw=")
-            append("%.3f".format(cachedCameraYaw ?: 0.0f))
-        }
-        if (!tracerDebugMuzzleLogs.add(key)) {
-            return
-        }
-        val itemRenderFov = FirstPersonFovHooks.getLastItemModelFov() ?: 0.0f
-        val worldRenderFov = FirstPersonFovHooks.getLastWorldFov() ?: 0.0f
-        TACZLegacy.logger.info(
-            "[TracerDebug] MUZZLE_OFFSET gun={} offset=({},{},{}) cameraYaw={} cameraPitch={} frameId={} itemFov={} worldFov={} zScale={}",
-            gunId,
-            "%.4f".format(offset.x),
-            "%.4f".format(offset.y),
-            "%.4f".format(offset.z),
-            "%.4f".format(cachedMuzzleCameraYaw ?: 0.0f),
-            "%.4f".format(cachedMuzzleCameraPitch ?: 0.0f),
-            cachedMuzzleFrameId ?: -1L,
-            "%.4f".format(itemRenderFov),
-            "%.4f".format(worldRenderFov),
-            "%.4f".format(zFovScale),
-        )
-    }
-
-    private fun logTracerDebugMuzzleScreenPosition() {
-        if (!tracerDebugEnabled) {
-            return
-        }
-        val gunId = cachedMuzzleGunId ?: return
-        TACZLegacy.logger.info(
-            "[TracerDebug] MUZZLE_SCREEN gun={} frameId={} screen={} cameraYaw={} cameraPitch={}",
-            gunId,
-            cachedMuzzleFrameId ?: -1L,
-            projectCurrentPoint(0.0f, 0.0f, 0.0f),
-            "%.4f".format(cachedMuzzleCameraYaw ?: 0.0f),
-            "%.4f".format(cachedMuzzleCameraPitch ?: 0.0f),
-        )
-    }
-
-    private fun projectCurrentPoint(x: Float, y: Float, z: Float): String {
-        muzzleMatrixBuffer.clear()
-        muzzleProjectionBuffer.clear()
-        muzzleViewportBuffer.clear()
-        GL11.glGetFloat(GL11.GL_MODELVIEW_MATRIX, muzzleMatrixBuffer)
-        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, muzzleProjectionBuffer)
-        GL11.glGetInteger(GL11.GL_VIEWPORT, muzzleViewportBuffer)
-        muzzleMatrixBuffer.rewind()
-        muzzleProjectionBuffer.rewind()
-        muzzleViewportBuffer.rewind()
-
-        val modelView = Matrix4f().set(muzzleMatrixBuffer)
-        val projection = Matrix4f().set(muzzleProjectionBuffer)
-        val viewportX = muzzleViewportBuffer.get(0)
-        val viewportY = muzzleViewportBuffer.get(1)
-        val viewportWidth = muzzleViewportBuffer.get(2)
-        val viewportHeight = muzzleViewportBuffer.get(3)
-
-        val clip = Vector4f(x, y, z, 1.0f)
-        modelView.transform(clip)
-        projection.transform(clip)
-        if (abs(clip.w) <= 1.0E-6f) {
-            return "null"
-        }
-        val invW = 1.0f / clip.w
-        val ndcX = clip.x * invW
-        val ndcY = clip.y * invW
-        val ndcZ = clip.z * invW
-        val screenX = viewportX + (ndcX + 1.0f) * 0.5f * viewportWidth
-        val screenY = viewportY + (ndcY + 1.0f) * 0.5f * viewportHeight
-        return "(%.1f,%.1f,%.4f)".format(screenX, screenY, ndcZ)
     }
 
     private fun resolveItemToWorldFovScale(partialTicks: Float): Float {
@@ -1144,9 +993,6 @@ internal object FirstPersonRenderGunEvent {
             return
         }
         TACZLegacy.logger.warn("[FirstPersonRenderGunEvent] {} for {}", reason, gunId)
-        if (System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-            TACZLegacy.logger.info("[FocusedSmoke] POSITIONING_FALLBACK gun={} reason={}", gunId, reason)
-        }
     }
 
     private fun applyFiniteMatrixLerp(
@@ -1174,31 +1020,5 @@ internal object FirstPersonRenderGunEvent {
 
     private fun failFirstPersonPositioning(gunId: ResourceLocation, reason: String): Nothing {
         throw IllegalStateException("[FirstPersonRenderGunEvent] $reason for $gunId")
-    }
-
-    private fun logFocusedSmokeExitingFirstPersonUpdate(gunId: ResourceLocation, remainingMs: Long) {
-        if (!System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-            return
-        }
-        val key = "$gunId:${remainingMs.coerceAtLeast(0L) / 50L}"
-        if (!exitingFirstPersonUpdateLogs.add(key)) {
-            return
-        }
-        TACZLegacy.logger.info(
-            "[FocusedSmoke] EXITING_FIRST_PERSON_UPDATE gun={} remainingMs={}",
-            gunId,
-            remainingMs.coerceAtLeast(0L),
-        )
-    }
-
-    private fun logFocusedSmokeFirstPersonBloom(gunId: ResourceLocation) {
-        if (!System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-            return
-        }
-        val key = gunId.toString()
-        if (!firstPersonBloomLogs.add(key)) {
-            return
-        }
-        TACZLegacy.logger.info("[FocusedSmoke] FIRST_PERSON_BLOOM_RENDERED gun={}", gunId)
     }
 }

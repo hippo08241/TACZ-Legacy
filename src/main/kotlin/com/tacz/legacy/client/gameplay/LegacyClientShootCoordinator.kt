@@ -13,7 +13,6 @@ import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
 import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.client.sound.TACZClientGunSoundCoordinator
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.item.LegacyRuntimeTooltipSupport
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerShoot
@@ -393,7 +392,6 @@ internal object LegacyClientShootCoordinator {
         }
         val animationTriggered = triggerAnimation &&
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_SHOOT)
-        logFocusedSmokeShootTrigger(gunId, display, animationTriggered, phase)
         // 开火打断检视音效
         TACZClientGunSoundCoordinator.stopPlayGunSound(display, SoundManager.INSPECT_SOUND)
         if (useSilence) {
@@ -444,25 +442,5 @@ internal object LegacyClientShootCoordinator {
         val period = if (burst) burstIntervalMs.coerceAtLeast(1L) else 1L
         val count = minOf(ammoCount, if (burst) burstCount.coerceAtLeast(1) else 1)
         return ShotPlan(period, count)
-    }
-
-    private fun logFocusedSmokeShootTrigger(
-        gunId: String,
-        display: GunDisplayInstance?,
-        animationTriggered: Boolean,
-        phase: String,
-    ) {
-        if (!FocusedSmokeRuntime.enabled) {
-            return
-        }
-        val stateMachine = display?.animationStateMachine
-        com.tacz.legacy.TACZLegacy.logger.info(
-            "[FocusedSmoke] SHOOT_ANIMATION_TRIGGER gun={} phase={} triggered={} displayPresent={} smInitialized={}",
-            gunId,
-            phase,
-            animationTriggered,
-            display != null,
-            stateMachine?.isInitialized ?: false,
-        )
     }
 }

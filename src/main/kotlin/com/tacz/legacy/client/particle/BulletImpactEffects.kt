@@ -132,7 +132,6 @@ internal object BulletDisplayLookup {
 /** 上游 HitBlockEffectHandler：命中方块后的粒子、音效、弹孔 */
 @SideOnly(Side.CLIENT)
 internal object HitBlockEffectHandler {
-    private val FOCUSED_SMOKE: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
     private const val MAX_HIT_STEP_SOUND_DISTANCE_SQR = 64.0 * 64.0
     private val stepSoundLimits = HashMap<SoundEvent, LongArray>()
 
@@ -143,14 +142,6 @@ internal object HitBlockEffectHandler {
         val ammoDisplay = BulletDisplayLookup.ammoDisplay(ammoId)
         HitSurfaceParticleSpawner.spawn(world, hitPos, face, state, gunDisplay, ammoDisplay, incendiary)
         playHitBlockStepSound(world, state, blockPos, hitPos)
-        if (FOCUSED_SMOKE) {
-            com.tacz.legacy.TACZLegacy.logger.info(
-                "[FocusedSmoke] HIT_BLOCK_EFFECT ammo={} block={} hole={} extra={} blockParticles={} incendiary={}",
-                ammoId, state.block.registryName, BulletDisplayLookup.bulletHoleEnabled(gunDisplay, ammoDisplay),
-                (gunDisplay?.gunAmmo?.hitSurfaceParticles ?: ammoDisplay?.hitSurfaceParticles)?.joinToString(",") { it.name } ?: "none",
-                ammoDisplay?.hitBlockParticleCount ?: 3, incendiary,
-            )
-        }
         if (BulletDisplayLookup.bulletHoleEnabled(gunDisplay, ammoDisplay)) {
             val color = BulletDisplayLookup.tracerColor(gunDisplay, ammoDisplay)
             Minecraft.getMinecraft().effectRenderer.addEffect(

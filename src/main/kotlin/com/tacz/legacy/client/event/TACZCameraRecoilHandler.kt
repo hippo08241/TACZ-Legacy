@@ -21,7 +21,6 @@ internal object TACZCameraRecoilHandler {
     private var pitchSplineFunction: PolynomialSplineFunction? = null
     private var yawSplineFunction: PolynomialSplineFunction? = null
     private var shootTimestamp: Long = -1L
-    private var lastLoggedShootTimestamp: Long = -1L
     private var previousPitchOffset: Double = 0.0
     private var previousYawOffset: Double = 0.0
 
@@ -77,20 +76,6 @@ internal object TACZCameraRecoilHandler {
             appliedYawDelta = value - previousYawOffset
             player.rotationYaw -= appliedYawDelta.toFloat()
             previousYawOffset = value
-        }
-
-        if (System.getProperty("tacz.focusedSmoke", "false").toBoolean()
-            && lastLoggedShootTimestamp != shootTimestamp
-            && (kotlin.math.abs(appliedPitchDelta) > 1.0E-4 || kotlin.math.abs(appliedYawDelta) > 1.0E-4)
-        ) {
-            lastLoggedShootTimestamp = shootTimestamp
-            com.tacz.legacy.TACZLegacy.logger.info(
-                "[FocusedSmoke] CAMERA_RECOIL_APPLIED shootTimestamp={} pitchDelta={} yawDelta={} playerPitch={}",
-                shootTimestamp,
-                "%.3f".format(appliedPitchDelta),
-                "%.3f".format(appliedYawDelta),
-                "%.3f".format(player.rotationPitch),
-            )
         }
     }
 }

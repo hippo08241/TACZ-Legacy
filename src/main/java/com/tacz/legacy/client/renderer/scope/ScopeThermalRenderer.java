@@ -61,8 +61,6 @@ public final class ScopeThermalRenderer {
     private static int maskHeight;
     private static final FloatBuffer MATRIX_BUFFER = BufferUtils.createFloatBuffer(16);
     private static boolean ready;
-    private static int lastHeatSources;
-    private static int lastHeatCandidates;
     /** 本帧手部渲染中热成像镜片的屏幕范围（并集）；下一帧生成遮罩时用于剔除。 */
     private static float[] currentLensRect;
     private static float[] previousLensRect;
@@ -77,16 +75,6 @@ public final class ScopeThermalRenderer {
 
     public static int getMaskTexture() {
         return maskTexture;
-    }
-
-    /** 上次遮罩实际重绘的实体数。 */
-    public static int getLastHeatSources() {
-        return lastHeatSources;
-    }
-
-    /** 上次遮罩在视野内的热源数（镜片区域剔除之前）。 */
-    public static int getLastHeatCandidates() {
-        return lastHeatCandidates;
     }
 
     /** 由镜片渲染记录热成像镜片的屏幕范围 {minU, minV, maxU, maxV}。 */
@@ -210,18 +198,14 @@ public final class ScopeThermalRenderer {
         float[] lens = previousLensRect == null ? null : ThermalLensCulling.expand(previousLensRect);
         Matrix4f viewProjection = lens == null ? null : currentViewProjection();
         Vector4f point = new Vector4f();
-        int candidates = 0;
         for (Entity entity : mc.world.loadedEntityList) {
             if (!isHeatSource(entity, camera) || !renderManager.shouldRender(entity, frustum, camX, camY, camZ)) {
                 continue;
             }
-            candidates++;
             if (viewProjection == null || entity.ignoreFrustumCheck || insideLens(entity, partialTicks, camX, camY, camZ, viewProjection, lens, point)) {
                 heatSources.add(entity);
             }
         }
-        lastHeatCandidates = candidates;
-        lastHeatSources = heatSources.size();
 
         int previousProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);

@@ -54,8 +54,6 @@ internal object LegacyClientOverlayEventHandler {
     private val reserveAmmoFormat: DecimalFormat = DecimalFormat("0000")
     private val heatPercentFormat: DecimalFormat = DecimalFormat("0.0%")
     private var heatScale: Float = 0.25f
-    private var lastFocusedSmokeCrosshairKey: String? = null
-    private var lastFocusedSmokeHudKey: String? = null
 
     /**
      * 打开枪械工作台、改装界面时不渲染任何 HUD（上游 PreventsHotbarEvent 会取消所有原版与模组覆盖层），
@@ -201,19 +199,6 @@ internal object LegacyClientOverlayEventHandler {
             gunData.isReloadInfinite -> "∞"
             else -> reserveAmmoFormat.format(reserveAmmo)
         }
-        logFocusedSmokeHud(
-            screenName = mc.currentScreen?.javaClass?.simpleName ?: "null",
-            gunId = gunId,
-            displayId = displayId,
-            ammoCountStyle = ammoCountStyle,
-            useInventoryAmmo = useInventoryAmmo,
-            useDummyAmmo = useDummyAmmo,
-            currentAmmo = currentAmmo,
-            maxAmmo = maxAmmo,
-            reserveAmmo = reserveAmmo,
-            currentAmmoText = currentAmmoText,
-            reserveText = reserveText,
-        )
 
         val width = event.resolution.scaledWidth
         val height = event.resolution.scaledHeight
@@ -307,68 +292,6 @@ internal object LegacyClientOverlayEventHandler {
         GlStateManager.color(1f, 1f, 1f, 1f)
         GlStateManager.disableBlend()
         GlStateManager.popMatrix()
-        logFocusedSmokeCrosshair(type, texture)
-    }
-
-    private fun logFocusedSmokeCrosshair(type: CrosshairType, texture: ResourceLocation) {
-        if (!System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-            return
-        }
-        val key = "${type.name}|$texture"
-        if (lastFocusedSmokeCrosshairKey == key) {
-            return
-        }
-        lastFocusedSmokeCrosshairKey = key
-        TACZLegacy.logger.info("[FocusedSmoke] CROSSHAIR_RENDERED type={} texture={}", type.name.lowercase(Locale.ROOT), texture)
-    }
-
-    private fun logFocusedSmokeHud(
-        screenName: String,
-        gunId: ResourceLocation,
-        displayId: ResourceLocation?,
-        ammoCountStyle: AmmoCountStyle,
-        useInventoryAmmo: Boolean,
-        useDummyAmmo: Boolean,
-        currentAmmo: Int,
-        maxAmmo: Int,
-        reserveAmmo: Int,
-        currentAmmoText: String,
-        reserveText: String,
-    ) {
-        if (!System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-            return
-        }
-        val key = listOf(
-            screenName,
-            gunId.toString(),
-            displayId?.toString() ?: "null",
-            ammoCountStyle.name,
-            useInventoryAmmo.toString(),
-            useDummyAmmo.toString(),
-            currentAmmo.toString(),
-            maxAmmo.toString(),
-            reserveAmmo.toString(),
-            currentAmmoText,
-            reserveText,
-        ).joinToString("|")
-        if (lastFocusedSmokeHudKey == key) {
-            return
-        }
-        lastFocusedSmokeHudKey = key
-        TACZLegacy.logger.info(
-            "[FocusedSmoke] HUD_AMMO screen={} gun={} display={} style={} useInventoryAmmo={} useDummyAmmo={} current={} max={} reserve={} currentText={} reserveText={}",
-            screenName,
-            gunId,
-            displayId ?: "null",
-            ammoCountStyle.name.lowercase(Locale.ROOT),
-            useInventoryAmmo,
-            useDummyAmmo,
-            currentAmmo,
-            maxAmmo,
-            reserveAmmo,
-            currentAmmoText,
-            reserveText,
-        )
     }
 
     private fun shouldRenderPersistentGunHud(mc: Minecraft): Boolean {

@@ -1,6 +1,5 @@
 package com.tacz.legacy.client.model;
 
-import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.item.IAttachment;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.client.animation.AnimationListener;
@@ -120,8 +119,6 @@ public class BedrockGunModel extends BedrockAnimatedModel {
     private boolean renderHand = false;
     private ItemStack currentGunItem = ItemStack.EMPTY;
     private int currentExtendMagLevel = 0;
-    @Nullable
-    private String lastFocusedSmokeMagStateKey;
 
     public BedrockGunModel(BedrockModelPOJO pojo, BedrockVersion version) {
         super(pojo, version);
@@ -427,7 +424,6 @@ public class BedrockGunModel extends BedrockAnimatedModel {
                 GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
             }
         }
-        logFocusedSmokeMagRenderState(gunItem);
     }
 
     public void renderBloom(ItemStack gunItem) {
@@ -456,47 +452,6 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         ClientAttachmentIndex index = iAttachment == null || scopePosPath == null
                 ? null : TACZClientAssetManager.INSTANCE.getAttachmentIndex(iAttachment.getAttachmentId(getAttachmentItem(AttachmentType.SCOPE)));
         return index != null && index.isScope();
-    }
-
-    private void logFocusedSmokeMagRenderState(ItemStack gunItem) {
-        if (!Boolean.parseBoolean(System.getProperty("tacz.focusedSmoke", "false"))) {
-            return;
-        }
-        IGun iGun = IGun.getIGunOrNull(gunItem);
-        if (iGun == null) {
-            return;
-        }
-        ResourceLocation gunId = iGun.getGunId(gunItem);
-        boolean standardVisible = isNodeVisible(MAG_STANDARD);
-        boolean extended1Visible = isNodeVisible(MAG_EXTENDED_1);
-        boolean extended2Visible = isNodeVisible(MAG_EXTENDED_2);
-        boolean extended3Visible = isNodeVisible(MAG_EXTENDED_3);
-        boolean additionalVisible = additionalMagazineNode != null && additionalMagazineNode.visible;
-        String stateKey = gunId + "|level=" + currentExtendMagLevel
-                + "|standard=" + standardVisible
-                + "|ext1=" + extended1Visible
-                + "|ext2=" + extended2Visible
-                + "|ext3=" + extended3Visible
-                + "|additional=" + additionalVisible;
-        if (stateKey.equals(lastFocusedSmokeMagStateKey)) {
-            return;
-        }
-        lastFocusedSmokeMagStateKey = stateKey;
-        TACZLegacy.logger.info(
-                "[FocusedSmoke] MAG_RENDER_STATE gun={} level={} standard={} ext1={} ext2={} ext3={} additional={}",
-                gunId,
-                currentExtendMagLevel,
-                standardVisible,
-                extended1Visible,
-                extended2Visible,
-                extended3Visible,
-                additionalVisible
-        );
-    }
-
-    private boolean isNodeVisible(String nodeName) {
-        BedrockPart node = resolveNode(nodeName);
-        return node != null && node.visible;
     }
 
     @Nullable

@@ -1,6 +1,5 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
-import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.client.event.RenderItemInHandBobEvent;
 import com.tacz.legacy.api.client.event.RenderLevelBobEvent;
 import com.tacz.legacy.api.item.IGun;
@@ -98,12 +97,7 @@ public abstract class EntityRendererMixin {
                 || player.getHealth() <= 0.0F || !(player.getHeldItemMainhand().getItem() instanceof IGun)) {
             return angle;
         }
-        float scaled = angle * LegacyConfigManager.gunHurtBobMultiplierForJava();
-        if (tacz$focusedSmoke && angle != 0.0F && !tacz$loggedHurtTilt) {
-            tacz$loggedHurtTilt = true;
-            TACZLegacy.logger.info("[FocusedSmoke] HURT_TILT_SCALED angle={} scaled={}", angle, scaled);
-        }
-        return scaled;
+        return angle * LegacyConfigManager.gunHurtBobMultiplierForJava();
     }
 
     /**
@@ -129,7 +123,4 @@ public abstract class EntityRendererMixin {
         EntityPlayerSP player = Minecraft.getMinecraft().player;
         return player == null ? pitch : AimSensitivityHooks.modifyPitch(player, pitch);
     }
-
-    private static final boolean tacz$focusedSmoke = Boolean.getBoolean("tacz.focusedSmoke");
-    private static boolean tacz$loggedHurtTilt = false;
 }

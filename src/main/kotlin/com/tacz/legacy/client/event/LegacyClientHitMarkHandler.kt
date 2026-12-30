@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.event
 
 import com.tacz.legacy.common.foundation.GunTime
-import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.event.EntityKillByGunEvent
@@ -42,7 +41,6 @@ internal object LegacyClientHitMarkHandler {
             TACZClientGunSoundCoordinator.playFleshHitSound(player, display)
         }
         maybeDisplayTargetDamage(player, event)
-        logFocusedSmokeHit(player, event.gunId, event.isHeadShot, event.amount, killed = false)
     }
 
     @SubscribeEvent
@@ -56,12 +54,11 @@ internal object LegacyClientHitMarkHandler {
         }
         val display = resolveDisplay(event.gunDisplayId, event.gunId)
         val timeoutMs = (LegacyConfigManager.client.killAmountDurationSecond * 1000.0).toLong().coerceAtLeast(0L)
-        val killAmount = LegacyHitFeedbackState.markKill(timeoutMs)
+        LegacyHitFeedbackState.markKill(timeoutMs)
         if (event.isHeadShot) {
             LegacyHitFeedbackState.markHeadShot()
         }
         TACZClientGunSoundCoordinator.playKillSound(player, display)
-        logFocusedSmokeHit(player, event.gunId, event.isHeadShot, event.amount, killed = true, killAmount = killAmount)
     }
 
     private fun maybeDisplayTargetDamage(player: EntityPlayerSP, event: EntityHurtByGunEvent.Post) {
@@ -92,27 +89,5 @@ internal object LegacyClientHitMarkHandler {
         val fallbackDisplayId = TACZGunPackPresentation.resolveGunDisplayId(snapshot, gunId)
         val resolvedDisplayId = if (gunDisplayId != DefaultAssets.DEFAULT_GUN_DISPLAY_ID) gunDisplayId else fallbackDisplayId ?: gunDisplayId
         return TACZClientAssetManager.getGunDisplayInstance(resolvedDisplayId)
-    }
-
-    private fun logFocusedSmokeHit(
-        player: EntityPlayerSP,
-        gunId: ResourceLocation,
-        headShot: Boolean,
-        amount: Float,
-        killed: Boolean,
-        killAmount: Int = LegacyHitFeedbackState.currentKillAmount(),
-    ) {
-        if (!java.lang.Boolean.getBoolean("tacz.focusedSmoke")) {
-            return
-        }
-        TACZLegacy.logger.info(
-            "[FocusedSmoke] {} gun={} player={} headShot={} amount={} killAmount={}",
-            if (killed) "KILL_FEEDBACK_TRIGGERED" else "HIT_FEEDBACK_TRIGGERED",
-            gunId,
-            player.name,
-            headShot,
-            String.format(Locale.ROOT, "%.2f", amount),
-            killAmount,
-        )
     }
 }

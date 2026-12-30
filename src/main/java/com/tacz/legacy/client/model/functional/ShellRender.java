@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.model.functional;
 
 import com.tacz.legacy.common.foundation.GunTime;
-import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.client.model.BedrockAmmoModel;
 import com.tacz.legacy.client.model.BedrockGunModel;
@@ -26,7 +25,6 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 
 public class ShellRender implements IFunctionalRenderer {
     private static final int MAX_SHELL_COUNT = 128;
-    private static final String FOCUSED_SMOKE_PROPERTY = "tacz.focusedSmoke";
 
     public static boolean isSelf = false;
 
@@ -48,10 +46,6 @@ public class ShellRender implements IFunctionalRenderer {
         double zRandom = Math.random() * randomVelocity.z();
         Vector3f randomOffset = new Vector3f((float) xRandom, (float) yRandom, (float) zRandom);
         shellQueue.offerLast(new Data(GunTime.nowMillis(), randomOffset));
-    }
-
-    public int getActiveShellCount() {
-        return shellQueue.size();
     }
 
     @Override
@@ -97,7 +91,7 @@ public class ShellRender implements IFunctionalRenderer {
         Minecraft.getMinecraft().getTextureManager().bindTexture(shellAsset.getTextureLocation());
         try {
             for (Data data : shellQueue) {
-                renderSingleShell(gunId, shellAsset.getModel(), shellEjection, data, lifeTime);
+                renderSingleShell(shellAsset.getModel(), shellEjection, data);
             }
         } finally {
             ResourceLocation activeGunTexture = bedrockGunModel.getActiveGunTexture();
@@ -107,7 +101,7 @@ public class ShellRender implements IFunctionalRenderer {
         }
     }
 
-    private void renderSingleShell(ResourceLocation gunId, BedrockAmmoModel shellModel, ShellEjection shellEjection, Data data, long lifeTime) {
+    private void renderSingleShell(BedrockAmmoModel shellModel, ShellEjection shellEjection, Data data) {
         if (data.modelView == null) {
             return;
         }
@@ -135,7 +129,6 @@ public class ShellRender implements IFunctionalRenderer {
             GlStateManager.rotate((float) zw, 0.0f, 0.0f, 1.0f);
             GlStateManager.translate(0.0f, -1.5f, 0.0f);
             shellModel.render();
-            logFocusedSmokeVisible(gunId, data, shellEjection, lifeTime);
         } finally {
             GlStateManager.popMatrix();
         }
@@ -173,39 +166,10 @@ public class ShellRender implements IFunctionalRenderer {
         GL11.glLoadMatrix(buffer);
     }
 
-    private void logFocusedSmokeVisible(ResourceLocation gunId, Data data, ShellEjection shellEjection, long lifeTime) {
-        if (!isFocusedSmokeEnabled() || data.focusedSmokeVisibleLogged) {
-            return;
-        }
-        data.focusedSmokeVisibleLogged = true;
-        TACZLegacy.logger.info(
-                "[FocusedSmoke] SHELL_VISIBLE gun={} gunShellModel={} slot={} active={} ageMs={} lifetimeMs={} initialVelocity={} randomVelocity={} acceleration={} angularVelocity={}",
-                gunId,
-                bedrockGunModel.getShellRenderAsset() != null,
-                slotIndex,
-                shellQueue.size(),
-                Math.max(GunTime.nowMillis() - data.timeStamp, 0L),
-                lifeTime,
-                formatVector(shellEjection.getInitialVelocity()),
-                formatVector(shellEjection.getRandomVelocity()),
-                formatVector(shellEjection.getAcceleration()),
-                formatVector(shellEjection.getAngularVelocity())
-        );
-    }
-
-    private static String formatVector(Vector3f vector) {
-        return String.format("[%.3f,%.3f,%.3f]", vector.x(), vector.y(), vector.z());
-    }
-
-    private static boolean isFocusedSmokeEnabled() {
-        return Boolean.parseBoolean(System.getProperty(FOCUSED_SMOKE_PROPERTY, "false"));
-    }
-
     private static final class Data {
         private final long timeStamp;
         private final Vector3f randomOffset;
         private @Nullable Matrix4f modelView;
-        private boolean focusedSmokeVisibleLogged = false;
 
         private Data(long timeStamp, Vector3f randomOffset) {
             this.timeStamp = timeStamp;

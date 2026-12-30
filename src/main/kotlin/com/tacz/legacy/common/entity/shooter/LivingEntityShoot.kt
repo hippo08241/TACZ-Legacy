@@ -76,11 +76,6 @@ public class LivingEntityShoot(
                 alpha = now - data.baseTimestamp - timestamp
             }
             if (!ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
-                if (com.tacz.legacy.common.foundation.FocusedSmokeRuntime.enabled) {
-                    com.tacz.legacy.TACZLegacy.logger.info(
-                        "[FocusedSmoke] SHOOT_NETWORK_REJECT alphaMs={} lastTickMs={} timestamp={}", alpha, lastTickMs, timestamp,
-                    )
-                }
                 // 时间戳偏移过大——发起双向同步握手，而不是单方面重置
                 TACZNetworkHandler.sendToPlayer(ServerMessageSyncBaseTimestamp(), shooter)
                 return ShootResult.NETWORK_FAIL

@@ -1,8 +1,6 @@
 package com.tacz.legacy.client.model;
 
-import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.api.entity.IGunOperator;
-import com.tacz.legacy.api.item.IAttachment;
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent;
 import com.tacz.legacy.client.model.bedrock.BedrockCube;
 import com.tacz.legacy.client.model.bedrock.BedrockCubeBox;
@@ -37,10 +35,8 @@ import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.nio.FloatBuffer;
 import java.util.regex.Matcher;
@@ -66,7 +62,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
     private static final Pattern OCULAR_PATTERN = Pattern.compile("^(" + OCULAR_NODE + "|" + OCULAR_SIGHT_NODE + "|" + OCULAR_SCOPE_NODE + ")(_(\\d+))?$");
     private static final FloatBuffer MODEL_VIEW_BUFFER = BufferUtils.createFloatBuffer(16);
     private static final FloatBuffer PROJECTION_BUFFER = BufferUtils.createFloatBuffer(16);
-    private static final Set<String> LOGGED_FOCUSED_SMOKE_OPTIC_KEYS = new HashSet<>();
 
     protected final List<List<BedrockPart>> scopeViewPaths = new ArrayList<>();
     @Nullable
@@ -281,7 +276,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             super.render();
             return;
         }
-        logFocusedSmokeOpticRender("both");
         try {
             GL11.glClearStencil(0);
             GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
@@ -312,7 +306,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             super.render();
             return;
         }
-        logFocusedSmokeOpticRender("sight");
         try {
             GL11.glClearStencil(0);
             GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
@@ -333,7 +326,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             super.render();
             return;
         }
-        logFocusedSmokeOpticRender("scope");
         try {
             GL11.glClearStencil(0);
             GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
@@ -452,11 +444,9 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
                 float[] lensBounds = computeLensBounds(ocularNodePaths.get(i));
                 List<BedrockPart> division = divisionNodePaths.get(i);
                 if (DeferredScopeLens.capture(scopeLens, lensBounds, i + 1, () -> renderDivision(division))) {
-                    logFocusedSmokeLens(i, lensBounds, true, radius);
                     continue;
                 }
-                boolean applied = ScopeLensRenderer.apply(scopeLens, lensBounds, i + 1);
-                logFocusedSmokeLens(i, lensBounds, applied, radius);
+                ScopeLensRenderer.apply(scopeLens, lensBounds, i + 1);
             }
             renderDivision(divisionNodePaths.get(i));
         }
@@ -612,59 +602,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             return 0.0f;
         }
         return MathHelper.clamp(IGunOperator.fromLivingEntity(player).getSynAimingProgress(), 0.0f, 1.0f);
-    }
-
-    private void logFocusedSmokeOpticRender(String mode) {
-        if (!Boolean.parseBoolean(System.getProperty("tacz.focusedSmoke", "false"))) {
-            return;
-        }
-        String attachmentId = resolveAttachmentDebugId();
-        String key = attachmentId + '|' + mode;
-        if (!LOGGED_FOCUSED_SMOKE_OPTIC_KEYS.add(key)) {
-            return;
-        }
-        TACZLegacy.logger.info(
-                "[FocusedSmoke] OPTIC_STENCIL_RENDERED attachment={} mode={} oculars={} divisions={}",
-                attachmentId,
-                mode,
-                ocularNodePaths.size(),
-                divisionNodePaths.size()
-        );
-    }
-
-    private void logFocusedSmokeLens(int ocular, @Nullable float[] bounds, boolean applied, float radius) {
-        if (radius < 80.0f * scopeViewRadiusModifier * 0.99f
-                || !Boolean.parseBoolean(System.getProperty("tacz.focusedSmoke", "false"))) {
-            return;
-        }
-        String attachmentId = resolveAttachmentDebugId();
-        if (!LOGGED_FOCUSED_SMOKE_OPTIC_KEYS.add(attachmentId + "|lens|" + ocular)) {
-            return;
-        }
-        TACZLegacy.logger.info(
-                "[FocusedSmoke] SCOPE_LENS_APPLIED attachment={} ocular={} applied={} mode={} thermalMask={} heatSources={} bounds={}",
-                attachmentId,
-                ocular,
-                applied,
-                scopeLens.getVisionMode(),
-                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.isReady(),
-                com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatSources() + "/"
-                        + com.tacz.legacy.client.renderer.scope.ScopeThermalRenderer.getLastHeatCandidates(),
-                bounds == null ? "null" : java.util.Arrays.toString(bounds)
-        );
-    }
-
-    private String resolveAttachmentDebugId() {
-        if (attachmentItem != null && !attachmentItem.isEmpty()) {
-            IAttachment iAttachment = IAttachment.getIAttachmentOrNull(attachmentItem);
-            if (iAttachment != null) {
-                return String.valueOf(iAttachment.getAttachmentId(attachmentItem));
-            }
-            if (attachmentItem.getItem().getRegistryName() != null) {
-                return attachmentItem.getItem().getRegistryName().toString();
-            }
-        }
-        return "unknown";
     }
 
     private static final class OcularWrapper {
