@@ -17,13 +17,6 @@ internal object FirstPersonRenderMatrices {
         val hasParent: Boolean,
     )
 
-    internal data class ResolvedPositioningPaths(
-        val idlePath: List<PositioningNode>?,
-        val aimingPath: List<PositioningNode>?,
-        val usedIdleFallback: Boolean,
-        val usedAimingFallback: Boolean,
-    )
-
     internal fun fromBedrockPath(nodePath: List<BedrockPart>?): List<PositioningNode>? {
         return nodePath?.map { part ->
             PositioningNode(
@@ -59,20 +52,6 @@ internal object FirstPersonRenderMatrices {
             }
         }
         return matrix
-    }
-
-    internal fun resolvePositioningPaths(
-        idlePath: List<PositioningNode>?,
-        aimingPath: List<PositioningNode>?,
-    ): ResolvedPositioningPaths {
-        val normalizedIdle = idlePath?.takeIf { it.isNotEmpty() }
-        val normalizedAiming = aimingPath?.takeIf { it.isNotEmpty() }
-        return ResolvedPositioningPaths(
-            idlePath = normalizedIdle ?: normalizedAiming,
-            aimingPath = normalizedAiming ?: normalizedIdle,
-            usedIdleFallback = normalizedIdle == null && normalizedAiming != null,
-            usedAimingFallback = normalizedAiming == null && normalizedIdle != null,
-        )
     }
 
     internal fun resolveScopeViewSwitchIndex(views: IntArray?, zoomNumber: Int): Int {

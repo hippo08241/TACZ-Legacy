@@ -622,21 +622,14 @@ internal object FirstPersonRenderGunEvent {
         refitScreenOpeningProgress: Float,
         adsPath: AdsPath?,
     ) {
-        val rawIdlePath = FirstPersonRenderMatrices.fromBedrockPath(model.idleSightPath)
+        // 模型缺少定位组（idle_view、iron_view 等）时按单位矩阵处理，与上游相同
+        val idlePath = FirstPersonRenderMatrices.fromBedrockPath(model.idleSightPath)
         val resolvedAimingView = resolveAimingView(model, stack, gunId)
-        val rawAimingPath = resolvedAimingView.path
-        val resolvedPaths = FirstPersonRenderMatrices.resolvePositioningPaths(rawIdlePath, rawAimingPath)
-        logPositioningFallbacks(gunId, resolvedPaths)
-
-        val idlePath = resolvedPaths.idlePath
-            ?: failFirstPersonPositioning(gunId, "Missing both idle_view and aiming first-person positioning paths")
-        val aimingPath = resolvedPaths.aimingPath
-            ?: failFirstPersonPositioning(gunId, "Missing both idle_view and aiming first-person positioning paths")
 
         val positioningWeight = (1.0f - refitScreenOpeningProgress).coerceIn(0.0f, 1.0f)
         val clampedAimingProgress = aimingProgress.coerceIn(0.0f, 1.0f)
         val idleViewMatrix = FirstPersonRenderMatrices.buildPositioningNodeInverse(idlePath)
-        val aimingViewMatrix = buildScopeAwareAimingMatrix(gunId, aimingPath, resolvedAimingView)
+        val aimingViewMatrix = buildScopeAwareAimingMatrix(gunId, resolvedAimingView.path, resolvedAimingView)
         val refitTransformProgress = Easing.easeOutCubic(RefitTransform.getTransformProgress().toDouble()).toFloat()
         val fromRefitMatrix = FirstPersonRenderMatrices.buildPositioningNodeInverse(
             FirstPersonRenderMatrices.fromBedrockPath(model.getRefitAttachmentViewPath(RefitTransform.getOldTransformType())),
@@ -702,7 +695,8 @@ internal object FirstPersonRenderGunEvent {
             applyRefitPositioning(transformMatrix)
         }
         if (!FirstPersonRenderMatrices.isFinite(transformMatrix)) {
-            failFirstPersonPositioning(gunId, "Computed non-finite first-person positioning matrix after fallback")
+            logPositioningFallback(gunId, "first-person positioning matrix was still non-finite, skipping positioning")
+            transformMatrix.identity()
         }
 
         GlStateManager.translate(0.0f, 1.5f, 0.0f)
@@ -975,18 +969,6 @@ internal object FirstPersonRenderGunEvent {
         return (tan(Math.toRadians(itemRenderFov / 2.0)) / worldTan).toFloat()
     }
 
-    private fun logPositioningFallbacks(
-        gunId: ResourceLocation,
-        resolvedPaths: FirstPersonRenderMatrices.ResolvedPositioningPaths,
-    ) {
-        if (resolvedPaths.usedIdleFallback) {
-            logPositioningFallback(gunId, "idle_view missing, reusing aiming positioning path")
-        }
-        if (resolvedPaths.usedAimingFallback) {
-            logPositioningFallback(gunId, "aiming positioning path missing, reusing idle_view path")
-        }
-    }
-
     private fun logPositioningFallback(gunId: ResourceLocation, reason: String) {
         val key = "$gunId|$reason"
         if (!positioningFallbackWarnings.add(key)) {
@@ -1016,9 +998,5 @@ internal object FirstPersonRenderGunEvent {
         }
         resultMatrix.set(candidate)
         return true
-    }
-
-    private fun failFirstPersonPositioning(gunId: ResourceLocation, reason: String): Nothing {
-        throw IllegalStateException("[FirstPersonRenderGunEvent] $reason for $gunId")
     }
 }
