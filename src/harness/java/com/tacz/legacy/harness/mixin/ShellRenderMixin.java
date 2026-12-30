@@ -24,6 +24,7 @@ public abstract class ShellRenderMixin {
 
     @Inject(method = "renderSingleShell", at = @At(value = "INVOKE", target = "Lcom/tacz/legacy/client/model/BedrockAmmoModel;render()V"))
     private void harness$logVisible(CallbackInfo ci) {
+        HarnessLog.shellsDrawn++;
         HarnessLog.logOnce("SHELL_VISIBLE gun=" + HarnessLog.gunId(bedrockGunModel.getCurrentGunItem())
                 + " model=" + (bedrockGunModel.getShellRenderAsset() == null ? "ammo" : "gun_display"));
     }

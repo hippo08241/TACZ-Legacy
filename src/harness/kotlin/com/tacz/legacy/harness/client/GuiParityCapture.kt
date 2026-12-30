@@ -29,6 +29,7 @@ import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
 import com.tacz.legacy.common.block.entity.StatueTileEntity
 import com.tacz.legacy.common.entity.TargetMinecartEntity
 import com.tacz.legacy.harness.FocusedSmokeRuntime
+import com.tacz.legacy.harness.HarnessLog
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.item.AttachmentVariants
@@ -87,6 +88,7 @@ import kotlin.math.sin
 @SideOnly(Side.CLIENT)
 internal object GuiParityCapture {
     private const val GRAY: Int = 0xFF808080.toInt()
+    private const val READY_TIMEOUT_MS: Long = 3000L
 
     /** 三个都装了才检查与其他模组的连接 */
     private val COMPAT_MODS: List<String> = listOf("carryon", "shouldersurfing", "controllable")
@@ -98,6 +100,8 @@ internal object GuiParityCapture {
         val phase: Long = -1L,
         val mouse: Pair<Int, Int> = 2 to 238,
         val fill: Boolean = true,
+        /** 等待时间过后还要满足的条件；[READY_TIMEOUT_MS] 之后不再等 */
+        val ready: () -> Boolean = { true },
         val setup: () -> Unit = {},
     )
 
@@ -142,6 +146,7 @@ internal object GuiParityCapture {
                 step.setup()
                 moveMouse(step)
             }.onFailure { TACZLegacy.logger.error("[FocusedSmoke] PARITY_STEP_FAIL {}", step.name, it) }
+            capturing = step.takeIf { it.name.isNotEmpty() && it.waitMs == 0L }
         } else if (now - enteredAt >= step.waitMs) {
             if (step.name.isNotEmpty() && !captured) {
                 capturing = step
@@ -281,6 +286,15 @@ internal object GuiParityCapture {
         silent(300) { server { thermalTargets(it) } }
         aim("thermal", riser("m4a1", "", "scope_reap_ir"))
         silent(300) { aiming = false; server(::clearThermalTargets) }
+
+        // 弹壳很快飞出画面，所以就在它被画出的那一帧截图。泵动式要等自动上膛时才抛壳，其余枪开枪时就抛
+        listOf("pump" to "m1897", "auto" to "qr_24").forEach { (name, id) ->
+            silent(2500) { mc.displayGuiScreen(null); hold(gun(id, FireMode.AUTO, 5)) }
+            add(Step("shell_$name", 0, fill = false, ready = { HarnessLog.shellsDrawn > 0 }) {
+                HarnessLog.shellsDrawn = 0
+                LegacyClientShootCoordinator.attemptShoot(mc.player, IGunOperator.fromLivingEntity(mc.player))
+            })
+        }
 
         silent(1500) { mc.displayGuiScreen(null); worldScene() }
         add(Step("world_blocks", 1500, fill = false) { mc.gameSettings.hideGUI = true; look(10f) })
@@ -610,7 +624,9 @@ internal object GuiParityCapture {
         player.displayGUIChest(chest)
     }
 
+    /** 在正前方放方块。先放平视线：之前开枪的后坐力会让准星从较矮的箱子上方越过 */
     private fun ahead(block: Block) {
+        mc.player.rotationPitch = 0f
         val pos = BlockPos(mc.player.getPositionEyes(1f).add(mc.player.lookVec.scale(3.0)))
         server { it.world.setBlockState(pos, block.defaultState) }
     }
@@ -685,6 +701,9 @@ internal object GuiParityCapture {
     fun onRenderTick(event: TickEvent.RenderTickEvent) {
         val step = capturing ?: return
         if (event.phase != TickEvent.Phase.END || captured) {
+            return
+        }
+        if (!step.ready() && System.currentTimeMillis() - enteredAt < step.waitMs + READY_TIMEOUT_MS) {
             return
         }
         captured = true

@@ -77,7 +77,6 @@ internal object FocusedSmokeClientHooks {
     private const val RELOAD_TOLERANCE_MS: Long = 250L
     private const val REGULAR_PROJECTILE_WAIT_MS: Long = 8_000L
     private const val GHOST_STRESS_CYCLES: Int = 6
-    private const val RPM_TEST_DURATION_MS: Long = 1500L
     private const val RELOAD_INTERRUPT_DELAY_MS: Long = 2600L
     private const val PAUSE_TEST_DURATION_MS: Long = 2000L
     private const val SCRIPTED_RELOAD_TIMEOUT_MS: Long = 15_000L
@@ -1818,7 +1817,9 @@ internal object FocusedSmokeClientHooks {
     }
 
     private var rpmTestStartMs: Long = 0L
-    private var rpmTestClientShots: Int = 0
+    /** 每种射击结果的次数：没有打出子弹时用来看原因（NEED_BOLT、COOL_DOWN 等） */
+    private val rpmTestResults = java.util.EnumMap<ShootResult, Int>(ShootResult::class.java)
+    private val rpmTestDurationMs: Long = java.lang.Long.getLong("tacz.focusedSmoke.rpmTestMs", 1500L)
 
     /**
      * 射速测试：与 LegacyClientPlayerGunBridge.processShootInput 一样，按住开火键期间每 tick 请求一次射击。
@@ -1838,11 +1839,11 @@ internal object FocusedSmokeClientHooks {
             }
             TACZLegacy.logger.info(
                 "[FocusedSmoke] RPM_TEST_BEGIN gun={} fireMode={} expectedIntervalMs={} durationMs={} pitch={}",
-                iGun?.getGunId(stack), iGun?.getFireMode(stack), intervalMs, RPM_TEST_DURATION_MS, player.rotationPitch,
+                iGun?.getGunId(stack), iGun?.getFireMode(stack), intervalMs, rpmTestDurationMs, player.rotationPitch,
             )
         }
-        if (now - rpmTestStartMs >= RPM_TEST_DURATION_MS) {
-            TACZLegacy.logger.info("[FocusedSmoke] RPM_TEST_DONE clientShots={} elapsedMs={} pitch={}", rpmTestClientShots, now - rpmTestStartMs, player.rotationPitch)
+        if (now - rpmTestStartMs >= rpmTestDurationMs) {
+            TACZLegacy.logger.info("[FocusedSmoke] RPM_TEST_DONE clientShots={} elapsedMs={} pitch={} results={}", rpmTestResults[ShootResult.SUCCESS] ?: 0, now - rpmTestStartMs, player.rotationPitch, rpmTestResults)
             rpmTestStartMs = Long.MAX_VALUE
             FocusedSmokeRuntime.notifyRpmTestCompleted()
             handleWaitRegularProjectile()
@@ -1852,9 +1853,7 @@ internal object FocusedSmokeClientHooks {
             return
         }
         val result = LegacyClientShootCoordinator.attemptShoot(player, IGunOperator.fromLivingEntity(player))
-        if (result == ShootResult.SUCCESS) {
-            rpmTestClientShots++
-        }
+        rpmTestResults.merge(result, 1, Int::plus)
     }
 
     private fun handleGhostShotStress(player: EntityPlayerSP) {

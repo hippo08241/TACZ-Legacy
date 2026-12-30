@@ -10,6 +10,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal object HarnessLog {
     private val logged = ConcurrentHashMap.newKeySet<String>()
 
+    /** 画出的弹壳次数（渲染线程；由 ShellRenderMixin 累加，截图步骤清零） */
+    @JvmField
+    var shellsDrawn: Int = 0
+
     @JvmStatic
     fun log(message: String): Unit = TACZLegacy.logger.info("[FocusedSmoke] {}", message)
 
