@@ -6,6 +6,7 @@ import com.tacz.legacy.api.entity.ReloadState;
 import com.tacz.legacy.api.entity.ShootResult;
 import com.tacz.legacy.common.entity.shooter.*;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -212,19 +213,10 @@ public abstract class LivingEntityMixin implements IGunOperator, KnockBackModifi
     @Unique
     private ShootResult tacz$shoot(Supplier<Float> pitch, Supplier<Float> yaw, long timestamp, float chargeProgress, boolean hasChargeContext) {
         EntityLivingBase self = (EntityLivingBase) (Object) this;
-        if (!self.world.isRemote) {
-            // 客户端在本地独立计时换弹/拉栓，服务端则在收到请求后的下一个服务端 tick 才开始计时，
-            // 因此服务端总是比客户端晚结束（最多约一个 tick + 网络抖动）。若不处理，客户端认为换弹已结束
-            // 并播放开火动画，而服务端以 IS_RELOADING 拒绝，出现“只有动画没有子弹”的幽灵射击。
-            // 这里以 SYNC_GRACE_MS 的提前量推进一次状态：若在宽限时间内即可结束，就视为已经结束。
-            if (tacz$dataHolder.reloadStateType.isReloading() && tacz$dataHolder.reloadTimestamp > 0) {
-                long originalTimestamp = tacz$dataHolder.reloadTimestamp;
-                tacz$dataHolder.reloadTimestamp = originalTimestamp - LivingEntityShoot.SYNC_GRACE_MS;
-                tacz$reload.tickReload();
-                if (tacz$dataHolder.reloadStateType.isReloading()) {
-                    tacz$dataHolder.reloadTimestamp = originalTimestamp;
-                }
-            }
+        // 只有玩家的客户端会自行预测换弹和拉栓并比服务端先结束；其他生物由服务端直接控制，与上游一样按实际时间判断
+        if (!self.world.isRemote && self instanceof EntityPlayer) {
+            tacz$reload.advanceWithinGrace();
+            // 拉栓同理：在宽限时间内即可结束时视为已经结束
             if (tacz$dataHolder.isBolting && tacz$dataHolder.boltTimestamp > 0) {
                 long originalTimestamp = tacz$dataHolder.boltTimestamp;
                 tacz$dataHolder.boltTimestamp = originalTimestamp - LivingEntityShoot.SYNC_GRACE_MS;

@@ -29,6 +29,9 @@ public class LivingEntityReload(
     private val draw: LivingEntityDrawGun,
     private val shoot: LivingEntityShoot,
 ) {
+    /** 本次换弹的开始时间已经提前过（[advanceWithinGrace]），每次换弹只提前一次 */
+    private var graceApplied: Boolean = false
+
     /**
      * 发起换弹操作。
      */
@@ -71,6 +74,7 @@ public class LivingEntityReload(
             data.reloadStateType = ReloadState.StateType.TACTICAL_RELOAD_FEEDING
         }
         data.reloadTimestamp = GunTime.nowMillis()
+        graceApplied = false
 
         // 脚本 hook: start_reload（脚本出错时按默认逻辑允许换弹）
         val startFunc = GunScriptHooks.find(gunData, "start_reload")
@@ -134,6 +138,32 @@ public class LivingEntityReload(
         if (finishedReload && !shooter.world.isRemote) {
             MinecraftForge.EVENT_BUS.post(GunFinishReloadEvent(shooter, held.stack, Side.SERVER))
             TACZNetworkHandler.sendToTrackingEntityAndSelf(ServerMessageGunFinishReload(shooter.entityId, held.stack), shooter)
+        }
+    }
+
+    /**
+     * 服务端处理玩家的射击请求前调用（移植版专用）：以 [LivingEntityShoot.SYNC_GRACE_MS] 的提前量推进一次换弹，
+     * 在宽限时间内即可结束时视为已经结束。
+     *
+     * 客户端在本地独立计时，服务端收到请求后的下一个 tick 才开始计时，总是晚一点结束；不处理的话，客户端已经播放开火动画，
+     * 服务端却以 IS_RELOADING 拒绝，出现“只有动画没有子弹”的幽灵射击。
+     */
+    public fun advanceWithinGrace() {
+        if (!data.reloadStateType.isReloading() || data.reloadTimestamp <= 0L) return
+        if (graceApplied) {
+            tickReload()
+            return
+        }
+        val previousType = data.reloadStateType
+        val originalTimestamp = data.reloadTimestamp
+        data.reloadTimestamp = originalTimestamp - LivingEntityShoot.SYNC_GRACE_MS
+        tickReload()
+        if (!data.reloadStateType.isReloading()) return
+        if (data.reloadStateType == previousType) {
+            data.reloadTimestamp = originalTimestamp
+        } else {
+            // 已经提前装弹：时间也必须保持提前。改回去的话，下一 tick 会退回装弹阶段并再装一次，白白损失子弹
+            graceApplied = true
         }
     }
 
