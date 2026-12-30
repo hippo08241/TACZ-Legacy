@@ -49,7 +49,6 @@ public object TACZLegacy {
         logger = event.modLog
         event.modMetadata.version = Tags.VERSION
 
-        logger.info("[FoundationSmoke] Starting TACZ-Legacy foundation bootstrap on {}.", event.side)
         LegacyConfigManager.loadPreloadConfig(event.modConfigurationDirectory)
 
         LegacyConfigManager.loadMainConfigs(event)
@@ -64,21 +63,18 @@ public object TACZLegacy {
         )
 
         proxy.preInit()
-        logger.info("[FoundationSmoke] PREINIT complete.")
     }
 
     @Mod.EventHandler
     public fun init(event: FMLInitializationEvent): Unit {
         proxy.init()
         CarryOnCompat.init()
-        logger.info("[FoundationSmoke] INIT complete.")
     }
 
     @Mod.EventHandler
     public fun postInit(event: FMLPostInitializationEvent): Unit {
         proxy.postInit()
         AquaAcrobaticsCompat.postInit()
-        logger.info("[FoundationSmoke] POSTINIT complete.")
     }
 
     @Mod.EventHandler

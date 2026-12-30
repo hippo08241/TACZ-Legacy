@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import com.mrcrayfish.controllable.Controllable
 import com.mrcrayfish.controllable.ButtonStates

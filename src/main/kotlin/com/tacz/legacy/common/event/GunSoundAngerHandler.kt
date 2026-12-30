@@ -3,7 +3,6 @@ package com.tacz.legacy.common.event
 import com.tacz.legacy.api.event.GunFireEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunSoundRouting
 import net.minecraft.entity.EntityLiving
@@ -65,17 +64,14 @@ internal object GunSoundAngerHandler {
         val mobs = player.world.getEntitiesWithinAABB(EntityLiving::class.java, player.entityBoundingBox.grow(searchRadius)) { mob ->
             mob != null && shouldAnger(player, mob, neutralRadiusSq, hostileRadiusSq)
         }
-        var neutral = 0
         for (mob in mobs) {
             if (isNeutral(mob)) {
                 // 원작 setLastHurtByMob: 맞은 것처럼 반격 AI가 켜짐(좀비 피그맨은 주변 무리도 부름)
                 mob.revengeTarget = player
-                neutral++
             } else {
                 mob.attackTarget = player
             }
         }
-        FocusedSmokeRuntime.markGunSoundAnger(neutral, mobs.size - neutral)
     }
 
     private fun shouldAnger(player: EntityPlayerMP, mob: EntityLiving, neutralRadiusSq: Double, hostileRadiusSq: Double): Boolean {

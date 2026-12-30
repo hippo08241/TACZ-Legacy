@@ -1,7 +1,6 @@
 package com.tacz.legacy.client.model.functional;
 
 import com.tacz.legacy.common.foundation.GunTime;
-import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.model.BedrockGunModel;
 import com.tacz.legacy.client.model.IFunctionalRenderer;
 import com.tacz.legacy.client.model.SlotModel;
@@ -28,9 +27,8 @@ import java.util.WeakHashMap;
  */
 public class MuzzleFlashRender implements IFunctionalRenderer {
     private static final SlotModel MUZZLE_FLASH_MODEL = new SlotModel(true);
-    /** 50ms display time（测试截图时可用 tacz.focusedSmoke.muzzleFlashHoldMs 延长） */
-    private static final long TIME_RANGE = Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L);
-    private static final String FOCUSED_SMOKE_PROPERTY = "tacz.focusedSmoke";
+    /** 50ms display time */
+    private static final long TIME_RANGE = 50L;
 
     public static boolean isSelf = false;
     private static long shootTimeStamp = -1;
@@ -42,11 +40,10 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
     /** 第三人称渲染（物品渲染器设置）：此时额外画沿枪管方向的十字面片，侧面也能看到火焰 */
     public static boolean thirdPersonView = false;
     /** 十字面片沿枪管前移的方向（模型空间 z 轴符号） */
-    private static final float SIDE_FORWARD = Float.parseFloat(System.getProperty("tacz.muzzleFlashSideForward", "-0.5"));
+    private static final float SIDE_FORWARD = -0.5f;
     /** 正在渲染手持物品层的实体（LayerHeldItemMixin 设置） */
     @Nullable
     public static EntityLivingBase currentLayerEntity = null;
-    private static long lastVisibleLogShootTimestamp = Long.MIN_VALUE;
     private static float muzzleFlashRandomRotate = 0;
 
     /** Set by the renderer before model.render() each frame. */
@@ -125,19 +122,6 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
         ResourceLocation registeredTexture = TACZClientAssetManager.INSTANCE.getTextureLocation(texture);
         if (registeredTexture == null) {
             return;
-        }
-
-        if (isFocusedSmokeEnabled() && shotAt > 0L && lastVisibleLogShootTimestamp != shotAt) {
-            lastVisibleLogShootTimestamp = shotAt;
-            TACZLegacy.logger.info(
-                    "[FocusedSmoke] MUZZLE_FLASH_VISIBLE self={} entity={} texture={} registered={} ageMs={} scale={}",
-                    isSelf,
-                    isSelf ? "local" : thirdPersonEntity.getName(),
-                    texture,
-                    registeredTexture,
-                    time,
-                    activeMuzzleFlash.getScale()
-            );
         }
 
         float scale = 0.5f * activeMuzzleFlash.getScale();
@@ -228,9 +212,5 @@ public class MuzzleFlashRender implements IFunctionalRenderer {
                 Minecraft.getMinecraft().getTextureManager().bindTexture(activeGunTexture);
             }
         }
-    }
-
-    private static boolean isFocusedSmokeEnabled() {
-        return Boolean.parseBoolean(System.getProperty(FOCUSED_SMOKE_PROPERTY, "false"));
     }
 }

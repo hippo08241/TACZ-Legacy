@@ -1,9 +1,8 @@
-package com.tacz.legacy.client.foundation.compat
+package com.tacz.legacy.harness.client.compat
 
 import com.google.gson.JsonObject
-import com.tacz.legacy.client.foundation.compat.CompatSuite.Action
+import com.tacz.legacy.harness.client.compat.CompatSuite.Action
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
-import net.minecraft.client.Minecraft
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.item.crafting.CraftingManager

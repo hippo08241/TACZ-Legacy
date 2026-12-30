@@ -2,7 +2,6 @@ package com.tacz.legacy.client.audio
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.sound.TACZClientSoundHandle
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import net.minecraft.client.Minecraft
 import net.minecraft.entity.Entity
 import net.minecraft.util.ResourceLocation
@@ -15,13 +14,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal object TACZAudioRuntime {
     private const val BACKEND_PROPERTY: String = "tacz.audio.backend"
     private const val PREFLIGHT_PROPERTY: String = "tacz.audio.preflight"
-    private const val PREFLIGHT_STRICT_PROPERTY: String = "tacz.audio.preflight.strict"
-    private const val FOCUSED_SMOKE_PROPERTY: String = "tacz.focusedSmoke"
     private const val MAX_RECENT_SUBMISSIONS: Int = 64
     private const val MAX_PREFLIGHT_LOGGED_ISSUES: Int = 24
 
     private val MARKER: Marker = MarkerManager.getMarker("TACZAudio")
-    private val focusedSmokeRequestKeys = ConcurrentHashMap.newKeySet<String>()
     private val recentSubmissions = ArrayDeque<TACZAudioSubmissionRecord>()
 
     @Volatile
@@ -64,7 +60,6 @@ internal object TACZAudioRuntime {
         synchronized(recentSubmissions) {
             recentSubmissions.clear()
         }
-        focusedSmokeRequestKeys.clear()
         resourceExistsCache.clear()
         missingSoundWarned.clear()
         logManifestSummary(manifest)
@@ -76,7 +71,6 @@ internal object TACZAudioRuntime {
         synchronized(recentSubmissions) {
             recentSubmissions.clear()
         }
-        focusedSmokeRequestKeys.clear()
         resourceExistsCache.clear()
         missingSoundWarned.clear()
     }
@@ -111,9 +105,6 @@ internal object TACZAudioRuntime {
                     legacyBackend.submit(legacyGate.taczFile)
                 } else {
                     null
-                }
-                if (instance != null && isFocusedSmokeEnabled()) {
-                    FocusedSmokeRuntime.markAudioPlaybackObserved("location=$soundId class=GunSoundInstance")
                 }
                 recordSubmission(
                     TACZAudioSubmissionRecord(
@@ -264,14 +255,9 @@ internal object TACZAudioRuntime {
         }
     }
 
+    /** 开启后逐条列出不能播放的音效（枪包作者排查用） */
     private fun isPreflightEnabled(): Boolean =
-        System.getProperty(PREFLIGHT_PROPERTY, if (isFocusedSmokeEnabled()) "true" else "false").toBoolean()
-
-    private fun isStrictPreflightEnabled(): Boolean =
-        System.getProperty(PREFLIGHT_STRICT_PROPERTY, "false").toBoolean()
-
-    private fun isFocusedSmokeEnabled(): Boolean =
-        System.getProperty(FOCUSED_SMOKE_PROPERTY, "false").toBoolean()
+        System.getProperty(PREFLIGHT_PROPERTY, "false").toBoolean()
 
     private fun logManifestSummary(snapshot: TACZAudioManifest) {
         val backendMode = resolveBackendMode()
@@ -285,23 +271,11 @@ internal object TACZAudioRuntime {
             backendMode.name.lowercase(),
         )
 
-        val shouldLogPreflight = isPreflightEnabled() || isFocusedSmokeEnabled()
-        if (!shouldLogPreflight) {
+        if (!isPreflightEnabled()) {
             return
         }
 
         val incompatibleEntries = snapshot.entries.values.filter { !it.probeStatus.dedicatedCompatible }
-        if (isFocusedSmokeEnabled()) {
-            TACZLegacy.logger.info(
-                "[FocusedSmoke][Audio] backend={} manifest={} supported={} incompatible={} missing={}",
-                backendMode.name.lowercase(),
-                snapshot.totalCount,
-                snapshot.supportedCount,
-                snapshot.incompatibleCount,
-                snapshot.missingCount,
-            )
-        }
-
         for (descriptor in incompatibleEntries.take(MAX_PREFLIGHT_LOGGED_ISSUES)) {
             val referenceSummary = descriptor.references.joinToString(limit = 3, truncated = "…") { reference ->
                 buildString {
@@ -325,16 +299,6 @@ internal object TACZAudioRuntime {
                 referenceSummary.ifBlank { "<none>" },
                 descriptor.notes ?: "n/a",
             )
-            if (isFocusedSmokeEnabled()) {
-                TACZLegacy.logger.info(
-                    "[FocusedSmoke][Audio] incompatible sound={} asset={} status={} refs={} note={}",
-                    descriptor.soundId,
-                    descriptor.assetLocation ?: "<missing>",
-                    descriptor.probeStatus,
-                    referenceSummary.ifBlank { "<none>" },
-                    descriptor.notes ?: "n/a",
-                )
-            }
         }
 
         if (incompatibleEntries.size > MAX_PREFLIGHT_LOGGED_ISSUES) {
@@ -342,13 +306,6 @@ internal object TACZAudioRuntime {
                 MARKER,
                 "Audio preflight omitted {} additional incompatible sounds",
                 incompatibleEntries.size - MAX_PREFLIGHT_LOGGED_ISSUES,
-            )
-        }
-
-        if (isFocusedSmokeEnabled() && isStrictPreflightEnabled() && incompatibleEntries.isNotEmpty()) {
-            TACZLegacy.logger.info(
-                "[FocusedSmoke] FAIL reason=audio_preflight_incompatible count={}",
-                incompatibleEntries.size,
             )
         }
     }
@@ -359,23 +316,6 @@ internal object TACZAudioRuntime {
                 recentSubmissions.removeFirst()
             }
             recentSubmissions.addLast(record)
-        }
-
-        if (!isFocusedSmokeEnabled()) {
-            return
-        }
-
-        val key = "${record.origin}|${record.soundId}|${record.backendMode}|${record.disposition}"
-        if (focusedSmokeRequestKeys.add(key)) {
-            TACZLegacy.logger.info(
-                "[FocusedSmoke][Audio] request origin={} sound={} backend={} status={} result={} note={}",
-                record.origin,
-                record.soundId,
-                record.backendMode.name.lowercase(),
-                record.probeStatus,
-                record.disposition,
-                record.notes ?: "n/a",
-            )
         }
     }
 

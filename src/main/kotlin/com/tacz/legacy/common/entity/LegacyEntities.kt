@@ -85,7 +85,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     internal companion object {
         private const val DEFAULT_FORWARD_COMPONENT = 8.0
         private const val DEFAULT_INACCURACY_SCALE = 0.007499999832361937
-        private const val FOCUSED_SMOKE_BULLET_SPEED_MULTIPLIER_PROPERTY = "tacz.focusedSmoke.bulletSpeedMultiplier"
 
         internal fun computeShotDirection(pitch: Double, yaw: Double, spreadX: Double, spreadY: Double): Vec3d {
             val direction = Vector3d(spreadX, spreadY, DEFAULT_FORWARD_COMPONENT)
@@ -103,17 +102,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             if (!delaySeconds.isFinite()) return Int.MAX_VALUE
             val ticks = (delaySeconds * 20).toInt()
             return if (ticks < 0) Int.MAX_VALUE else ticks.coerceAtLeast(1)
-        }
-
-        private val FOCUSED_SMOKE_HIT_LOG: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
-
-        private fun resolveFocusedSmokeBulletSpeedMultiplier(): Double {
-            val rawValue = System.getProperty(FOCUSED_SMOKE_BULLET_SPEED_MULTIPLIER_PROPERTY)?.toDoubleOrNull()
-                ?: return 1.0
-            if (!rawValue.isFinite() || rawValue <= 0.0) {
-                return 1.0
-            }
-            return rawValue
         }
     }
 
@@ -281,8 +269,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     internal fun shootFromRotation(shooter: Entity, pitch: Float, yaw: Float, velocity: Float, spreadX: Double, spreadY: Double) {
-        val actualVelocity = velocity.toDouble() * resolveFocusedSmokeBulletSpeedMultiplier()
-        val direction = computeShotDirection(pitch.toDouble(), yaw.toDouble(), spreadX, spreadY).scale(actualVelocity)
+        val direction = computeShotDirection(pitch.toDouble(), yaw.toDouble(), spreadX, spreadY).scale(velocity.toDouble())
         motionX = direction.x
         motionY = direction.y
         motionZ = direction.z
@@ -358,18 +345,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         friction = additionalData.readFloat()
         lifespan = additionalData.readInt()
         getShooterForRender()
-        if (world.isRemote && java.lang.Boolean.getBoolean("tacz.focusedSmoke")) {
-            TACZLegacy.logger.info(
-                "[FocusedSmoke] BULLET_CLIENT_SPAWN entityId={} gun={} display={} ammo={} tracer={} shooterId={} shooterResolved={}",
-                entityId,
-                gunId,
-                gunDisplayId,
-                ammoId,
-                isTracerAmmo,
-                shooterEntityId,
-                getShooterForRender() != null,
-            )
-        }
     }
 
     override fun getGravityVelocity(): Float = bulletGravity
@@ -678,10 +653,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             for ((entity, hitVec) in hitEntities) {
                 // 多部件实体：同一发子弹只结算最先命中的那个部件；之前 tick 已命中的目标也不再重复结算
                 val root = MultiPartTargets.rootOf(entity, candidates)
-                if (FOCUSED_SMOKE_HIT_LOG) {
-                    TACZLegacy.logger.info("[FocusedSmoke] BULLET_ENTITY_HIT target={} root={} duplicate={} pierce={}",
-                        entity.javaClass.simpleName, root.javaClass.simpleName, damagedTargetIds.contains(root.entityId), pierce)
-                }
                 if (root === thrower || !damagedTargetIds.add(root.entityId)) continue
                 val entityHitResult = RayTraceResult(entity, hitVec)
                 if (!net.minecraftforge.event.ForgeEventFactory.onProjectileImpact(this, entityHitResult)) {

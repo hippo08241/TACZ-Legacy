@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import net.minecraft.util.math.AxisAlignedBB
 import net.minecraft.nbt.NBTTagCompound
@@ -28,14 +28,13 @@ import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
 import com.tacz.legacy.common.block.entity.StatueTileEntity
 import com.tacz.legacy.common.entity.TargetMinecartEntity
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
+import com.tacz.legacy.harness.FocusedSmokeRuntime
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.gui.LegacyGuiIds
 import com.tacz.legacy.common.item.AttachmentVariants
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.SlotAdapters
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
-import com.tacz.legacy.integration.jei.JeiParityScene
 import com.tacz.legacy.integration.shaderpack.ShaderPacks
 import net.minecraft.block.Block
 import net.minecraft.block.state.IBlockState

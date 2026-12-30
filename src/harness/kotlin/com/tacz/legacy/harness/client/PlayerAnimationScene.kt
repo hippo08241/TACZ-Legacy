@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import com.fuzs.aquaacrobatics.entity.Pose
 import com.fuzs.aquaacrobatics.entity.player.IPlayerResizeable

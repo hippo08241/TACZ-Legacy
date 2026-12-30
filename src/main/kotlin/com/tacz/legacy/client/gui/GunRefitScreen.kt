@@ -55,7 +55,8 @@ import java.util.Locale
 @SideOnly(Side.CLIENT)
 internal class GunRefitScreen : GuiScreen() {
 	private var currentPage: Int = 0
-	private var selectedType: AttachmentType = AttachmentType.NONE
+	internal var selectedType: AttachmentType = AttachmentType.NONE
+		private set
 	private var gunOverviewSelected: Boolean = true
 
 	private val slotButtons: MutableList<AttachmentSlotButton> = mutableListOf()
@@ -259,114 +260,6 @@ internal class GunRefitScreen : GuiScreen() {
 		initGui()
 	}
 
-	fun triggerFocusedSmokeSelectType(): AttachmentType? {
-		val player = currentPlayer() ?: return null
-		val allowed = allowedAttachmentTypes()
-		if (allowed.isEmpty()) {
-			return null
-		}
-		val gunStack = currentGunStack()
-		val preferred = focusedSmokePreferredAttachmentType()?.takeIf { type ->
-			type != AttachmentType.NONE && allowed.contains(type) && (
-				!LegacyGunRefitRuntime.displayedAttachment(gunStack, type).isEmpty || compatibleCandidates(player, type).isNotEmpty()
-			)
-		}
-		val currentValid = selectedType.takeIf { type ->
-			type != AttachmentType.NONE && (
-				!LegacyGunRefitRuntime.displayedAttachment(gunStack, type).isEmpty || compatibleCandidates(player, type).isNotEmpty()
-				)
-		}
-		val chosen = preferred
-			?: currentValid
-			?: allowed.firstOrNull { type ->
-				!LegacyGunRefitRuntime.displayedAttachment(gunStack, type).isEmpty || compatibleCandidates(player, type).isNotEmpty()
-			}
-			?: allowed.firstOrNull()
-			?: return null
-		if (!changeSelectedType(chosen)) {
-			return null
-		}
-		return chosen
-	}
-
-	fun triggerFocusedSmokeToggleProperties(): Boolean {
-		val toggleButton = buttonList.firstOrNull { it.id == BUTTON_TOGGLE_PROPERTIES } ?: return HIDE_GUN_PROPERTY_PANEL
-		actionPerformed(toggleButton)
-		return HIDE_GUN_PROPERTY_PANEL
-	}
-
-	fun triggerFocusedSmokeInstallFirstCandidate(): ResourceLocation? {
-		val preferredAttachmentId = focusedSmokePreferredAttachmentId()
-		val player = currentPlayer()
-		val preferredCandidate = if (player == null || preferredAttachmentId == null) {
-			null
-		} else {
-			compatibleCandidates(player, selectedType).firstOrNull { candidate ->
-				val attachment = candidate.stack.item as? IAttachment ?: return@firstOrNull false
-				attachment.getAttachmentId(candidate.stack) == preferredAttachmentId
-			}
-		}
-		if (player != null && preferredCandidate != null) {
-			return installFocusedSmokeCandidate(player, preferredCandidate)
-		}
-		val button = when (selectedType) {
-			AttachmentType.LASER -> inventoryButtons
-				.asSequence()
-				.mapNotNull { inventoryButton ->
-					val attachment = inventoryButton.candidate.stack.item as? IAttachment ?: return@mapNotNull null
-					val attachmentId = attachment.getAttachmentId(inventoryButton.candidate.stack)
-					val laserConfig = TACZGunPackPresentation.resolveAttachmentLaserConfig(
-						TACZGunPackRuntimeRegistry.getSnapshot(),
-						attachmentId,
-					) ?: return@mapNotNull null
-					if (!laserConfig.canEdit) {
-						return@mapNotNull null
-					}
-					Triple(inventoryButton, laserConfig.length, attachmentId.namespace.equals("tacz", ignoreCase = true))
-				}
-				.sortedWith(
-					compareByDescending<Triple<InventoryAttachmentButton, Int, Boolean>> { it.third }
-						.thenByDescending { it.second }
-				)
-				.map { it.first }
-				.firstOrNull()
-				?: inventoryButtons.firstOrNull()
-			else -> inventoryButtons.firstOrNull()
-		} ?: return null
-		val attachmentId = (button.candidate.stack.item as? IAttachment)?.getAttachmentId(button.candidate.stack) ?: return null
-		actionPerformed(button)
-		return attachmentId
-	}
-
-	private fun installFocusedSmokeCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? =
-		sendInstallCandidate(player, candidate)
-
-	fun focusedSmokeSelectedType(): AttachmentType = selectedType
-
-	fun focusedSmokeSelectedAttachmentId(): ResourceLocation? {
-		if (selectedType == AttachmentType.NONE) {
-			return null
-		}
-		return currentIGun()?.getAttachmentId(currentGunStack(), selectedType)
-	}
-
-	fun triggerFocusedSmokeAdjustLaserPreview(): Int? {
-		val currentColor = currentEditableLaserColor() ?: return null
-		val hue = hueSlider ?: return null
-		val saturation = saturationSlider ?: return null
-		val targetColor = focusedSmokeTargetLaserColor(currentColor)
-		val targetHsb = Color.RGBtoHSB(
-			(targetColor shr 16) and 0xFF,
-			(targetColor shr 8) and 0xFF,
-			targetColor and 0xFF,
-			null,
-		)
-		hue.setSliderValue(targetHsb[0].toDouble(), notify = false)
-		saturation.setSliderValue(targetHsb[1].toDouble(), notify = false)
-		applyLaserPreview()
-		return currentEditableLaserColor()
-	}
-
 	private fun canStayOpen(): Boolean {
 		val player = currentPlayer() ?: return false
 		return !player.isSpectator && LegacyGunRefitRuntime.canOpenRefit(player.heldItemMainhand)
@@ -377,32 +270,6 @@ internal class GunRefitScreen : GuiScreen() {
 	private fun currentGunStack(): ItemStack = currentPlayer()?.heldItemMainhand ?: ItemStack.EMPTY
 
 	private fun currentIGun(): IGun? = IGun.getIGunOrNull(currentGunStack())
-
-	private fun focusedSmokePreferredAttachmentType(): AttachmentType? {
-		val raw = System.getProperty("tacz.focusedSmoke.refitType") ?: return null
-		return AttachmentType.values().firstOrNull { type ->
-			type.serializedName.equals(raw, ignoreCase = true) || type.name.equals(raw, ignoreCase = true)
-		}
-	}
-
-	private fun focusedSmokePreferredAttachmentId(): ResourceLocation? {
-		val raw = System.getProperty("tacz.focusedSmoke.refitAttachment") ?: return null
-		return runCatching { ResourceLocation(raw.trim()) }.getOrNull()
-	}
-
-	private fun focusedSmokeTargetLaserColor(currentColor: Int): Int {
-		val normalized = currentColor and 0xFFFFFF
-		val magenta = 0xFF00FF
-		val cyan = 0x00FFFF
-		return if (colorDistanceSquared(normalized, magenta) >= colorDistanceSquared(normalized, cyan)) magenta else cyan
-	}
-
-	private fun colorDistanceSquared(first: Int, second: Int): Int {
-		val dr = ((first shr 16) and 0xFF) - ((second shr 16) and 0xFF)
-		val dg = ((first shr 8) and 0xFF) - ((second shr 8) and 0xFF)
-		val db = (first and 0xFF) - (second and 0xFF)
-		return dr * dr + dg * dg + db * db
-	}
 
 	private fun syncSelectionFromTransform() {
 		val transformType = RefitTransform.getCurrentTransformType()
@@ -433,7 +300,7 @@ internal class GunRefitScreen : GuiScreen() {
 		currentPage = currentPage.coerceIn(0, inventoryMaxPage())
 	}
 
-	private fun allowedAttachmentTypes(): List<AttachmentType> {
+	internal fun allowedAttachmentTypes(): List<AttachmentType> {
 		val gunStack = currentGunStack()
 		val iGun = currentIGun() ?: return emptyList()
 		return SLOT_DISPLAY_ORDER.filter { type -> iGun.allowAttachmentType(gunStack, type) }
@@ -452,7 +319,7 @@ internal class GunRefitScreen : GuiScreen() {
 		changeSelectedType(allowed[nextIndex])
 	}
 
-	private fun changeSelectedType(type: AttachmentType): Boolean {
+	internal fun changeSelectedType(type: AttachmentType): Boolean {
 		val targetType = if (type in allowedAttachmentTypes() || type == AttachmentType.NONE) type else AttachmentType.NONE
 		if (selectedType == targetType && RefitTransform.getCurrentTransformType() == targetType) {
 			gunOverviewSelected = targetType == AttachmentType.NONE
@@ -732,7 +599,7 @@ internal class GunRefitScreen : GuiScreen() {
 		return preview
 	}
 
-	private fun compatibleCandidates(player: EntityPlayerSP, type: AttachmentType = selectedType): List<RefitCandidate> {
+	internal fun compatibleCandidates(player: EntityPlayerSP, type: AttachmentType = selectedType): List<RefitCandidate> {
 		if (type == AttachmentType.NONE) {
 			return emptyList()
 		}
@@ -758,7 +625,7 @@ internal class GunRefitScreen : GuiScreen() {
 	private fun isBuiltinOemCandidate(candidate: RefitCandidate): Boolean =
 		candidateAttachmentId(candidate)?.let(VirtualOemAttachment::isBuiltinAttachment) ?: false
 
-	private fun sendInstallCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? {
+	internal fun sendInstallCandidate(player: EntityPlayerSP, candidate: RefitCandidate): ResourceLocation? {
 		val attachmentId = candidateAttachmentId(candidate) ?: return null
 		val slotIndex = candidate.inventorySlotIndex
 		val message = if (slotIndex != null) {
@@ -806,7 +673,7 @@ internal class GunRefitScreen : GuiScreen() {
 		return TACZGunPackPresentation.resolveAttachmentLaserConfig(snapshot, iAttachment.getAttachmentId(attachment))
 	}
 
-	private fun currentEditableLaserColor(): Int? {
+	internal fun currentEditableLaserColor(): Int? {
 		val config = currentLaserConfig()?.takeIf(TACZAttachmentLaserConfigDefinition::canEdit) ?: return null
 		val gunStack = currentGunStack()
 		val iGun = currentIGun() ?: return null
@@ -991,7 +858,7 @@ internal class GunRefitScreen : GuiScreen() {
 		return if (remainder < 0) remainder + mod else remainder
 	}
 
-	private data class RefitCandidate(
+	internal data class RefitCandidate(
 		val stack: ItemStack,
 		/** 背包槽位；为空时是原厂（OEM）配件，不消耗物品，由服务端生成 */
 		val inventorySlotIndex: Int? = null,
@@ -1225,14 +1092,14 @@ internal class GunRefitScreen : GuiScreen() {
 		private fun contains(mouseX: Int, mouseY: Int): Boolean = mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height
 	}
 
-	private companion object {
-		private const val BUTTON_TOGGLE_PROPERTIES: Int = 1
+	internal companion object {
+		internal const val BUTTON_TOGGLE_PROPERTIES: Int = 1
 		private const val BUTTON_FIRE_SELECT: Int = 2
 		private const val BUTTON_PAGE_UP: Int = 4
 		private const val BUTTON_PAGE_DOWN: Int = 5
 		private const val BUTTON_UNLOAD: Int = 6
-		private const val BUTTON_HUE_SLIDER: Int = 7
-		private const val BUTTON_SATURATION_SLIDER: Int = 8
+		internal const val BUTTON_HUE_SLIDER: Int = 7
+		internal const val BUTTON_SATURATION_SLIDER: Int = 8
 		private const val BUTTON_SLOT_BASE: Int = 1000
 		private const val BUTTON_INVENTORY_BASE: Int = 2000
 		private const val BUTTON_OPTION_BASE: Int = 3000
@@ -1272,7 +1139,8 @@ internal class GunRefitScreen : GuiScreen() {
 		private val TACZ_REFIT_TURN_PAGE_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/refit_turn_page.png")
 		private val TACZ_REFIT_UNLOAD_TEXTURE: ResourceLocation = ResourceLocation(TACZLegacy.MOD_ID, "textures/gui/refit_unload.png")
 
-		private var HIDE_GUN_PROPERTY_PANEL: Boolean = true
+		internal var HIDE_GUN_PROPERTY_PANEL: Boolean = true
+			private set
 
 		private fun slotIconU(type: AttachmentType, allowed: Boolean): Int {
 			if (!allowed) {

@@ -1,4 +1,4 @@
-package com.tacz.legacy.common.foundation
+package com.tacz.legacy.harness
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -8,11 +8,12 @@ import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.event.EntityKillByGunEvent
 import com.tacz.legacy.api.event.GunFireEvent
 import com.tacz.legacy.api.event.GunShootEvent
-import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.entity.EntityKineticBullet
+import com.tacz.legacy.common.event.GunSoundAngerHandler
+import net.minecraft.entity.EntityLiving
 import net.minecraft.entity.monster.EntityPigZombie
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.resource.BoltType
@@ -269,9 +270,6 @@ internal object FocusedSmokeRuntime {
     private const val SKIP_RELOAD_PROPERTY: String = "tacz.focusedSmoke.skipReload"
     private const val REGULAR_SHOT_PITCH_PROPERTY: String = "tacz.focusedSmoke.regularShotPitch"
     private const val REGULAR_SHOT_YAW_PROPERTY: String = "tacz.focusedSmoke.regularShotYaw"
-    private const val BULLET_SPEED_MULTIPLIER_PROPERTY: String = "tacz.focusedSmoke.bulletSpeedMultiplier"
-    private const val TRACER_SIZE_MULTIPLIER_PROPERTY: String = "tacz.focusedSmoke.tracerSizeMultiplier"
-    private const val TRACER_LENGTH_MULTIPLIER_PROPERTY: String = "tacz.focusedSmoke.tracerLengthMultiplier"
     private const val HIT_FEEDBACK_TARGET_PROPERTY: String = "tacz.focusedSmoke.hitFeedbackTarget"
     private const val SIDE_TARGETS_PROPERTY: String = "tacz.focusedSmoke.sideTargets"
     private const val DUPLICATE_GUN_PROPERTY: String = "tacz.focusedSmoke.duplicateGun"
@@ -521,16 +519,7 @@ internal object FocusedSmokeRuntime {
     internal val sideTargetCount: Int
         get() = (System.getProperty(SIDE_TARGETS_PROPERTY, "0").toIntOrNull() ?: 0).coerceIn(0, 16)
 
-    internal val bulletSpeedMultiplier: Float
-        get() = parsePositiveFloatProperty(BULLET_SPEED_MULTIPLIER_PROPERTY)
-
-    internal val tracerSizeMultiplier: Float
-        get() = parsePositiveFloatProperty(TRACER_SIZE_MULTIPLIER_PROPERTY)
-
-    internal val tracerLengthMultiplier: Float
-        get() = parsePositiveFloatProperty(TRACER_LENGTH_MULTIPLIER_PROPERTY)
-
-    internal val isForcedAimActive: Boolean
+    val isForcedAimActive: Boolean
         get() = enabled && forcedAimActive
 
     internal fun setForcedAimActive(active: Boolean) {
@@ -628,14 +617,6 @@ internal object FocusedSmokeRuntime {
         return runCatching { ResourceLocation(value.trim()) }.getOrNull()
     }
 
-    private fun parsePositiveFloatProperty(name: String): Float {
-        val rawValue = System.getProperty(name)?.toFloatOrNull() ?: return 1.0f
-        if (!rawValue.isFinite() || rawValue <= 0.0f) {
-            return 1.0f
-        }
-        return rawValue
-    }
-
     internal fun rememberFocusedPlayer(player: EntityPlayerMP) {
         if (!enabled) {
             return
@@ -671,7 +652,7 @@ internal object FocusedSmokeRuntime {
         log("REGULAR_SHOOT_RESULT gun=$gunId result=$result")
     }
 
-    internal fun markTracerFrameObserved(details: String) {
+    fun markTracerFrameObserved(details: String) {
         if (!enabled) {
             return
         }
@@ -680,7 +661,7 @@ internal object FocusedSmokeRuntime {
         maybeLogPass()
     }
 
-    internal fun markAudioPlaybackObserved(details: String = "") {
+    fun markAudioPlaybackObserved(details: String = "") {
         if (!enabled) {
             return
         }
@@ -779,14 +760,16 @@ internal object FocusedSmokeRuntime {
         log("PASS animation=true projectile=true explosion=${plan.explosiveGunId == null || explosionObserved} regularGun=${plan.regularGunId} explosiveGun=$explosive attachment=$attachment")
     }
 
-    private fun log(message: String) {
-        TACZLegacy.logger.info("[FocusedSmoke] {}", message)
-    }
+    private fun log(message: String): Unit = HarnessLog.log(message)
 
-    /** 총소리 어그로가 실제로 몹을 자극했을 때(원작 GunSoundAngerEvent) 한 번 기록. */
-    internal fun markGunSoundAnger(neutral: Int, hostile: Int) {
-        if (enabled && (neutral > 0 || hostile > 0)) {
-            logOnce("gun-sound-anger", "GUN_SOUND_ANGER neutral=$neutral hostile=$hostile")
+    /** 枪声激怒处理结束后调用：[radius] 内以 [player] 为目标的怪物数（上游 GunSoundAngerEvent） */
+    fun countAngeredMobs(player: EntityPlayerMP, radius: Int) {
+        val angered = player.world.getEntitiesWithinAABB(EntityLiving::class.java, player.entityBoundingBox.grow(radius.toDouble())) { mob ->
+            mob != null && (mob.revengeTarget === player || mob.attackTarget === player)
+        }
+        if (angered.isNotEmpty()) {
+            val neutral = angered.count(GunSoundAngerHandler::isNeutral)
+            logOnce("gun-sound-anger", "GUN_SOUND_ANGER neutral=$neutral hostile=${angered.size - neutral}")
         }
     }
 
@@ -974,16 +957,7 @@ internal object FocusedSmokeRuntime {
     }
 
     private fun logCaptureOverrides() {
-        val bulletSpeed = bulletSpeedMultiplier
-        val tracerSize = tracerSizeMultiplier
-        val tracerLength = tracerLengthMultiplier
-        if (bulletSpeed == 1.0f && tracerSize == 1.0f && tracerLength == 1.0f) {
-            return
-        }
-        logOnce(
-            "capture-overrides",
-            "TRACER_CAPTURE_OVERRIDES bulletSpeedMultiplier=$bulletSpeed tracerSizeMultiplier=$tracerSize tracerLengthMultiplier=$tracerLength"
-        )
+        CaptureOverrides.describe()?.let { logOnce("capture-overrides", "TRACER_CAPTURE_OVERRIDES $it") }
     }
 
     private fun applyWorldVisualOverrides(server: MinecraftServer) {
@@ -1809,6 +1783,9 @@ internal object FocusedSmokeRuntime {
             return
         }
         val bullet = event.entity as? EntityKineticBullet ?: return
+        bullet.motionX *= CaptureOverrides.bulletSpeed
+        bullet.motionY *= CaptureOverrides.bulletSpeed
+        bullet.motionZ *= CaptureOverrides.bulletSpeed
         if (!matchesFocusedPlayer(bullet.thrower?.uniqueID)) {
             return
         }

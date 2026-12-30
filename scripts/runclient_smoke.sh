@@ -11,7 +11,6 @@ SHUTDOWN_GRACE_SECONDS="${SMOKE_SHUTDOWN_GRACE_SECONDS:-15}"
 
 SUCCESS_PATTERNS=(
   "\\[FoundationSmoke] PREINIT complete\\."
-  "\\[FoundationSmoke] CLIENT runtime hooks ready\\."
   "\\[FoundationSmoke] INIT complete\\."
   "\\[FoundationSmoke] POSTINIT complete\\."
   "Forge Mod Loader has successfully loaded"
@@ -87,7 +86,8 @@ trap cleanup EXIT INT TERM
 
 cd "$ROOT_DIR"
 
-GRADLE_CMD=(./gradlew --no-daemon runClient --console=plain)
+# 시험용 모드가 시작 표시를 남긴다 (자동 시험은 켜지 않음)
+GRADLE_CMD=(./gradlew --no-daemon runClient -Dtacz.harness=true --console=plain)
 if command -v xvfb-run >/dev/null 2>&1; then
   RUN_CMD=(xvfb-run -a "${GRADLE_CMD[@]}")
 else

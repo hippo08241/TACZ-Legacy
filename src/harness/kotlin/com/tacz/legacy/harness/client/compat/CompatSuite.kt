@@ -1,7 +1,7 @@
-package com.tacz.legacy.client.foundation.compat
+package com.tacz.legacy.harness.client.compat
 
 import com.tacz.legacy.TACZLegacy
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
+import com.tacz.legacy.harness.FocusedSmokeRuntime
 import net.minecraft.client.Minecraft
 import net.minecraft.entity.player.EntityPlayerMP
 

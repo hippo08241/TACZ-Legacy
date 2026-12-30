@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiButton

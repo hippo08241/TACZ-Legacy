@@ -1,9 +1,9 @@
-package com.tacz.legacy.client.foundation.compat
+package com.tacz.legacy.harness.client.compat
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.api.item.IAmmoBox
-import com.tacz.legacy.client.foundation.compat.CompatSuite.Action
+import com.tacz.legacy.harness.client.compat.CompatSuite.Action
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.entity.AmmoStorageTileEntity
 import com.tacz.legacy.common.gui.LegacyGuiIds

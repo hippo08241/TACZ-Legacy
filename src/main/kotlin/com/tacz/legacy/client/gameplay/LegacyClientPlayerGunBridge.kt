@@ -6,7 +6,6 @@ import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.client.other.KeepingItemRenderer
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
-import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.input.ControllerGunInput
@@ -16,7 +15,6 @@ import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.sound.TACZClientGunSoundCoordinator
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerAim
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerBolt
@@ -73,9 +71,7 @@ internal object LegacyClientPlayerGunBridge {
             ControllerGunInput.clear()
             lastShootSuccess = false
             lastShootKeyDown = false
-            if (FocusedSmokeRuntime.isForcedAimActive && IGun.mainHandHoldGun(player)) {
-                setAimState(operator, true)
-            } else if (operator.getSynIsAiming()) {
+            if (operator.getSynIsAiming()) {
                 setAimState(operator, false)
             }
             operator.tick()
@@ -175,10 +171,6 @@ internal object LegacyClientPlayerGunBridge {
             if (operator.getSynIsAiming()) {
                 setAimState(operator, false)
             }
-            return
-        }
-        if (FocusedSmokeRuntime.isForcedAimActive) {
-            setAimState(operator, true)
             return
         }
         // 上游 LocalPlayerAim.tickAimingProgress：还在收上一把枪时不能瞄准
@@ -654,10 +646,6 @@ internal object LegacyClientPlayerGunBridge {
             val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
             TACZClientGunSoundCoordinator.playPutAwaySound(Minecraft.getMinecraft().player, display)
             KeepingItemRenderer.getRenderer()?.keep(stack.copy(), putAwayTimeMs)
-            if (System.getProperty("tacz.focusedSmoke", "false").toBoolean()) {
-                val gunId = (stack.item as? IGun)?.getGunId(stack)
-                TACZLegacy.logger.info("[FocusedSmoke] KEEP_ITEM_RENDER armed gun={} durationMs={}", gunId ?: "unknown", putAwayTimeMs)
-            }
         }
     }
 
@@ -683,7 +671,7 @@ internal object LegacyClientPlayerGunBridge {
         return LegacyClientShootCoordinator.attemptShoot(player, operator)
     }
 
-    private fun setAimState(operator: IGunOperator, aiming: Boolean): Unit {
+    fun setAimState(operator: IGunOperator, aiming: Boolean): Unit {
         if (operator.getSynIsAiming() == aiming) {
             return
         }

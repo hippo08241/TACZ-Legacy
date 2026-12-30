@@ -1,9 +1,9 @@
-package com.tacz.legacy.client.foundation.compat
+package com.tacz.legacy.harness.client.compat
 
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.item.gun.FireMode
-import com.tacz.legacy.client.foundation.compat.CompatSuite.Action
+import com.tacz.legacy.harness.client.compat.CompatSuite.Action
 import com.tacz.legacy.client.gameplay.LegacyClientShootCoordinator
 import com.tacz.legacy.common.item.LegacyItems
 import net.minecraft.client.Minecraft

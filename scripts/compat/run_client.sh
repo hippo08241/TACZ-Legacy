@@ -7,6 +7,7 @@
 #   JAVA       실행할 자바 (포지: 8, Cleanroom 0.6 이상: 25)
 #   INSTALLER  설치 프로그램의 경로나 주소 (기본: 포지 1.12.2-14.23.5.2860)
 #   TACZ       시험할 배포 jar (기본: build/libs에서 가장 최근 jar)
+#   HARNESS    시험용 모드 jar (기본: build/harness에서 가장 최근 jar). 배포 jar와 같은 코드로 만든 것이어야 한다
 #   SCENES     captures: 정규식에 맞는 장면만 캡처 (GuiParityCapture의 이름, 예: "world_.*|aim_acog")
 #   CHECKS     mouse,materials,hurt,combat 중에서 쉼표로 고름 (화면 캡처 대신 동작만 확인)
 #   CONFIG     실행 폴더에 그대로 복사할 폴더 (모드 설정, shaderpacks 등)
@@ -22,10 +23,11 @@ MODS=(); while [ $# -gt 0 ] && [ "$1" != -- ]; do MODS+=("$(realpath "$1")"); sh
 : "${JAVA:=java}" "${DISPLAY_NO:=90}" "${TIMEOUT:=300}"
 : "${INSTALLER:=https://maven.minecraftforge.net/net/minecraftforge/forge/1.12.2-14.23.5.2860/forge-1.12.2-14.23.5.2860-installer.jar}"
 : "${TACZ:=$(ls -t build/libs/*.jar | grep -v -e '-dev' -e sources | head -1)}"
+: "${HARNESS:=$(ls -t build/harness/*.jar | grep -v -e '-dev' | head -1)}"
 
 RUN=$HOME_DIR/runs/$NAME; LOG=$HOME_DIR/out/$NAME.log; SHOTS=$HOME_DIR/shots/$NAME
 rm -rf "$RUN" "$SHOTS"; mkdir -p "$RUN/mods" "$SHOTS" "$(dirname "$LOG")"
-for mod in "$(realpath "$TACZ")" ${MODS[@]+"${MODS[@]}"}; do ln -s "$mod" "$RUN/mods/"; done
+for mod in "$(realpath "$TACZ")" "$(realpath "$HARNESS")" ${MODS[@]+"${MODS[@]}"}; do ln -s "$mod" "$RUN/mods/"; done
 printf '%s\n' pauseOnLostFocus:false guiScale:2 soundCategory_master:0.0 lang:en_us tutorialStep:none enableVsync:false renderDistance:6 > "$RUN/options.txt"
 [ -z "${CONFIG:-}" ] || cp -r "$CONFIG/." "$RUN/"
 

@@ -252,22 +252,7 @@ internal object MuzzleParticleManager {
         }
         // 新发射器立即 tick(0)：本帧即可见
         for (emitter in newEmitters) emitter.tick(0f)
-        if (newEmitters.isNotEmpty() && FOCUSED_SMOKE) {
-            TACZLegacy.logger.info(
-                "[FocusedSmoke] MUZZLE_PARTICLES_SPAWNED emitters={} local={} world={} defs={}",
-                newEmitters.size,
-                newEmitters.sumOf { it.particles.size },
-                WorldParticleManager.particles.size,
-                newEmitters.joinToString(",") { it.definition.identifier.toString() },
-            )
-        }
     }
-
-    private val FOCUSED_SMOKE: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
-
-    /** 测试截图用：放慢粒子时间（默认 1） */
-    internal val DEBUG_TIME_SCALE: Float =
-        System.getProperty("tacz.focusedSmoke.particleTimeScale")?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
 
     private inline fun createEmitter(
         id: ResourceLocation,
@@ -408,7 +393,6 @@ internal object ThirdPersonMuzzleParticleManager {
                             emitter.setVariable("muzzle_speed", shot.speedScale)
                             emitter.followAnchor = true
                             flashEmitters[entity] = emitter
-                            logFocusedSmoke("flash", entity, definition.identifier)
                         }
                     }
                 } else if (!WorldParticleManager.updateAnchor(existing, muzzleWorld)) {
@@ -422,14 +406,6 @@ internal object ThirdPersonMuzzleParticleManager {
         val definition = TACZClientAssetManager.getParticleDefinition(smokeId) ?: return
         val emitter = WorldParticleManager.addEmitter(definition, muzzleWorld)
         MuzzleParticleManager.writeSmokeVariables(emitter, shot)
-        logFocusedSmoke("smoke", entity, definition.identifier)
-    }
-
-    private val FOCUSED_SMOKE: Boolean = java.lang.Boolean.getBoolean("tacz.focusedSmoke")
-
-    private fun logFocusedSmoke(kind: String, entity: EntityLivingBase, id: ResourceLocation) {
-        if (!FOCUSED_SMOKE) return
-        TACZLegacy.logger.info("[FocusedSmoke] TP_MUZZLE_EMITTER kind={} entity={} def={} worldParticles={}", kind, entity.name, id, WorldParticleManager.particles.size)
     }
 
     fun clear() {
@@ -465,7 +441,7 @@ internal object FirstPersonParticleSystem {
     /** 每帧开始时调用（渲染 tick START） */
     fun tick() {
         val now = GunTime.nowNanos()
-        val dt = if (lastTickNanos == 0L) 0f else ((now - lastTickNanos) / 1.0e9f).coerceIn(0f, 0.1f) * MuzzleParticleManager.DEBUG_TIME_SCALE
+        val dt = if (lastTickNanos == 0L) 0f else ((now - lastTickNanos) / 1.0e9f).coerceIn(0f, 0.1f)
         lastTickNanos = now
         // 第一人称枪没有渲染（切到第三人称、收枪等）时丢弃局部发射器，避免沿用过期的手部变换
         if (boundThisFrame) framesWithoutBinding = 0 else framesWithoutBinding++
@@ -573,7 +549,7 @@ internal object WorldParticleManager {
 
     /** 客户端 tick（20Hz） */
     fun tick() {
-        val dt = 1f / 20f * MuzzleParticleManager.DEBUG_TIME_SCALE
+        val dt = 1f / 20f
         val emitterIterator = emitters.iterator()
         while (emitterIterator.hasNext()) {
             val entry = emitterIterator.next()

@@ -1,4 +1,4 @@
-package com.tacz.legacy.integration.jei
+package com.tacz.legacy.harness.client
 
 import com.tacz.legacy.TACZLegacy
 import mezz.jei.api.IJeiRuntime

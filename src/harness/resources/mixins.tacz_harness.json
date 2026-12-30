@@ -1,0 +1,24 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.tacz.legacy.harness.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "GunSoundAngerHandlerMixin",
+    "LivingEntityShootMixin"
+  ],
+  "client": [
+    "BedrockAttachmentModelMixin",
+    "FirstPersonParticleSystemMixin",
+    "LegacyClientPlayerGunBridgeMixin",
+    "MuzzleFlashRenderMixin",
+    "RenderKineticBulletMixin",
+    "ScopeLensRendererMixin",
+    "ScopeThermalRendererMixin",
+    "ShellRenderMixin",
+    "WorldParticleManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

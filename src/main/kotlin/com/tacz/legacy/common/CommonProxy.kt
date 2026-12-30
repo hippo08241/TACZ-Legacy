@@ -9,7 +9,6 @@ import com.tacz.legacy.common.crafting.AmmoStorageRecipeRegisterer
 import com.tacz.legacy.common.event.BlockInteractionEvents
 import com.tacz.legacy.common.event.LegacyMissingMappingHandler
 import com.tacz.legacy.common.event.PreventGunLeftClickHandler
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
 import com.tacz.legacy.common.gui.LegacyGuiHandler
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.registry.BlockRegisterer
@@ -42,7 +41,6 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(TACZPackSyncServer)
         MinecraftForge.EVENT_BUS.register(com.tacz.legacy.common.resource.GunPackLootInjections)
         MinecraftForge.EVENT_BUS.register(GunPackAdvancements)
-        MinecraftForge.EVENT_BUS.register(FocusedSmokeRuntime)
     }
 
     internal open fun preInit(): Unit {

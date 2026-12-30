@@ -3,6 +3,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar
+import com.gtnewhorizons.retrofuturagradle.minecraft.RunMinecraftTask
 import org.jetbrains.gradle.ext.Gradle
 import org.jetbrains.gradle.ext.compiler
 import org.jetbrains.gradle.ext.runConfigurations
@@ -92,16 +93,31 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-tasks.named<JavaCompile>("compileJava") {
-    val compileKotlinTask = tasks.named<KotlinCompile>("compileKotlin")
-    dependsOn(compileKotlinTask)
-    classpath += files(compileKotlinTask.flatMap { it.destinationDirectory })
+/**
+ * 시험용 모드(tacz_harness). 자동 시험, 화면 캡처, 다른 모드와의 호환 점검 코드는 전부 여기에 둔다.
+ * 본체와 따로 묶이므로 배포 jar에는 들어가지 않는다. 본체의 internal 멤버는 그대로 쓸 수 있다.
+ */
+val mainSources = sourceSets.getByName("main")
+val harnessSources = sourceSets.create("harness") {
+    compileClasspath += mainSources.output + mainSources.compileClasspath
+    runtimeClasspath += mainSources.output + mainSources.runtimeClasspath
+}
+sourceSets.named("test") {
+    compileClasspath += harnessSources.output
+    runtimeClasspath += harnessSources.output
+}
+kotlin.target.compilations.run {
+    getByName("harness").associateWith(getByName("main"))
+    getByName("test").associateWith(getByName("harness"))
 }
 
-tasks.named<JavaCompile>("compileTestJava") {
-    val compileTestKotlinTask = tasks.named<KotlinCompile>("compileTestKotlin")
-    dependsOn(compileTestKotlinTask)
-    classpath += files(compileTestKotlinTask.flatMap { it.destinationDirectory })
+// 코틀린으로 쓴 클래스를 같은 소스셋의 자바 코드에서도 쓸 수 있게 한다
+listOf("", "Test", "Harness").forEach { sourceSet ->
+    tasks.named<JavaCompile>("compile${sourceSet}Java") {
+        val kotlinTask = tasks.named<KotlinCompile>("compile${sourceSet}Kotlin")
+        dependsOn(kotlinTask)
+        classpath += files(kotlinTask.flatMap { it.destinationDirectory })
+    }
 }
 
 val shade by configurations.creating
@@ -219,8 +235,8 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:controllable-317269:3222475"))
     // 무적시간을 피해 이름별로 계산하는 모드 (선택 의존성)
     compileOnly(rfg.deobf("curse.maven:worse-hurt-timer-1079060:6496071"))
-    // 테스트 장면(CompatScene)에서 들기 금지 목록을 확인하는 데만 쓴다
-    compileOnly(rfg.deobf("curse.maven:carry-on-274259:4507139"))
+    // 시험용 모드에서 들기 금지 목록을 확인하는 데만 쓴다
+    "harnessCompileOnly"(rfg.deobf("curse.maven:carry-on-274259:4507139"))
     // 기어가기 자세 제공 (선택 의존성): 설치되어 있으면 TACZ 기어가기 키가 Aqua Acrobatics의 강제 기어가기를 사용한다
     compileOnly(rfg.deobf("curse.maven:aqua-acrobatics-321792:5225456"))
     if (project.findProperty("tacz.devAquaAcrobatics")?.toString()?.toBoolean() == true) {
@@ -301,6 +317,8 @@ tasks.withType<ProcessResources> {
 tasks.withType<Jar> {
     // 배포 파일에도 코드와 에셋, 내장한 라이브러리의 라이선스를 함께 넣는다
     from("LICENSE", "LICENSE-ASSETS.md", "LICENSE-PLAYERANIMATOR.txt")
+    // 시험용 모드는 코어 모드가 아니며 자기 믹스인 설정을 스스로 등록한다
+    if (name.contains("harness", ignoreCase = true)) return@withType
     manifest {
         val attributeMap = mutableMapOf<String, String>()
         if (use_coremod.toBoolean()) {
@@ -327,52 +345,100 @@ tasks.withType<Jar> {
     }
 }
 
+/** 내장한 라이브러리의 패키지 이름을 바꾼다. 시험용 모드도 같은 이름을 써야 본체의 클래스와 맞물린다 */
+fun ShadowJar.relocateLibraries() = listOf("org.luaj", "org.joml", "org.apache.commons.math3", "dev.kosmx.playerAnim").forEach { library ->
+    relocate(library, "${maven_group}.shadow.$library")
+}
+
 val shadowJarTask = tasks.named<ShadowJar>("shadowJar") {
     archiveClassifier.set("shadow-dev")
     configurations = listOf(shade)
-
-    relocate("org.luaj", "${maven_group}.shadow.org.luaj")
-    relocate("org.joml", "${maven_group}.shadow.org.joml")
-    relocate("org.apache.commons.math3", "${maven_group}.shadow.org.apache.commons.math3")
-    relocate("dev.kosmx.playerAnim", "${maven_group}.shadow.dev.kosmx.playerAnim")
+    relocateLibraries()
 
     mergeServiceFiles()
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/INDEX.LIST")
 }
 
-tasks.named<ReobfuscatedJar>("reobfJar") {
+val reobfJarTask = tasks.named<ReobfuscatedJar>("reobfJar") {
     dependsOn(shadowJarTask)
     inputJar.set(shadowJarTask.flatMap { it.archiveFile })
+}
+
+// 시험용 모드의 jar는 배포 파일과 섞이지 않게 build/harness에 만든다
+val harnessDirectory = layout.buildDirectory.dir("harness")
+
+/** 개발 클라이언트에 넣는 jar */
+val harnessJar = tasks.register<Jar>("harnessJar") {
+    destinationDirectory.set(harnessDirectory)
+    archiveBaseName.set("$archives_base_name-Harness")
+    archiveClassifier.set("dev")
+    from(harnessSources.output)
+}
+
+val harnessShadowJar = tasks.register<ShadowJar>("harnessShadowJar") {
+    destinationDirectory.set(harnessDirectory)
+    archiveBaseName.set("$archives_base_name-Harness")
+    archiveClassifier.set("shadow-dev")
+    from(harnessSources.output)
+    relocateLibraries()
+}
+
+/** 실제 게임에서 배포 jar와 함께 쓰는 jar: ./gradlew reobfHarnessJar */
+val reobfHarnessJar = tasks.register<ReobfuscatedJar>("reobfHarnessJar") {
+    group = "verification"
+    description = "시험용 모드를 실제 게임에서 쓸 수 있는 jar로 만든다"
+    destinationDirectory.set(harnessDirectory)
+    archiveBaseName.set("$archives_base_name-Harness")
+    dependsOn(shadowJarTask)
+    inputJar.set(harnessShadowJar.flatMap { it.archiveFile })
+    val release = reobfJarTask.get()
+    mcVersion.set(release.mcVersion)
+    srg.set(release.srg)
+    fieldCsv.set(release.fieldCsv)
+    methodCsv.set(release.methodCsv)
+    exceptorCfg.set(release.exceptorCfg)
+    recompMcJar.set(release.recompMcJar)
+    referenceClasspath.from(release.referenceClasspath, shadowJarTask.flatMap { it.archiveFile })
+}
+
+// 개발 클라이언트·서버에는 시험할 때만 시험용 모드를 넣는다.
+// 자동 시험은 ./gradlew runClient -Dtacz.focusedSmoke=true, 모드만 넣을 때는 -Dtacz.harness=true
+if (listOf("tacz.focusedSmoke", "tacz.harness").any { System.getProperty(it).toBoolean() }) {
+    tasks.withType<RunMinecraftTask>().matching { it.name == "runClient" || it.name == "runServer" }.configureEach {
+        classpath(harnessJar)
+    }
 }
 
 /**
  * 개발 환경에서는 의존 모드(CodeChickenLib, HEI 등)의 접근 변환기가 마인크래프트의 private 멤버까지 공개로 바꾼다.
  * 그런 멤버를 직접 쓰면 개발 중에는 잘 돌지만, 그 모드가 없는 실제 게임에서는 IllegalAccessError로 튕긴다.
- * 배포 jar가 이런 멤버를 쓰고 있으면 빌드를 실패시킨다.
+ * 배포 jar나 시험용 모드의 jar가 이런 멤버를 쓰고 있으면 빌드를 실패시킨다.
  */
 val checkReleaseAccess = tasks.register("checkReleaseAccess") {
-    val releaseJar = tasks.named<ReobfuscatedJar>("reobfJar").flatMap { it.archiveFile }
+    val jars = files(reobfJarTask.flatMap { it.archiveFile }, reobfHarnessJar.flatMap { it.archiveFile })
     val dependencyAt = layout.buildDirectory.file("rfg/dependency_at.cfg")
     val forgeAt = provider { fileTree(gradle.gradleUserHomeDir.resolve("caches/minecraft/net/minecraftforge/forge")).matching { include("**/forge_at.cfg") }.files }
-    inputs.file(releaseJar)
+    inputs.files(jars)
     doLast {
         fun members(file: File) = file.readLines().map { it.substringBefore('#').trim().split(Regex("\\s+")) }
             .filter { it.size > 2 }.map { it[2].substringBefore('(') }.filter { it.startsWith("func_") || it.startsWith("field_") }.toSet()
         if (!dependencyAt.get().asFile.exists()) return@doLast
         val opened = members(dependencyAt.get().asFile) - forgeAt.get().flatMap(::members).toSet()
         val problems = sortedSetOf<String>()
-        ZipInputStream(releaseJar.get().asFile.inputStream().buffered()).use { zip ->
-            generateSequence { zip.nextEntry }.filter { it.name.startsWith("com/tacz/legacy/") && it.name.endsWith(".class") }.forEach { entry ->
-                fun report(owner: String, name: String) {
-                    if (name in opened) problems += "${entry.name}: $owner.$name"
+        jars.forEach { jar ->
+            ZipInputStream(jar.inputStream().buffered()).use { zip ->
+                generateSequence { zip.nextEntry }.filter { it.name.startsWith("com/tacz/legacy/") && it.name.endsWith(".class") }.forEach { entry ->
+                    fun report(owner: String, name: String) {
+                        if (name in opened) problems += "${jar.name} ${entry.name}: $owner.$name"
+                    }
+                    ClassReader(zip.readBytes()).accept(object : ClassVisitor(Opcodes.ASM9) {
+                        override fun visitMethod(access: Int, name: String, desc: String, signature: String?, exceptions: Array<out String>?) =
+                            object : MethodVisitor(Opcodes.ASM9) {
+                                override fun visitFieldInsn(opcode: Int, owner: String, name: String, desc: String) = report(owner, name)
+                                override fun visitMethodInsn(opcode: Int, owner: String, name: String, desc: String, itf: Boolean) = report(owner, name)
+                            }
+                    }, ClassReader.SKIP_DEBUG)
                 }
-                ClassReader(zip.readBytes()).accept(object : ClassVisitor(Opcodes.ASM9) {
-                    override fun visitMethod(access: Int, name: String, desc: String, signature: String?, exceptions: Array<out String>?) =
-                        object : MethodVisitor(Opcodes.ASM9) {
-                            override fun visitFieldInsn(opcode: Int, owner: String, name: String, desc: String) = report(owner, name)
-                            override fun visitMethodInsn(opcode: Int, owner: String, name: String, desc: String, itf: Boolean) = report(owner, name)
-                        }
-                }, ClassReader.SKIP_DEBUG)
             }
         }
         if (problems.isNotEmpty()) throw GradleException("개발 환경에서만 공개된 멤버를 씁니다:\n" + problems.joinToString("\n"))

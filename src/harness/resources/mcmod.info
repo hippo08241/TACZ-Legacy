@@ -1,0 +1,11 @@
+[
+{
+  "modid": "tacz_harness",
+  "name": "TACZ Legacy Test Harness",
+  "description": "TACZ-Legacy의 자동 시험과 화면 캡처. 개발용이며 배포하지 않는다.",
+  "version": "${version}",
+  "mcversion": "${mcversion}",
+  "authorList": ["KasumiNova", "Hippo0824"],
+  "dependencies": ["required-after:tacz"]
+}
+]

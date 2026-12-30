@@ -1,7 +1,7 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import com.tacz.legacy.TACZLegacy
-import com.tacz.legacy.client.foundation.compat.CompatSuite
+import com.tacz.legacy.harness.client.compat.CompatSuite
 import net.minecraft.client.settings.KeyBinding
 import net.minecraft.network.play.client.CPacketEntityAction
 import com.tacz.legacy.common.entity.shooter.GunScriptHooks
@@ -22,8 +22,9 @@ import com.tacz.legacy.client.model.BedrockGunModel
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.mixin.minecraft.client.MinecraftInvoker
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
-import com.tacz.legacy.common.foundation.FocusedSmokePlanner
-import com.tacz.legacy.common.foundation.FocusedSmokeRuntime
+import com.tacz.legacy.harness.CaptureOverrides
+import com.tacz.legacy.harness.FocusedSmokePlanner
+import com.tacz.legacy.harness.FocusedSmokeRuntime
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerAim
 import com.tacz.legacy.common.network.message.client.ClientMessagePlayerReload
@@ -185,7 +186,7 @@ internal object FocusedSmokeClientHooks {
                 GuiParityCapture.tick()
             }
             // 截图模式（延长了枪口火焰显示）下不恢复“失焦暂停”，否则 Xvfb 下会立即弹出暂停菜单挡住画面
-            if (java.lang.Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L) <= 50L) {
+            if (!CaptureOverrides.holdsFlash) {
                 restorePauseOnLostFocus(mc)
             }
             return
@@ -514,15 +515,15 @@ internal object FocusedSmokeClientHooks {
         }
         if (!refitPropertiesToggleTriggered && elapsedMs() >= REFIT_TOGGLE_DELAY_MS) {
             refitPropertiesToggleTriggered = true
-            val hidden = refitScreen.triggerFocusedSmokeToggleProperties()
+            val hidden = RefitScreenDriver.toggleProperties(refitScreen)
             TACZLegacy.logger.info("[FocusedSmoke] REFIT_PROPERTIES_TOGGLE hidden={}", hidden)
             // 有停留时间时保持属性图展开，便于截图检查
-            val restored = if (refitHoldMs > 0L) hidden else refitScreen.triggerFocusedSmokeToggleProperties()
+            val restored = if (refitHoldMs > 0L) hidden else RefitScreenDriver.toggleProperties(refitScreen)
             TACZLegacy.logger.info("[FocusedSmoke] REFIT_PROPERTIES_TOGGLE hidden={}", restored)
         }
         if (!refitFocusTriggered && elapsedMs() >= REFIT_FOCUS_DELAY_MS) {
             refitFocusTriggered = true
-            val selectedType = refitScreen.triggerFocusedSmokeSelectType()
+            val selectedType = RefitScreenDriver.selectType(refitScreen, player)
             if (selectedType == null) {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] REFIT_SLOT_FOCUS_SKIPPED gun={} reason=no_available_slot",
@@ -538,7 +539,7 @@ internal object FocusedSmokeClientHooks {
         }
         if (!refitInstallTriggered && elapsedMs() >= REFIT_INSTALL_DELAY_MS + refitHoldMs) {
             refitInstallTriggered = true
-            refitExpectedAttachmentId = refitScreen.triggerFocusedSmokeInstallFirstCandidate()?.toString()
+            refitExpectedAttachmentId = RefitScreenDriver.installCandidate(refitScreen, player)?.toString()
             if (refitExpectedAttachmentId == null) {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] REFIT_ATTACHMENT_CLICK_SKIPPED gun={} reason=no_candidate",
@@ -553,10 +554,10 @@ internal object FocusedSmokeClientHooks {
             }
         }
         if (!refitInstallVerified && refitExpectedAttachmentId != null && elapsedMs() >= REFIT_INSTALL_VERIFY_DELAY_MS + refitHoldMs) {
-            val installedId = refitScreen.focusedSmokeSelectedAttachmentId()?.toString()
+            val installedId = RefitScreenDriver.selectedAttachmentId(refitScreen, player)?.toString()
             if (installedId == refitExpectedAttachmentId) {
                 refitInstallVerified = true
-                val installed = (player.heldItemMainhand.item as? IGun)?.getAttachment(player.heldItemMainhand, refitScreen.focusedSmokeSelectedType())
+                val installed = (player.heldItemMainhand.item as? IGun)?.getAttachment(player.heldItemMainhand, refitScreen.selectedType)
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] REFIT_ATTACHMENT_APPLIED gun={} attachment={} virtualOem={} inventoryAttachments={}->{}",
                     currentGunId(player),
@@ -569,18 +570,18 @@ internal object FocusedSmokeClientHooks {
         }
         if (!refitLaserPreviewTriggered && elapsedMs() >= REFIT_LASER_PREVIEW_DELAY_MS + refitHoldMs) {
             refitLaserPreviewTriggered = true
-            val previewColor = refitScreen.triggerFocusedSmokeAdjustLaserPreview()
+            val previewColor = RefitScreenDriver.dragLaserColor(refitScreen)
             if (previewColor == null) {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] LASER_COLOR_PREVIEW_SKIPPED gun={} attachment={} reason=no_editable_laser",
                     currentGunId(player),
-                    refitScreen.focusedSmokeSelectedAttachmentId() ?: "gun",
+                    RefitScreenDriver.selectedAttachmentId(refitScreen, player) ?: "gun",
                 )
             } else {
                 TACZLegacy.logger.info(
                     "[FocusedSmoke] LASER_COLOR_PREVIEW gun={} attachment={} color=0x{}",
                     currentGunId(player),
-                    refitScreen.focusedSmokeSelectedAttachmentId() ?: "gun",
+                    RefitScreenDriver.selectedAttachmentId(refitScreen, player) ?: "gun",
                     String.format("%06X", previewColor and 0xFFFFFF),
                 )
             }
@@ -1971,7 +1972,7 @@ internal object FocusedSmokeClientHooks {
 
     private fun finalizeRun() {
         // 截图用：延长了枪口火焰显示时间时，结束前先停留同样长的时间，给外部截图留出窗口
-        val holdMs = java.lang.Long.getLong("tacz.focusedSmoke.muzzleFlashHoldMs", 50L)
+        val holdMs = CaptureOverrides.MUZZLE_FLASH_HOLD_MS
         if (holdMs > 50L) {
             val now = System.currentTimeMillis()
             if (finalizeHoldStartMs < 0L) {

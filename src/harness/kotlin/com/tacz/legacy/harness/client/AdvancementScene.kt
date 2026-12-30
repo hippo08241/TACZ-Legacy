@@ -1,4 +1,4 @@
-package com.tacz.legacy.client.foundation
+package com.tacz.legacy.harness.client
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
