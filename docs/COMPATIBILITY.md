@@ -117,10 +117,11 @@ Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 
 
 ## 다시 확인하는 방법
 
-`scripts/compat/run_client.sh`가 진짜 클라이언트를 내려받아 배포 jar와 지정한 모드를 함께 실행한다(리눅스, Xvfb 필요. `combat`은 xdotool도 필요).
+`scripts/compat/run_client.sh`가 진짜 클라이언트를 내려받아 배포 jar, 시험용 모드(`build/harness`, [`TEST_HARNESS.md`](TEST_HARNESS.md)), 지정한 모드를
+함께 실행한다(리눅스, Xvfb 필요. `combat`은 xdotool도 필요). 배포 jar에는 시험 코드가 없으므로 시험용 모드를 빼면 아무 일도 일어나지 않는다.
 
 ```bash
-./gradlew build
+./gradlew build   # build/libs에 배포 jar, build/harness에 시험용 모드
 # 동작 확인: 탄약통·보관함 클릭, 제작 재료, 연사·산탄 피해, 실제 마우스로 사격과 근접
 CHECKS=mouse,materials,hurt,combat scripts/compat/run_client.sh 이름 Forgelin-Continuous.jar mixinbooter.jar 대상모드.jar
 # 화면 캡처: run/compat/shots/이름/

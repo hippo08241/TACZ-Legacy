@@ -42,6 +42,9 @@
 
 ## 与 focused smoke 联动
 
+自动流程的代码在单独的测试模组里（`src/harness`，见 [`TEST_HARNESS.md`](TEST_HARNESS.md)），不进入发布的 jar；
+`runclient_focused_smoke.sh` 通过 `-Dtacz.focusedSmoke=true` 自动把它加入开发客户端。
+
 `scripts/runclient_focused_smoke.sh` 默认会调用工作区内的 `scripts/capture_window.sh`，不再依赖本机私有目录。
 
 常见环境变量：
@@ -53,7 +56,7 @@
 - `FOCUSED_SMOKE_FREEZE_WORLD_TIME=true`（与 `FOCUSED_SMOKE_WORLD_TIME` 联用时，关闭昼夜循环，避免截图过程中天色漂移）
 - `FOCUSED_SMOKE_CLEAR_WEATHER=true`（联动关闭天气与天气循环，避免雨雪/雷电污染截图）
 - `FOCUSED_SMOKE_SCREENSHOT_AUTO_FOCUS=true`（默认开启；截图前会尝试把匹配窗口拉到前台，适合第一人称枪焰/镜头这类对前台渲染帧率更敏感的可视采样）
-- `FOCUSED_SMOKE_SCREENSHOT_POST_PASS_GRACE_SECONDS=2`（当目标 marker 出现在服务端 `PASS` 之后的 client 下一帧时很有用，例如 `CAMERA_ANIMATION_APPLIED`、`MUZZLE_FLASH_VISIBLE` 这类晚一点才落日志/截图的可视证据）
+- `FOCUSED_SMOKE_SCREENSHOT_POST_PASS_GRACE_SECONDS=2`（当目标 marker 出现在服务端 `PASS` 之后的 client 下一帧时很有用，例如 `MUZZLE_FLASH_VISIBLE` 这类晚一点才落日志/截图的可视证据）
 - `FOCUSED_SMOKE_SCREENSHOT_WINDOW_QUERY='Minecraft 1.12.2'`
 - `FOCUSED_SMOKE_REFIT_TYPE='extended_mag'`（focused smoke 自动改装时优先聚焦指定槽位，适合条件渲染验收）
 - `FOCUSED_SMOKE_REFIT_ATTACHMENT='tacz:scope_standard_8x'`（focused smoke 自动改装时直接请求指定候选附件，避免分页/候选顺序导致样本不稳定）
@@ -69,12 +72,11 @@
 
 补充经验：像 `MUZZLE_FLASH_VISIBLE` 这样与 `PASS` 非常接近的 marker，在当前 focused smoke 退出时序下，`15ms+` 的晚帧截图可能已经被客户端断线界面污染。遇到这类短命视觉效果时，优先尝试 `0ms / 5ms / 10ms` 的更早截图，或把最终验收写成“同轮 runtime marker + 早帧截图联合成立”，不要把被断线页覆盖的晚帧 PNG 当成 feature 本体的反证。
 
-补充经验：像第一人称 tracer 这种“沿准星近轴出射”的效果，即便逻辑已经对齐，单帧截图里也可能只剩一段短亮束或高亮点。此时不要只靠单张 PNG 主观判断，优先把 `WORLD_VISUAL_OVERRIDES` / `TRACER_CAPTURE_OVERRIDES` / `FIRST_PERSON_LATCH` / `TRACER_PROJECTION` 一起保留：
+补充经验：像第一人称 tracer 这种“沿准星近轴出射”的效果，即便逻辑已经对齐，单帧截图里也可能只剩一段短亮束或高亮点。此时不要只靠单张 PNG 主观判断，优先把 `WORLD_VISUAL_OVERRIDES` / `TRACER_CAPTURE_OVERRIDES` / `TRACER_FRAME_OBSERVED` 一起保留：
 
 - `WORLD_VISUAL_OVERRIDES` 证明抓图环境（例如午夜、晴天、冻结时间）确实生效；
 - `TRACER_CAPTURE_OVERRIDES` 证明抓图倍率（弹速 / 粗细 / 长度）不是默认值；
-- `FIRST_PERSON_LATCH` 证明 tracer 锁定到的第一人称相机 yaw/pitch 与玩家视角一致；
-- `TRACER_PROJECTION` 则直接给出 tail/head/center 的屏幕坐标，可用来判定 tracer 是否仍然从屏幕边缘斜插进来。
+- `TRACER_FRAME_OBSERVED` 证明 tracer 真的被画出（需要屏幕坐标等更细的诊断时，在 `src/harness` 的混入里临时添加，不要写进本体）。
 
 补充经验：scope / sight 验收现在优先使用 `FOCUSED_SMOKE_AUTO_ADS=true`，并把截图触发点改成 `ADS_READY`，例如：
 
