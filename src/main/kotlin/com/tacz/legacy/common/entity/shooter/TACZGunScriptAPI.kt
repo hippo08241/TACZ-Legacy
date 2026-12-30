@@ -20,6 +20,7 @@ import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.network.play.server.SPacketEntityVelocity
+import net.minecraft.util.ResourceLocation
 import net.minecraft.util.math.Vec3d
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
@@ -476,13 +477,23 @@ internal class TACZGunScriptAPI {
     // 异步任务
     // =====================================================================
 
+    /** 任务由服务器 tick 直接驱动：脚本出错或射手已经换枪时取消任务，不能让错误传到服务器 tick（上游 GunScriptGuard） */
     fun safeAsyncTask(value: LuaValue, delayMs: Long, periodMs: Long, cycles: Int) {
         val func = value.checkfunction()
+        val data = gunData ?: return
+        val gunId = iGun?.getGunId(itemStack) ?: return
         BurstFireTaskScheduler.addCycleTask(
-            BooleanSupplier { func.call().checkboolean() },
+            BooleanSupplier {
+                isHolding(gunId) && GunScriptHooks.run(data, "safe_async_task", { false }) { func.call().checkboolean() }
+            },
             delayMs, periodMs, cycles,
         )
     }
+
+    private fun isHolding(gunId: ResourceLocation): Boolean =
+        listOf(dataHolder.currentGunItem?.get(), shooter.heldItemMainhand).all { stack ->
+            stack != null && (stack.item as? IGun)?.getGunId(stack) == gunId
+        }
 
     // =====================================================================
     // 过热系统

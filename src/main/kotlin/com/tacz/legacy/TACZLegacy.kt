@@ -4,6 +4,7 @@ import com.tacz.legacy.client.ClientProxy
 import com.tacz.legacy.command.TaczServerCommand
 import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
@@ -15,6 +16,7 @@ import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent
+import net.minecraftforge.fml.common.event.FMLServerStoppedEvent
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
@@ -87,4 +89,7 @@ public object TACZLegacy {
         event.registerServerCommand(TaczServerCommand)
         logger.info("Registered /tacz foundation command.")
     }
+
+    @Mod.EventHandler
+    public fun serverStopped(event: FMLServerStoppedEvent): Unit = BurstFireTaskScheduler.clear()
 }
