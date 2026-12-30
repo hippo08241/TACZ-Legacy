@@ -1,13 +1,10 @@
 package com.tacz.legacy.client.model.bedrock;
 
-import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nullable;
@@ -19,10 +16,11 @@ import java.util.Random;
 /**
  * A bone/part in a Bedrock model hierarchy.
  * Adapted from upstream TACZ BedrockPart for 1.12.2 rendering
- * (GlStateManager + Tessellator instead of PoseStack + VertexConsumer).
+ * (GlStateManager + display lists instead of PoseStack + VertexConsumer).
  */
 public class BedrockPart {
-    private static final FloatBuffer MATRIX_BUFFER = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer MATRIX_BUFFER = GLAllocation.createDirectFloatBuffer(16);
+    private static final Matrix4f ROTATION_MATRIX = new Matrix4f();
 
     @Nullable
     public final String name;
@@ -48,6 +46,8 @@ public class BedrockPart {
     public float yScale = 1;
     public float zScale = 1;
     protected BedrockPart parent;
+    private final CubeDisplayList cubeList = new CubeDisplayList();
+
     private float initRotX;
     private float initRotY;
     private float initRotZ;
@@ -96,14 +96,8 @@ public class BedrockPart {
             needsLightRestore = true;
         }
 
-        if (renderSelf && !this.cubes.isEmpty()) {
-            Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder buffer = tessellator.getBuffer();
-            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
-            for (BedrockCube cube : this.cubes) {
-                cube.compile(buffer);
-            }
-            tessellator.draw();
+        if (renderSelf) {
+            this.drawCubes();
         }
 
         for (BedrockPart part : this.children) {
@@ -116,6 +110,18 @@ public class BedrockPart {
         }
 
         GlStateManager.popMatrix();
+    }
+
+    /** 绘制这个部件自己的方块（不含子部件），使用当前的矩阵、贴图和光照 */
+    public final void drawCubes() {
+        if (!this.cubes.isEmpty()) {
+            this.cubeList.draw(this.cubes);
+        }
+    }
+
+    /** 重新读取枪包前释放所有模型上传到显卡的几何体 */
+    public static void releaseGeometry() {
+        CubeDisplayList.releaseAll();
     }
 
     /** 发光部件不受方向光影响，始终是贴图原色（上游 UnshadedVertexConsumer）。返回之前是否开着光照 */
@@ -134,8 +140,7 @@ public class BedrockPart {
     }
 
     public void translateAndRotateAndScale() {
-        GlStateManager.translate(this.offsetX, this.offsetY, this.offsetZ);
-        GlStateManager.translate(this.x / 16.0F, this.y / 16.0F, this.z / 16.0F);
+        GlStateManager.translate(this.offsetX + this.x / 16.0F, this.offsetY + this.y / 16.0F, this.offsetZ + this.z / 16.0F);
         if (this.zRot != 0.0F) {
             GlStateManager.rotate((float) Math.toDegrees(this.zRot), 0, 0, 1);
         }
@@ -146,16 +151,17 @@ public class BedrockPart {
             GlStateManager.rotate((float) Math.toDegrees(this.xRot), 1, 0, 0);
         }
         applyQuaternion(additionalQuaternion);
-        GlStateManager.scale(xScale, yScale, zScale);
+        if (xScale != 1 || yScale != 1 || zScale != 1) {
+            GlStateManager.scale(xScale, yScale, zScale);
+        }
     }
 
     private static void applyQuaternion(Quaternionf q) {
         if (q.x == 0 && q.y == 0 && q.z == 0 && q.w == 1) {
             return;
         }
-        Matrix4f mat = new Matrix4f().rotation(q);
         MATRIX_BUFFER.clear();
-        mat.get(MATRIX_BUFFER);
+        ROTATION_MATRIX.rotation(q).get(MATRIX_BUFFER);
         MATRIX_BUFFER.rewind();
         GL11.glMultMatrix(MATRIX_BUFFER);
     }

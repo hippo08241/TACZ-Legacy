@@ -1,14 +1,9 @@
 package com.tacz.legacy.client.model;
 
-import com.tacz.legacy.client.model.bedrock.BedrockCube;
 import com.tacz.legacy.client.model.bedrock.BedrockRenderMode;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
-import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import org.lwjgl.opengl.GL11;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -55,6 +50,9 @@ public class FunctionalBedrockPart extends BedrockPart {
 
     @Override
     public void render(BedrockRenderMode mode, boolean inheritedIllumination) {
+        if (functionalRenderer == null && (!this.visible || this.cubes.isEmpty() && this.children.isEmpty())) {
+            return;
+        }
         float prevBX = OpenGlHelper.lastBrightnessX;
         float prevBY = OpenGlHelper.lastBrightnessY;
 
@@ -96,14 +94,8 @@ public class FunctionalBedrockPart extends BedrockPart {
     private void renderDefaultContent(BedrockRenderMode mode, boolean inheritedIllumination) {
         if (this.visible) {
             boolean renderSelf = mode != BedrockRenderMode.BLOOM || inheritedIllumination;
-            if (renderSelf && !this.cubes.isEmpty()) {
-                Tessellator tessellator = Tessellator.getInstance();
-                BufferBuilder buffer = tessellator.getBuffer();
-                buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
-                for (BedrockCube cube : this.cubes) {
-                    cube.compile(buffer);
-                }
-                tessellator.draw();
+            if (renderSelf) {
+                this.drawCubes();
             }
             for (BedrockPart part : this.children) {
                 part.render(mode, inheritedIllumination);

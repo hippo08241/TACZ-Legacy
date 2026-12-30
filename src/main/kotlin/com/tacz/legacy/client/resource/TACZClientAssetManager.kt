@@ -11,6 +11,7 @@ import com.tacz.legacy.client.animation.third.player.PlayerAnimationAssets
 import com.tacz.legacy.client.audio.TACZAudioReference
 import com.tacz.legacy.client.audio.TACZAudioRuntime
 import com.tacz.legacy.client.model.BedrockAmmoModel
+import com.tacz.legacy.client.model.bedrock.BedrockPart
 import com.tacz.legacy.client.sound.GunPackAssetLocator
 import com.tacz.legacy.client.sound.GunPackSoundResourcePack
 import com.tacz.legacy.client.gui.RecipeViewerHooks
@@ -419,6 +420,7 @@ internal object TACZClientAssetManager {
         for (texLoc in guiSlotTextures.values) {
             textureManager.deleteTexture(texLoc)
         }
+        BedrockPart.releaseGeometry()
         gunDisplays.clear()
         ammoDisplays.clear()
         attachmentDisplays.clear()

@@ -107,45 +107,48 @@ public class BedrockModel {
                 continue;
             }
 
+            // 旋转的方块排在后面，与它们各自作为子部件绘制时的先后顺序相同
+            List<BedrockCube> rotatedCubes = new ArrayList<>();
             for (CubesItem cube : bones.getCubes()) {
-                List<Float> uv = cube.getUv();
-                @Nullable FaceUVsItem faceUv = cube.getFaceUv();
-                List<Float> cubeSize = cube.getSize();
                 @Nullable List<Float> cubeRotation = cube.getRotation();
-                boolean mirror = cube.isMirror();
-                float inflate = cube.getInflate();
-
                 if (cubeRotation == null) {
-                    if (faceUv == null) {
-                        model.cubes.add(new BedrockCubeBox(uv.get(0), uv.get(1),
-                                convertOrigin(bones, cube, 0), convertOrigin(bones, cube, 1), convertOrigin(bones, cube, 2),
-                                cubeSize.get(0), cubeSize.get(1), cubeSize.get(2), inflate, mirror,
-                                texWidth, texHeight));
-                    } else {
-                        model.cubes.add(new BedrockCubePerFace(
-                                convertOrigin(bones, cube, 0), convertOrigin(bones, cube, 1), convertOrigin(bones, cube, 2),
-                                cubeSize.get(0), cubeSize.get(1), cubeSize.get(2), inflate,
-                                texWidth, texHeight, faceUv));
-                    }
-                } else {
+                    model.cubes.add(createCube(cube, convertOrigin(bones, cube, 0), convertOrigin(bones, cube, 1), convertOrigin(bones, cube, 2), texWidth, texHeight));
+                    continue;
+                }
+                BedrockCube geometry = createCube(cube, convertOrigin(cube, 0), convertOrigin(cube, 1), convertOrigin(cube, 2), texWidth, texHeight);
+                float pivotX = convertPivot(bones, cube, 0);
+                float pivotY = convertPivot(bones, cube, 1);
+                float pivotZ = convertPivot(bones, cube, 2);
+                float xRot = convertRotation(cubeRotation.get(0));
+                float yRot = convertRotation(cubeRotation.get(1));
+                float zRot = convertRotation(cubeRotation.get(2));
+                if (keepsRotatedCubesAsParts(name)) {
                     BedrockPart cubeRenderer = new BedrockPart(null);
-                    cubeRenderer.setPos(convertPivot(bones, cube, 0), convertPivot(bones, cube, 1), convertPivot(bones, cube, 2));
-                    setRotationAngle(cubeRenderer, convertRotation(cubeRotation.get(0)), convertRotation(cubeRotation.get(1)), convertRotation(cubeRotation.get(2)));
-                    if (faceUv == null) {
-                        cubeRenderer.cubes.add(new BedrockCubeBox(uv.get(0), uv.get(1),
-                                convertOrigin(cube, 0), convertOrigin(cube, 1), convertOrigin(cube, 2),
-                                cubeSize.get(0), cubeSize.get(1), cubeSize.get(2), inflate, mirror,
-                                texWidth, texHeight));
-                    } else {
-                        cubeRenderer.cubes.add(new BedrockCubePerFace(
-                                convertOrigin(cube, 0), convertOrigin(cube, 1), convertOrigin(cube, 2),
-                                cubeSize.get(0), cubeSize.get(1), cubeSize.get(2), inflate,
-                                texWidth, texHeight, faceUv));
-                    }
+                    cubeRenderer.setPos(pivotX, pivotY, pivotZ);
+                    setRotationAngle(cubeRenderer, xRot, yRot, zRot);
+                    cubeRenderer.cubes.add(geometry);
                     model.addChild(cubeRenderer);
+                } else {
+                    rotatedCubes.add(geometry.rotated(pivotX, pivotY, pivotZ, xRot, yRot, zRot));
                 }
             }
+            model.cubes.addAll(rotatedCubes);
         }
+    }
+
+    private static BedrockCube createCube(CubesItem cube, float x, float y, float z, int texWidth, int texHeight) {
+        List<Float> size = cube.getSize();
+        @Nullable FaceUVsItem faceUv = cube.getFaceUv();
+        if (faceUv != null) {
+            return new BedrockCubePerFace(x, y, z, size.get(0), size.get(1), size.get(2), cube.getInflate(), texWidth, texHeight, faceUv);
+        }
+        List<Float> uv = cube.getUv();
+        return new BedrockCubeBox(uv.get(0), uv.get(1), x, y, z, size.get(0), size.get(1), size.get(2), cube.getInflate(), cube.isMirror(), texWidth, texHeight);
+    }
+
+    /** 这个骨骼里旋转的方块是否仍各自作为子部件（子类要单独控制它们时）。在构造时调用，不能依赖字段 */
+    protected boolean keepsRotatedCubesAsParts(String boneName) {
+        return false;
     }
 
     protected void loadLegacyModel(BedrockModelPOJO pojo) {
@@ -196,15 +199,7 @@ public class BedrockModel {
             }
 
             for (CubesItem cube : bones.getCubes()) {
-                List<Float> uv = cube.getUv();
-                List<Float> cubeSize = cube.getSize();
-                boolean mirror = cube.isMirror();
-                float inflate = cube.getInflate();
-
-                model.cubes.add(new BedrockCubeBox(uv.get(0), uv.get(1),
-                        convertOrigin(bones, cube, 0), convertOrigin(bones, cube, 1), convertOrigin(bones, cube, 2),
-                        cubeSize.get(0), cubeSize.get(1), cubeSize.get(2), inflate, mirror,
-                        texWidth, texHeight));
+                model.cubes.add(createCube(cube, convertOrigin(bones, cube, 0), convertOrigin(bones, cube, 1), convertOrigin(bones, cube, 2), texWidth, texHeight));
             }
         }
     }

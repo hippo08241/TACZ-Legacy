@@ -25,9 +25,6 @@ import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO;
 import com.tacz.legacy.client.resource.pojo.model.BedrockVersion;
 import com.tacz.legacy.client.util.RenderHelper;
 import com.tacz.legacy.common.resource.GunDataAccessor;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
@@ -163,6 +160,12 @@ public class BedrockGunModel extends BedrockAnimatedModel {
         this.cacheRefitAttachmentViewPath();
         this.cacheShellOriginNodes();
         allAttachmentRender();
+    }
+
+    /** attachment_adapter 只显示所装配件对应的子骨骼，直接放在它下面的旋转方块不显示（见 {@link #attachmentAdapterNodeRender}） */
+    @Override
+    protected boolean keepsRotatedCubesAsParts(String boneName) {
+        return ATTACHMENT_ADAPTER_NODE.equals(boneName);
     }
 
     @Nullable
@@ -336,12 +339,8 @@ public class BedrockGunModel extends BedrockAnimatedModel {
     private static void renderNodeContentAtCurrentTransform(BedrockPart bedrockPart, BedrockRenderMode mode) {
         boolean subtreeIlluminated = bedrockPart.illuminated;
         boolean renderSelf = mode != BedrockRenderMode.BLOOM || subtreeIlluminated;
-        if (renderSelf && !bedrockPart.cubes.isEmpty()) {
-            Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder buffer = tessellator.getBuffer();
-            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_NORMAL);
-            bedrockPart.cubes.forEach(cube -> cube.compile(buffer));
-            tessellator.draw();
+        if (renderSelf) {
+            bedrockPart.drawCubes();
         }
         for (BedrockPart child : bedrockPart.children) {
             child.render(mode, subtreeIlluminated);

@@ -3,8 +3,6 @@ package com.tacz.legacy.client.model;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent;
 import com.tacz.legacy.client.model.bedrock.BedrockCube;
-import com.tacz.legacy.client.model.bedrock.BedrockCubeBox;
-import com.tacz.legacy.client.model.bedrock.BedrockCubePerFace;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
 import com.tacz.legacy.client.model.bedrock.ModelRendererWrapper;
 import com.tacz.legacy.client.model.functional.BeamRenderer;
@@ -495,15 +493,8 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
                 MODEL_VIEW_BUFFER.rewind();
                 Matrix4f transform = new Matrix4f(projection).mul(new Matrix4f().set(MODEL_VIEW_BUFFER));
                 for (BedrockCube cube : part.cubes) {
-                    float[] box = cubeBox(cube);
-                    if (box == null) {
-                        continue;
-                    }
-                    for (int corner = 0; corner < 8; corner++) {
-                        float x = ((corner & 1) == 0 ? box[0] : box[3]) / 16.0f;
-                        float y = ((corner & 2) == 0 ? box[1] : box[4]) / 16.0f;
-                        float z = ((corner & 4) == 0 ? box[2] : box[5]) / 16.0f;
-                        point.set(x, y, z, 1.0f).mul(transform);
+                    for (Vector3f corner : cube.getCorners()) {
+                        point.set(corner.x() / 16.0f, corner.y() / 16.0f, corner.z() / 16.0f, 1.0f).mul(transform);
                         if (point.w <= 0.0001f || !Float.isFinite(point.w)) {
                             return false;
                         }
@@ -525,19 +516,6 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
         } finally {
             GlStateManager.popMatrix();
         }
-    }
-
-    @Nullable
-    private static float[] cubeBox(BedrockCube cube) {
-        if (cube instanceof BedrockCubeBox) {
-            BedrockCubeBox box = (BedrockCubeBox) cube;
-            return new float[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
-        }
-        if (cube instanceof BedrockCubePerFace) {
-            BedrockCubePerFace box = (BedrockCubePerFace) cube;
-            return new float[]{box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ};
-        }
-        return null;
     }
 
     private Vector3f getBedrockPartCenter(List<BedrockPart> path) {
