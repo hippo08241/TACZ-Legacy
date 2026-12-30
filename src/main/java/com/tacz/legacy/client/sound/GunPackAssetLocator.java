@@ -6,11 +6,13 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import javax.annotation.Nullable;
 import java.io.FilterInputStream;
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
@@ -97,6 +99,25 @@ public final class GunPackAssetLocator {
             };
         }
         return null;
+    }
+
+    /** 保持这些 zip 枪包打开直到返回值被关闭。JVM 对已经打开的同一个 zip 会共用目录，期间再次打开几乎没有开销 */
+    public static Closeable holdOpen(List<File> packFiles) {
+        List<ZipFile> opened = new ArrayList<>();
+        for (File packFile : packFiles) {
+            if (isZipPack(packFile)) {
+                try {
+                    opened.add(new ZipFile(packFile));
+                } catch (IOException ignored) {
+                    // 读取这个枪包时会再报告
+                }
+            }
+        }
+        return () -> {
+            for (ZipFile zipFile : opened) {
+                zipFile.close();
+            }
+        };
     }
 
     private static String toAssetPath(ResourceLocation location) {
