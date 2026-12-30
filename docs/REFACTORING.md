@@ -35,7 +35,7 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P12 | 호환·믹스인 | `compat`, `mixin` | 완료, master 병합 |
 | — | 3인칭 총 동작 (PlayerAnimator 내장) | `compat/playeranimator` | 완료, master 병합 |
 | — | 다른 모드와의 호환성 ([`COMPATIBILITY.md`](COMPATIBILITY.md)) | — | 완료, master 병합 |
-| P13 | 테스트 하네스 분리 ([`TEST_HARNESS.md`](TEST_HARNESS.md)) | — | 완료 (`refactor/p13-harness`) |
+| P13 | 테스트 하네스 분리 ([`TEST_HARNESS.md`](TEST_HARNESS.md)) | — | 완료, master 병합 |
 
 ## P1 결과
 
