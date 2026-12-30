@@ -79,9 +79,13 @@ public class CubesItem {
     }
 
     public static class Deserializer implements JsonDeserializer<CubesItem> {
+        /** 一个枪包有几万个方块，不能每个方块都新建 Gson */
+        private static final Gson CUBE_GSON = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create();
+        private static final Gson FACE_GSON = new Gson();
+
         @Override
         public CubesItem deserialize(JsonElement json, Type type, JsonDeserializationContext context) throws JsonParseException {
-            CubesItem cube = new GsonBuilder().excludeFieldsWithoutExposeAnnotation().create().fromJson(json, CubesItem.class);
+            CubesItem cube = CUBE_GSON.fromJson(json, CubesItem.class);
             if (json.isJsonObject()) {
                 JsonObject obj = json.getAsJsonObject();
 
@@ -94,7 +98,7 @@ public class CubesItem {
                     }
                 }
                 if (uvElement.isJsonObject()) {
-                    cube.faceUv = new Gson().fromJson(uvElement, FaceUVsItem.class);
+                    cube.faceUv = FACE_GSON.fromJson(uvElement, FaceUVsItem.class);
                 }
 
                 JsonElement mirrorElement = obj.get("mirror");
