@@ -444,7 +444,22 @@ val checkReleaseAccess = tasks.register("checkReleaseAccess") {
         if (problems.isNotEmpty()) throw GradleException("개발 환경에서만 공개된 멤버를 씁니다:\n" + problems.joinToString("\n"))
     }
 }
-tasks.named("check") { dependsOn(checkReleaseAccess) }
+
+/** 시험용 코드가 배포 jar에 섞이면 빌드를 실패시킨다. 시험에 필요한 연결은 본체가 아니라 시험용 모드의 믹스인에 둔다 */
+val checkReleaseContents = tasks.register("checkReleaseContents") {
+    val releaseJar = reobfJarTask.flatMap { it.archiveFile }
+    inputs.file(releaseJar)
+    doLast {
+        val found = ZipInputStream(releaseJar.get().asFile.inputStream().buffered()).use { zip ->
+            generateSequence { zip.nextEntry }
+                .filter { it.name.startsWith("com/tacz/legacy/") && it.name.endsWith(".class") }
+                .filter { it.name.startsWith("com/tacz/legacy/harness/") || "tacz.focusedSmoke" in String(zip.readBytes(), Charsets.ISO_8859_1) }
+                .map { it.name }.toList()
+        }
+        if (found.isNotEmpty()) throw GradleException("배포 jar에 시험용 코드가 있습니다:\n" + found.joinToString("\n"))
+    }
+}
+tasks.named("check") { dependsOn(checkReleaseAccess, checkReleaseContents) }
 
 idea {
     module {
