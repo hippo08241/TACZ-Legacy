@@ -36,6 +36,7 @@ import net.minecraft.util.EnumParticleTypes
 import net.minecraft.util.ResourceLocation
 import net.minecraft.util.SoundCategory
 import net.minecraft.util.math.BlockPos
+import net.minecraft.util.math.ChunkPos
 import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.RayTraceResult
 import net.minecraft.util.math.Vec3d
@@ -83,6 +84,21 @@ internal object LegacyEntities {
 
 internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData {
     internal companion object {
+        /** 原版 World.updateEntityWithOptionalForce：周围这个范围内的区块都已加载时才更新实体（强制加载的区块为 0） */
+        private const val UPDATE_RANGE = 32
+
+        /**
+         * 下一 tick 还会不会被世界更新。子弹飞到已加载区域边缘后就不再更新，寿命也不再减少：
+         * 会一直停在那里，等玩家靠近时才继续飞并命中目标，所以到边缘就移除。
+         */
+        internal fun canKeepUpdating(world: World, bullet: Entity): Boolean {
+            val x = MathHelper.floor(bullet.posX)
+            val z = MathHelper.floor(bullet.posZ)
+            val range = if (world.persistentChunks.containsKey(ChunkPos(x shr 4, z shr 4))) 0 else UPDATE_RANGE
+            return world.isAreaLoaded(BlockPos(x - range, 0, z - range), BlockPos(x + range, 0, z + range)) ||
+                ForgeEventFactory.canEntityUpdate(bullet)
+        }
+
         private const val DEFAULT_FORWARD_COMPONENT = 8.0
         private const val DEFAULT_INACCURACY_SCALE = 0.007499999832361937
 
@@ -723,7 +739,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
 
         // ---- 寿命检查 ----
         lifespan--
-        if (lifespan <= 0) setDead()
+        if (lifespan <= 0 || (!world.isRemote && !canKeepUpdating(world, this))) setDead()
     }
 
     private fun lerpRotation(previous: Float, current: Float): Float {
