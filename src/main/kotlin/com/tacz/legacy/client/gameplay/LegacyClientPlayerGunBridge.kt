@@ -74,7 +74,11 @@ internal object LegacyClientPlayerGunBridge {
             if (operator.getSynIsAiming()) {
                 setAimState(operator, false)
             }
-            operator.tick()
+            if (mc.isGamePaused) {
+                operator.tick()
+            } else {
+                tickWithoutInput(player, operator)
+            }
             return
         }
 
@@ -89,7 +93,17 @@ internal object LegacyClientPlayerGunBridge {
         processZoomInput(player, operator)
         processInteractInput(mc, player)
         processShootInput(player, operator)
-        processAutoReload(player, operator)
+        tickWithoutInput(player, operator)
+    }
+
+    /**
+     * 与按键无关的处理，打开背包、聊天、改装等界面时也照常进行：
+     * 自动换弹（上游 ReloadKey#autoReload）、自动拉栓（LocalPlayerMixin#onTickClientSide）、持枪循环动画（TickAnimationEvent）。
+     */
+    private fun tickWithoutInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        if (!player.isSpectator) {
+            processAutoReload(player, operator)
+        }
         tickClientAutoBolt(player, operator)
         operator.tick()
         LegacyClientGunAnimationDriver.tickLoopAnimation(player)
