@@ -42,6 +42,7 @@ import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZLoadedPack
 import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
+import com.tacz.legacy.mixin.minecraft.client.DynamicTextureAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureManager
@@ -816,18 +817,23 @@ internal object TACZClientAssetManager {
 
     // ------ Texture loading ------
 
+    /** 构造时已经上传到显卡，之后不会再改；DynamicTexture 却一直留着全部像素（默认枪包一百多 MB），所以丢掉 */
+    private fun uploadTexture(image: BufferedImage): DynamicTexture = DynamicTexture(image).also { texture ->
+        (texture as DynamicTextureAccessor).`tacz$setTextureData`(IntArray(0))
+    }
+
     private fun loadTextureFromStream(id: ResourceLocation, stream: InputStream) {
         val image: BufferedImage = ImageIO.read(stream) ?: run {
             TACZLegacy.logger.warn(MARKER, "Failed to decode image: {}", id)
             return
         }
-        val dynamicTexture = DynamicTexture(image)
+        val dynamicTexture = uploadTexture(image)
         val textureManager: TextureManager = Minecraft.getMinecraft().textureManager
         // Register with a unique location under tacz_dynamic namespace to avoid collision
         val registeredLoc = textureManager.getDynamicTextureLocation("tacz_pack", dynamicTexture)
         textures[id] = registeredLoc
         if (isAttachmentSlotTexture(id)) {
-            val guiTexture = DynamicTexture(buildGuiSlotThumbnail(image))
+            val guiTexture = uploadTexture(buildGuiSlotThumbnail(image))
             guiSlotTextures[id] = textureManager.getDynamicTextureLocation("tacz_pack_gui_slot", guiTexture)
         }
     }

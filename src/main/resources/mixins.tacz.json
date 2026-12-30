@@ -22,7 +22,8 @@
     "client.ModelPlayerMixin",
     "client.RenderPlayerMixin",
     "client.ActiveRenderInfoAccessor",
-    "client.GuiContainerCreativeAccessor"
+    "client.GuiContainerCreativeAccessor",
+    "client.DynamicTextureAccessor"
   ],
   "server": []
 }
