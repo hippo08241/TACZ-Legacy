@@ -4,7 +4,9 @@ import com.tacz.legacy.TACZLegacy;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.mixin.minecraft.client.MinecraftInvoker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourcePack;
+import net.minecraft.client.resources.SimpleReloadableResourceManager;
 import net.minecraft.client.resources.data.IMetadataSection;
 import net.minecraft.client.resources.data.MetadataSerializer;
 import net.minecraft.util.ResourceLocation;
@@ -58,12 +60,23 @@ public final class GunPackSoundResourcePack implements IResourcePack {
         for (ResourceLocation soundId : soundResources) {
             newDomains.add(soundId.getNamespace());
         }
-        boolean domainsChanged = !INSTANCE.resourceDomains.equals(newDomains);
+        // 加进默认资源包列表，之后完整重载资源（F3+T、切换资源包）时会一起载入
+        Set<String> oldDomains = ensureInstalled(minecraft) ? Collections.emptySet() : INSTANCE.resourceDomains;
+        LinkedHashSet<String> addedDomains = new LinkedHashSet<>(newDomains);
+        addedDomains.removeAll(oldDomains);
+        if (!addedDomains.isEmpty()) {
+            register(minecraft, addedDomains);
+        }
         INSTANCE.resourceDomains = Collections.unmodifiableSet(newDomains);
+    }
 
-        boolean installedNow = ensureInstalled(minecraft);
-        if ((installedNow || domainsChanged) && !newDomains.isEmpty()) {
-            TACZLegacy.logger.info("Refreshing resources after gun pack sound bridge update (domains={})", newDomains);
+    /** 这个资源包只提供音效文件，加进资源管理器就能用；完整重载要重新处理所有模组的模型和贴图，会让启动慢很多 */
+    private static void register(Minecraft minecraft, Set<String> domains) {
+        INSTANCE.resourceDomains = domains;
+        IResourceManager manager = minecraft.getResourceManager();
+        if (manager instanceof SimpleReloadableResourceManager) {
+            ((SimpleReloadableResourceManager) manager).reloadResourcePack(INSTANCE);
+        } else {
             minecraft.refreshResources();
         }
     }
