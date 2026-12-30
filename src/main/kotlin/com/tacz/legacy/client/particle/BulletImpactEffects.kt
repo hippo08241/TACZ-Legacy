@@ -30,7 +30,7 @@ import kotlin.math.abs
 import kotlin.math.tan
 
 /**
- * 1.13+ 粒子 id → 1.12 粒子类型。1.12 没有营火烟，用 cloud 近似（参见 docs/REFACTORING.md P8）。
+ * 1.13+ 粒子 id → 1.12 粒子类型。1.12 没有营火烟，用 cloud 近似（参见 docs/DIFFERENCES.md）。
  */
 internal object LegacyParticleNames {
     enum class Kind { SIMPLE, BLOCK_STATE }

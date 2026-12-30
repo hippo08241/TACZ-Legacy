@@ -111,6 +111,7 @@ Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 
 | `mixin/compat/<모드>/` + `mixins.tacz.<이름>.json` | 상대 모드 안에 끼워 넣는 처리. `LateMixinLoader`에 모드 ID를 적으면 그 모드가 있을 때만 읽는다. 설정은 `"required": false`, 클래스는 `@Pseudo`여야 상대가 바뀌어도 게임이 튕기지 않는다(`OptionalMixinConfigTest`가 확인) |
 | 그 밖 | 특정 모드를 언급하지 않는 일반 처리만. 예: "지금 묶여 있는 버퍼 기준으로 그린다" |
 
+- 상대 모드의 판이 맞지 않으면 그 연동만 끄고 경고를 한 번 남긴다(`OptionalIntegration`).
 - 순서: ① 특정 모드와 무관한 일반 처리 → ② 상대가 공개한 API나 설정 → ③ 이벤트 → ④ 믹스인. 뒤로 갈수록 상대의 갱신에 약하다.
 - 처리 코드가 이 폴더들만으로 감당하기 어려워지면 `integration`과 `mixin/compat`를 별도 모드로 떼어낼 수 있다. 지금은 규모가 작아 나누지 않았다.
 - 배포 jar에서만 나는 오류가 있다. 개발 환경은 다른 모드의 접근 변환기 때문에 비공개 멤버가 공개로 보인다. `./gradlew check`의 `checkReleaseAccess`가
