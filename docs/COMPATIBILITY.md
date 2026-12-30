@@ -4,6 +4,7 @@
 **다른 모드의 파일은 고치지 않는다.** TACZ 쪽에서 할 수 있는 처리만 한다. 다른 모드 사이의 문제와 상대 모드의 사전(oreDict) 누락은 고치지 않는다.
 
 마지막 확인: 2026-12-29. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
+2026-12-30에 총 모델 그리기를 디스플레이 리스트로 바꾸면서 VintageHorizons를 뺀 렌더링 모드 전부(셰이더 포함)와 아래의 "한꺼번에 설치한 상태"를 다시 확인했다.
 
 ## 확인한 버전
 
@@ -132,3 +133,5 @@ SCENES='world_.*|aim_.*|refit_.*|pa_.*|jei_.*' scripts/compat/run_client.sh 이�
 - `aim_*_riser`처럼 시험용 총기 팩이 필요한 장면은 팩이 없으면 부착물이 빠진 채 찍힌다.
 - Cleanroom은 `INSTALLER`에 설치 프로그램 주소를, `JAVA`에 자바 25를 준다. 필수 모드는 Fugue(0.7은 0.25.5, 0.6은 0.23.7), Scalar 3.10.0이고 MixinBooter는 뺀다.
 - 셰이더팩은 `CONFIG` 폴더에 `shaderpacks/`와 `optionsshaders.txt`(OptiFine) 또는 `config/shaders.properties`(Demonica)를 넣어 준다.
+- 소프트웨어 렌더러(llvmpipe)가 셰이더팩을 돌리다 `SIGILL`로 꺼지면 모드 문제가 아니다. LLVM이 가상 머신의 CPU 이름만 보고 지원하지 않는 AVX-512 명령을 만든 것이다.
+  `GALLIUM_OVERRIDE_CPU_CAPS=avx`를 주고, LLVM의 `llvm::sys::getHostCPUName()`이 `haswell`을 돌려주게 하는 작은 라이브러리를 `LD_PRELOAD`로 넣으면 실행된다.
