@@ -32,8 +32,9 @@ fast-forward로 합쳤다(`a6062d8`, 커밋 이력 그대로). P4(`211c16b`)와 
 | P9 | 사운드 | `client/sound` | 완료, master 병합 |
 | P10 | GUI·HUD | `client/gui` | 완료, master 병합 |
 | P11 | 블록·제작·개조 로직 | `block`, `crafting`, `inventory` | 완료, master 병합 |
-| P12 | 호환·믹스인 | `compat`, `mixin` | 완료 (`refactor/p12-compat`) |
-| — | 3인칭 총 동작 (PlayerAnimator 내장) | `compat/playeranimator` | 완료 (`feature/player-animator`) |
+| P12 | 호환·믹스인 | `compat`, `mixin` | 완료, master 병합 |
+| — | 3인칭 총 동작 (PlayerAnimator 내장) | `compat/playeranimator` | 완료, master 병합 |
+| — | 다른 모드와의 호환성 ([`COMPATIBILITY.md`](COMPATIBILITY.md)) | — | 완료, master 병합 |
 | P13 | 테스트 하네스 분리 | — | |
 
 ## P1 결과
