@@ -12,15 +12,26 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext
 
 /**
- * S2C: 服务端要求客户端重新同步 baseTimestamp。
+ * S2C: 服务端要求客户端重新同步 baseTimestamp（由 BaseTimestampSync 发起）。
  * 与上游 TACZ ServerMessageSyncBaseTimestamp 行为一致：
- * 1. 服务端发 → 客户端收到后记录当前 currentTimeMillis 为新的 clientBaseTimestamp
- * 2. 客户端回复 ClientMessageSyncBaseTimestamp → 服务端收到后记录当前 currentTimeMillis 为新的 data.baseTimestamp
+ * 1. 服务端发 → 客户端收到后记录当前时间为新的 clientBaseTimestamp
+ * 2. 客户端回复 ClientMessageSyncBaseTimestamp → 服务端收到后记录当前时间为新的 data.baseTimestamp
  * 这样两侧基准时间几乎同步（差值为网络往返延迟）。
  */
-public class ServerMessageSyncBaseTimestamp : IMessage {
-    override fun fromBytes(buf: ByteBuf) {}
-    override fun toBytes(buf: ByteBuf) {}
+public class ServerMessageSyncBaseTimestamp() : IMessage {
+    private var id: Int = 0
+
+    public constructor(id: Int) : this() {
+        this.id = id
+    }
+
+    override fun fromBytes(buf: ByteBuf) {
+        id = buf.readInt()
+    }
+
+    override fun toBytes(buf: ByteBuf) {
+        buf.writeInt(id)
+    }
 
     public class Handler : IMessageHandler<ServerMessageSyncBaseTimestamp, IMessage?> {
         override fun onMessage(message: ServerMessageSyncBaseTimestamp, ctx: MessageContext): IMessage? {
@@ -35,7 +46,7 @@ public class ServerMessageSyncBaseTimestamp : IMessage {
                 TACZLegacy.logger.debug("Sync client baseTimestamp: {}", receiveTimestamp)
             }
             // 立即回复确认（在网络线程上）
-            TACZNetworkHandler.sendToServer(ClientMessageSyncBaseTimestamp())
+            TACZNetworkHandler.sendToServer(ClientMessageSyncBaseTimestamp(message.id))
             return null
         }
     }

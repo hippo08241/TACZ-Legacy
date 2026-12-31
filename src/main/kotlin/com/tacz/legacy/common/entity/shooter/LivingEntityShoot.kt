@@ -7,9 +7,9 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.item.ModernKineticGunItem
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.network.BaseTimestampSync
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import com.tacz.legacy.common.network.message.event.ServerMessageGunShoot
-import com.tacz.legacy.common.network.message.event.ServerMessageSyncBaseTimestamp
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.GunChargeData
@@ -77,7 +77,7 @@ public class LivingEntityShoot(
             }
             if (!ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
                 // 时间戳偏移过大——发起双向同步握手，而不是单方面重置
-                TACZNetworkHandler.sendToPlayer(ServerMessageSyncBaseTimestamp(), shooter)
+                BaseTimestampSync.onShotRejected(shooter)
                 return ShootResult.NETWORK_FAIL
             }
         }

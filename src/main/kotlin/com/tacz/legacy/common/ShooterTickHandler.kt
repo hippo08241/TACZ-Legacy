@@ -2,8 +2,8 @@ package com.tacz.legacy.common
 
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
+import com.tacz.legacy.common.network.BaseTimestampSync
 import com.tacz.legacy.common.network.TACZNetworkHandler
-import com.tacz.legacy.common.network.message.event.ServerMessageSyncBaseTimestamp
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayerMP
 import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
@@ -37,7 +37,7 @@ internal object ShooterTickHandler {
     fun onEntityJoinWorld(event: EntityJoinWorldEvent) {
         val entity = event.entity
         if (entity is EntityPlayerMP && !event.world.isRemote) {
-            TACZNetworkHandler.sendToPlayer(ServerMessageSyncBaseTimestamp(), entity)
+            BaseTimestampSync.start(entity)
         }
     }
 
