@@ -68,6 +68,23 @@ class BulletDamageTest {
     }
 
     @Test
+    fun `void damage ignores invulnerability, creative mode and totems`() {
+        val world = TestWorld()
+        val owner = TestPlayer(world)
+        val bullet = EntityKineticBullet(world)
+        val victim = net.minecraft.entity.passive.EntityPig(world).apply { setEntityInvulnerable(true) }
+        for (direct in listOf(false, true)) {
+            val normal = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = direct)
+            assertTrue(victim.isEntityInvulnerable(normal))
+            assertFalse(normal.canHarmInCreative())
+            val void = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = direct, ignoreInvulnerability = true)
+            assertFalse(victim.isEntityInvulnerable(void))
+            assertTrue(void.canHarmInCreative())
+            assertEquals("tacz_bullet_tacz_762x39", void.damageType)
+        }
+    }
+
+    @Test
     fun `bullet knockback replaces vanilla knockback and zero cancels it`() {
         assertNull("没有子弹在结算时不修改", BulletKnockbackHandler.replacementStrength(-1.0))
         assertEquals(0.0f, BulletKnockbackHandler.replacementStrength(0.0)!!, 0f)

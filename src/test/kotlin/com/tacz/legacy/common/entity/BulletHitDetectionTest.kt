@@ -105,6 +105,23 @@ class BulletHitDetectionTest {
     }
 
     @Test
+    fun `void and melee damage only apply to listed entities`() {
+        val pig = EntityPig(TestWorld())
+        val config = LegacyConfigManager.common
+        try {
+            assertFalse(BulletHitRules.takesVoidDamage(pig) || BulletHitRules.takesMeleeDamage(pig))
+            config.voidDamageEntityIds = listOf("minecraft:pig")
+            assertTrue(BulletHitRules.takesVoidDamage(pig))
+            assertFalse(BulletHitRules.takesMeleeDamage(pig))
+            config.pretendMeleeDamageEntityIds = listOf("Minecraft:Pig")
+            assertTrue(BulletHitRules.takesMeleeDamage(pig))
+        } finally {
+            config.voidDamageEntityIds = emptyList()
+            config.pretendMeleeDamageEntityIds = emptyList()
+        }
+    }
+
+    @Test
     fun `damage ignore list protects listed entities only when enabled`() {
         val frame = EntityItemFrame(TestWorld())
         val config = LegacyConfigManager.common

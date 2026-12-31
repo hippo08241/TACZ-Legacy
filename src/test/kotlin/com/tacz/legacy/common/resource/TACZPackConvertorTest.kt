@@ -54,6 +54,38 @@ class TACZPackConvertorTest {
     }
 
     @Test
+    fun `converting everything reports each file and keeps the old packs`() {
+        val gameDir = Files.createTempDirectory("tacz-convert-all").toFile()
+        try {
+            val reports = ArrayList<String>()
+            fun run(): List<String> {
+                reports.clear()
+                TACZPackConvertor.convertAll(gameDir) { key, args -> reports += "${key.removePrefix("message.tacz.converter.")}(${args.joinToString()})" }
+                return reports.map { it.replace(Regex("^finish\\(\\d+, "), "finish(") }
+            }
+            assertFalse(TACZPackConvertor.hasLegacyPacks(gameDir))
+            assertEquals("nothing to do", emptyList<String>(), run())
+
+            val custom = File(gameDir, "config/tacz/custom").apply { mkdirs() }
+            val old = File(custom, "a.zip").also(::createLegacyPackZip)
+            File(custom, "broken.zip").writeText("not a zip")
+            File(custom, "folder").mkdirs()
+            ZipOutputStream(FileOutputStream(File(custom, "other.zip"))).use { writeEntry(it, "readme.txt", "no gun pack") }
+            assertTrue(TACZPackConvertor.hasLegacyPacks(gameDir))
+
+            assertEquals(
+                listOf("start()", "pack.start(a.zip)", "pack.finish(a.zip)", "pack.failed(broken.zip)", "pack.folder(folder)", "finish(1, 1, 1)"),
+                run(),
+            )
+            assertEquals(listOf("a_converted.zip"), File(gameDir, "tacz").list()!!.toList())
+            assertTrue(old.isFile)
+            assertEquals("a second run leaves the converted pack alone", "pack.exist()", run()[2])
+        } finally {
+            gameDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `version checker rejects missing dependency`() {
         val tempDir = Files.createTempDirectory("tacz-version-check").toFile()
         try {
