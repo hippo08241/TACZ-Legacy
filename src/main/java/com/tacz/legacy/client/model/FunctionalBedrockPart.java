@@ -2,7 +2,6 @@ package com.tacz.legacy.client.model;
 
 import com.tacz.legacy.client.model.bedrock.BedrockRenderMode;
 import com.tacz.legacy.client.model.bedrock.BedrockPart;
-import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 
 import javax.annotation.Nonnull;
@@ -65,7 +64,7 @@ public class FunctionalBedrockPart extends BedrockPart {
             shaded = beginUnshaded();
         }
 
-        GlStateManager.pushMatrix();
+        pushPose();
         this.translateAndRotateAndScale();
 
         if (functionalRenderer != null) {
@@ -88,7 +87,7 @@ public class FunctionalBedrockPart extends BedrockPart {
             endUnshaded(shaded);
         }
 
-        GlStateManager.popMatrix();
+        popPose();
     }
 
     private void renderDefaultContent(BedrockRenderMode mode, boolean inheritedIllumination) {

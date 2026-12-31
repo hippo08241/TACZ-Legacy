@@ -21,6 +21,13 @@ import java.util.Random;
 public class BedrockPart {
     private static final FloatBuffer MATRIX_BUFFER = GLAllocation.createDirectFloatBuffer(16);
     private static final Matrix4f ROTATION_MATRIX = new Matrix4f();
+    /**
+     * OpenGL 的矩阵栈只有 32 层，世界、生物和手已经用掉一部分，而有的模型骨骼一层套一层（PKM 的弹链有 26 层）。
+     * 超出这个层数的部件把矩阵保存在 {@link #DEEP_POSES}，否则压栈失败，后面的部件和其他生物都会画错位置。
+     */
+    private static final int MAX_GL_NESTING = 14;
+    private static final List<FloatBuffer> DEEP_POSES = new ArrayList<>();
+    private static int nesting;
 
     @Nullable
     public final String name;
@@ -81,7 +88,7 @@ public class BedrockPart {
         boolean subtreeIlluminated = inheritedIllumination || illuminated;
         boolean renderSelf = mode != BedrockRenderMode.BLOOM || subtreeIlluminated;
 
-        GlStateManager.pushMatrix();
+        pushPose();
         this.translateAndRotateAndScale();
 
         boolean needsLightRestore = false;
@@ -109,7 +116,30 @@ public class BedrockPart {
             endUnshaded(shaded);
         }
 
-        GlStateManager.popMatrix();
+        popPose();
+    }
+
+    /** 进入一个部件：保存当前矩阵 */
+    protected static void pushPose() {
+        int deep = nesting++ - MAX_GL_NESTING;
+        if (deep < 0) {
+            GlStateManager.pushMatrix();
+            return;
+        }
+        while (DEEP_POSES.size() <= deep) {
+            DEEP_POSES.add(GLAllocation.createDirectFloatBuffer(16));
+        }
+        GlStateManager.getFloat(GL11.GL_MODELVIEW_MATRIX, DEEP_POSES.get(deep));
+    }
+
+    /** 离开部件：恢复 {@link #pushPose} 保存的矩阵 */
+    protected static void popPose() {
+        int deep = --nesting - MAX_GL_NESTING;
+        if (deep < 0) {
+            GlStateManager.popMatrix();
+        } else {
+            GL11.glLoadMatrix(DEEP_POSES.get(deep));
+        }
     }
 
     /** 绘制这个部件自己的方块（不含子部件），使用当前的矩阵、贴图和光照 */
