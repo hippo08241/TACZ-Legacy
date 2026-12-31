@@ -6,6 +6,7 @@ import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
+import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
 import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
@@ -90,6 +91,7 @@ public object TACZLegacy {
     public fun serverStarting(event: FMLServerStartingEvent): Unit {
         event.registerServerCommand(TaczServerCommand)
         logger.info("Registered /tacz foundation command.")
+        GunPackReport.warnMissingMaterials()
     }
 
     @Mod.EventHandler

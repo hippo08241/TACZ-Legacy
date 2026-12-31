@@ -106,6 +106,7 @@ internal object TaczServerCommand : CommandBase() {
         GunPackLootInjections.onPacksReloaded()
         GunPackAdvancements.onPacksReloaded()
         TACZLegacy.proxy.onGunPacksReloaded()
+        GunPackReport.warnMissingMaterials()
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))
     }
