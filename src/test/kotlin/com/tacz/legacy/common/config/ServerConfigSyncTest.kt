@@ -25,6 +25,7 @@ class ServerConfigSyncTest {
             local.ammoBoxStackSize = 7
             local.damageBaseMultiplier = 1.5
             local.interactKeyWhitelistBlocks = listOf("minecraft:lever", "minecraft:stone_button")
+            local.materialSubstitutes = listOf("minecraft:blue_ice=minecraft:ice, minecraft:packed_ice")
             local.headShotAabb = listOf("minecraft:zombie [0, 1, 2, 3, 4, 5]")
             val decoded = LegacyConfigManager.decodeServerConfig(LegacyConfigManager.encodeServerConfig())
             assertEquals(local, decoded)

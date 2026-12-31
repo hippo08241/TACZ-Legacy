@@ -4,6 +4,7 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
+import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import net.minecraft.init.Bootstrap
 import net.minecraft.item.ItemStack
@@ -60,6 +61,7 @@ class LegacyGunSmithingRuntimeTest {
             assertEquals(TACZGunPackRuntimeRegistry.getSnapshot().recipes.keys, recipes.keys)
             val unusable = recipes.values.filter { recipe -> recipe.materials.isEmpty() || recipe.materials.any { it.ingredient.getMatchingStacks().isEmpty() } }
             assertEquals(emptyList<ResourceLocation>(), unusable.map { it.id })
+            assertEquals("no warning with the default settings", emptyMap<String, Any>(), GunPackReport.missingMaterials())
 
             fun materials(path: String) = recipes.getValue(ResourceLocation("tacz", path)).materials.map { it.ingredient.getMatchingStacks().first().item }
             val quartz = net.minecraft.init.Items.QUARTZ

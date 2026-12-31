@@ -16,7 +16,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -32,6 +31,8 @@ class PackIngredientsTest {
     }
 
     private fun parse(json: String): Ingredient = PackIngredients.parse(JsonParser().parse(json), JsonContext("demo"))
+
+    private fun missing(json: String): MissingItemException = assertThrows(MissingItemException::class.java) { parse(json) }
 
     private fun tagged(item: Item, nbt: String?): ItemStack = ItemStack(item).apply { tagCompound = nbt?.let(JsonToNBT::getTagFromJson) }
 
@@ -74,7 +75,7 @@ class PackIngredientsTest {
         assertFalse(ingredient.apply(tagged(Items.STICK, null)))
         assertEquals(2, ingredient.getMatchingStacks().size)
         assertFalse(ingredient.isSimple)
-        assertSame(Ingredient.EMPTY, parse("""[{"tag":"demo:nothing"}]"""))
+        assertEquals(listOf("#demo:nothing"), missing("""[{"tag":"demo:nothing"},{"item":"minecraft:blue_ice"}]""").materials)
     }
 
     @Test
@@ -97,7 +98,9 @@ class PackIngredientsTest {
         // 带 data 的是 1.12 自己的写法
         assertTrue(parse("""{"item":"minecraft:wool","data":5}""").apply(ItemStack(Blocks.WOOL, 1, 5)))
         assertTrue("worn armor works like in 1.20", parse("""{"item":"minecraft:leather_helmet"}""").apply(ItemStack(Items.LEATHER_HELMET, 1, 20)))
-        assertThrows(JsonSyntaxException::class.java) { parse("""{"item":"minecraft:not_an_item"}""") }
+        assertEquals(listOf("minecraft:not_an_item"), missing("""{"item":"minecraft:not_an_item"}""").materials)
+        // 只是相近的物品不算同一种，要在设置里写明
+        assertEquals(listOf("minecraft:birch_trapdoor"), missing("""{"item":"minecraft:birch_trapdoor"}""").materials)
     }
 
     @Test
@@ -120,11 +123,13 @@ class PackIngredientsTest {
         fun items(tag: String) = parse("""{"tag":"$tag"}""").getMatchingStacks().map(ItemStack::getItem).toSet()
         assertEquals(setOf(Item.getItemFromBlock(Blocks.IRON_BLOCK)), items("forge:storage_blocks/iron"))
         assertEquals(setOf(Items.NETHER_STAR), items("forge:nether_stars"))
-        assertEquals(setOf(Items.NETHER_STAR), items("forge:storage_blocks/netherite"))
         assertEquals(setOf(Items.SKULL), items("forge:heads"))
         assertEquals(setOf(Item.getItemFromBlock(Blocks.SOUL_SAND)), items("minecraft:soul_fire_base_blocks"))
         assertTrue(items("minecraft:small_flowers").contains(Item.getItemFromBlock(Blocks.RED_FLOWER)))
-        assertSame(Ingredient.EMPTY, parse("""{"tag":"demo:nothing"}"""))
+        assertEquals("default substitute", setOf(Item.getItemFromBlock(Blocks.REDSTONE_BLOCK)), items("forge:ingots/copper"))
+        // 标签和物品名用同一个名字提示，设置里写一次就够
+        assertEquals(listOf("minecraft:netherite_block"), missing("""{"tag":"forge:storage_blocks/netherite"}""").materials)
+        assertEquals(listOf("#demo:nothing"), missing("""{"tag":"demo:nothing"}""").materials)
     }
 
     @Test
@@ -136,5 +141,8 @@ class PackIngredientsTest {
         assertEquals(10, result.metadata)
         assertEquals(3, result.count)
         assertEquals(1, result.tagCompound!!.getInteger("A"))
+        assertThrows("substitutes are only for ingredients", JsonSyntaxException::class.java) {
+            PackIngredients.result(JsonParser().parse("""{"item":"minecraft:copper_ingot"}""").asJsonObject, JsonContext("demo"))
+        }
     }
 }

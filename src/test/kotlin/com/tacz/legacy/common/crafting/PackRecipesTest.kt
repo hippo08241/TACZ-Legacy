@@ -1,11 +1,14 @@
 package com.tacz.legacy.common.crafting
 
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
+import com.tacz.legacy.common.config.MaterialSubstituteConfigRead
+import com.tacz.legacy.common.config.ServerConfigValues
 import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import java.io.File
 import java.nio.file.Files
 import net.minecraft.entity.player.EntityPlayer
+import net.minecraft.init.Blocks
 import net.minecraft.init.Bootstrap
 import net.minecraft.init.Items
 import net.minecraft.inventory.Container
@@ -34,6 +37,7 @@ class PackRecipesTest {
     @After
     fun tearDown() {
         TACZGunPackRuntimeRegistry.clearForTests()
+        MaterialSubstituteConfigRead.reload(ServerConfigValues().materialSubstitutes)
         gameDirectory.deleteRecursively()
     }
 
@@ -113,6 +117,26 @@ class PackRecipesTest {
         assertEquals(emptyList<String>(), GunPackReport.issues("other"))
         val pack = GunPackReport.packs().single()
         assertEquals(listOf("demo", "1.2.3", 2), listOf(pack.namespace, pack.version, pack.recipes))
+    }
+
+    @Test
+    fun `missing materials are reported and a substitute brings the recipes back`() {
+        load(
+            "table" to """{"type":"minecraft:crafting_shapeless","ingredients":[{"item":"minecraft:blue_ice"},{"item":"minecraft:stick"},{"item":"somemod:gear"}],"result":{"item":"minecraft:apple"}}""",
+            "smith" to """{"type":"tacz:gun_smith_table_crafting","materials":[{"item":{"item":"minecraft:blue_ice"}},{"item":{"tag":"forge:plates/steel"}}],"result":{"type":"custom","item":{"item":"minecraft:bow"}}}""",
+            "fine" to """{"type":"tacz:gun_smith_table_crafting","materials":[{"item":{"tag":"forge:ingots/copper"}}],"result":{"type":"custom","item":{"item":"minecraft:bow"}}}""",
+        )
+        fun missing() = GunPackReport.missingMaterials().mapValues { (_, recipes) -> recipes.map { it.path }.toSet() }
+        assertEquals(mapOf("minecraft:blue_ice" to setOf("table", "smith"), "somemod:gear" to setOf("table"), "#forge:plates/steel" to setOf("smith")), missing())
+        assertEquals("minecraft:blue_ice", missing().keys.first())
+        assertEquals(setOf("fine"), LegacyGunSmithingRuntime.recipes().keys.map { it.path }.toSet())
+
+        MaterialSubstituteConfigRead.reload(listOf("minecraft:blue_ice=minecraft:ice", "somemod:gear=minecraft:skull@1", "#forge:plates/steel=ore:ingotIron"))
+        assertEquals("the copper entry was removed", mapOf("minecraft:copper_ingot" to setOf("fine")), missing())
+        assertEquals(setOf("fine", "smith"), LegacyGunSmithingRuntime.recipes().keys.map { it.path }.toSet())
+        val wither = ItemStack(Items.SKULL, 1, 1)
+        assertEquals(Items.APPLE, craft(grid(listOf(Item.getItemFromBlock(Blocks.ICE), Items.STICK, wither))).item)
+        assertTrue(craft(grid(listOf(Item.getItemFromBlock(Blocks.ICE), Items.STICK, Items.SKULL))).isEmpty)
     }
 
     @Test
