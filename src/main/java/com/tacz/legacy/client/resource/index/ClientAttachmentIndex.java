@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.resource.index;
 
 import com.tacz.legacy.client.model.BedrockAttachmentModel;
+import com.tacz.legacy.client.resource.LazyAsset;
 import com.tacz.legacy.client.resource.TACZClientAssetManager;
 import com.tacz.legacy.client.resource.pojo.display.LaserConfig;
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay;
@@ -25,14 +26,14 @@ import java.util.Map;
  * adapter/default visibility metadata, and optic view selection metadata.
  */
 public class ClientAttachmentIndex {
-    @Nullable
-    private BedrockAttachmentModel attachmentModel;
+    /** 模型在第一次使用时才读取 */
+    private LazyAsset<BedrockAttachmentModel> attachmentModel;
+    private boolean modelExists;
     @Nullable
     private ResourceLocation modelTexture;
     @Nullable
     private ResourceLocation slotTexture;
-    @Nullable
-    private LodModel lodModel;
+    private LazyAsset<LodModel> lodModel;
     @Nullable
     private String adapterNodeName;
     private boolean showMuzzle;
@@ -77,20 +78,21 @@ public class ClientAttachmentIndex {
         if (display.getSounds() != null) {
             index.sounds = new java.util.HashMap<>(display.getSounds());
         }
-        index.attachmentModel = loadAttachmentModel(display.getModel(), assets, index.scope, index.sight);
-        checkTextShow(display, index.attachmentModel);
-        index.lodModel = loadLodModel(display.getAttachmentLod(), assets, index.scope, index.sight);
         index.scopeLens = display.getScopeLens();
-        if (index.attachmentModel != null) {
-            index.attachmentModel.setScopeLens(index.scopeLens);
-        }
+        index.modelExists = assets.hasModel(display.getModel());
+        index.attachmentModel = new LazyAsset<>("attachment model " + display.getModel(), () -> {
+            BedrockAttachmentModel model = loadAttachmentModel(display.getModel(), assets, index.scope, index.sight);
+            if (model != null) {
+                checkTextShow(display, model);
+                model.setScopeLens(index.scopeLens);
+            }
+            return model;
+        });
+        index.lodModel = new LazyAsset<>("low poly attachment model", () -> loadLodModel(display.getAttachmentLod(), assets, index.scope, index.sight));
         return index;
     }
 
-    private static void checkTextShow(AttachmentDisplay display, @Nullable BedrockAttachmentModel model) {
-        if (model == null) {
-            return;
-        }
+    private static void checkTextShow(AttachmentDisplay display, BedrockAttachmentModel model) {
         Map<String, TextShow> textShowMap = collectTextShowMap(display.getTextShows());
         model.setTextShowList(textShowMap);
     }
@@ -179,7 +181,7 @@ public class ClientAttachmentIndex {
 
     @Nullable
     public BedrockAttachmentModel getAttachmentModel() {
-        return attachmentModel;
+        return attachmentModel.get();
     }
 
     @Nullable
@@ -194,7 +196,7 @@ public class ClientAttachmentIndex {
 
     @Nullable
     public LodModel getLodModel() {
-        return lodModel;
+        return lodModel.get();
     }
 
     @Nullable
@@ -268,7 +270,7 @@ public class ClientAttachmentIndex {
     }
 
     public boolean hasModel() {
-        return attachmentModel != null && modelTexture != null;
+        return modelExists && modelTexture != null;
     }
 
     public static final class LodModel {

@@ -32,6 +32,7 @@ import com.tacz.legacy.client.renderer.item.TACZAmmoItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZAttachmentItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZBlockItemRenderer
 import com.tacz.legacy.client.renderer.item.TACZGunItemRenderer
+import com.tacz.legacy.client.resource.GunAssetPreloader
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.TACZClientPackSync
 import com.tacz.legacy.client.util.RenderHelper
@@ -70,6 +71,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(ClientConfigEventHandler)
         MinecraftForge.EVENT_BUS.register(RenderDistance)
         MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
+        MinecraftForge.EVENT_BUS.register(GunAssetPreloader)
         MinecraftForge.EVENT_BUS.register(LegacyPackNotice)
         // 物品提示需要客户端的字体折行与按键名
         LegacyRuntimeTooltipSupport.wrapText = { text, width ->

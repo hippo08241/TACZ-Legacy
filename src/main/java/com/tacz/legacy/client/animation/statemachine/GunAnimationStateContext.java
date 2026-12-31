@@ -286,7 +286,7 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
         if (shellRender != null) {
             shellRender.addShell(velocity);
         }
-        GunDisplayInstance.LodModel lodModel = display.getLodModel();
+        GunDisplayInstance.LodModel lodModel = display.getLodModelIfLoaded();
         ShellRender lodShellRender = lodModel == null ? null : lodModel.getModel().getShellRender(index);
         if (lodShellRender != null) {
             lodShellRender.addShell(velocity);

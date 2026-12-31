@@ -46,14 +46,18 @@ import java.util.Map;
 /**
  * 经过处理和校验的枪械显示运行时数据。
  * Port of upstream TACZ GunDisplayInstance for 1.12.2.
+ *
+ * 模型和动画在第一次使用时才读取（{@link LazyAsset}），音效、缩放、镜头等小数据在读取枪包时就准备好。
  */
 public class GunDisplayInstance {
     private static final ResourceLocation DEFAULT_RIFLE_ANIMATION = new ResourceLocation("tacz", "rifle_default");
     private static final ResourceLocation DEFAULT_PISTOL_ANIMATION = new ResourceLocation("tacz", "pistol_default");
 
-    private BedrockGunModel gunModel;
-    private @Nullable LodModel lodModel;
-    private @Nullable LuaAnimationStateMachine<GunAnimationStateContext> animationStateMachine;
+    private LazyAsset<BedrockGunModel> gunModel;
+    private LazyAsset<LodModel> lodModel;
+    private LazyAsset<LuaAnimationStateMachine<GunAnimationStateContext>> animationStateMachine;
+    /** 枪自己指定的弹壳模型，枪和低模共用 */
+    private LazyAsset<TACZClientAssetManager.ShellRenderAsset> shellAsset;
     private @Nullable LuaTable stateMachineParam;
     private Map<String, SoundData> sounds = Maps.newHashMap();
     private @Nullable GunTransform transform;
@@ -83,7 +87,6 @@ public class GunDisplayInstance {
             instance.checkSounds(display);
             instance.checkTransform(display);
             instance.checkShellEjection(display, assets);
-            instance.checkTextShow(display);
             instance.checkLaserConfig(display);
             instance.ironZoom = Math.max(display.getIronZoom(), 1.0f);
             instance.modelFov = display.getModelFov() <= 0 ? 70f : display.getModelFov();
@@ -108,66 +111,66 @@ public class GunDisplayInstance {
     private void checkTextureAndModel(GunDisplay display, TACZClientAssetManager assets) {
         ResourceLocation modelLocation = display.getModelLocation();
         if (modelLocation == null) throw new IllegalArgumentException("display missing model");
-        TACZClientAssetManager.ModelData modelData = assets.getModel(modelLocation);
-        if (modelData == null) throw new IllegalArgumentException("model not found: " + modelLocation);
+        if (!assets.hasModel(modelLocation)) throw new IllegalArgumentException("model not found: " + modelLocation);
 
         ResourceLocation textureLocation = display.getModelTexture();
         if (textureLocation == null) throw new IllegalArgumentException("display missing texture");
         modelTexture = textureLocation;
 
-        gunModel = new BedrockGunModel(modelData.getPojo(), modelData.getVersion());
+        gunModel = new LazyAsset<>("gun model " + modelLocation, () -> loadModel(display, assets, modelLocation, true));
+    }
+
+    @Nullable
+    private BedrockGunModel loadModel(GunDisplay display, TACZClientAssetManager assets, ResourceLocation location, boolean textShow) {
+        TACZClientAssetManager.ModelData modelData = assets.getModel(location);
+        if (modelData == null) {
+            return null;
+        }
+        BedrockGunModel model = new BedrockGunModel(modelData.getPojo(), modelData.getVersion());
+        model.setShellEjection(shellEjection);
+        model.setShellRenderAsset(shellAsset.get());
+        if (textShow) {
+            model.setTextShowList(collectTextShowMap(display.getTextShows()));
+        }
+        return model;
     }
 
     private void checkLod(GunDisplay display, TACZClientAssetManager assets) {
         GunLod gunLod = display.getGunLod();
-        if (gunLod == null || gunLod.getModelLocation() == null || gunLod.getModelTexture() == null) {
-            return;
-        }
-        TACZClientAssetManager.ModelData modelData = assets.getModel(gunLod.getModelLocation());
-        if (modelData == null) {
-            return;
-        }
-        BedrockGunModel model = new BedrockGunModel(modelData.getPojo(), modelData.getVersion());
-        lodModel = new LodModel(model, gunLod.getModelTexture());
+        lodModel = new LazyAsset<>("low poly gun model", () -> {
+            if (gunLod == null || gunLod.getModelLocation() == null || gunLod.getModelTexture() == null) {
+                return null;
+            }
+            BedrockGunModel model = loadModel(display, assets, gunLod.getModelLocation(), false);
+            return model == null ? null : new LodModel(model, gunLod.getModelTexture());
+        });
     }
 
     private void checkAnimation(GunDisplay display, TACZClientAssetManager assets) {
         ResourceLocation location = display.getAnimationLocation();
-        AnimationController controller;
-        if (location == null) {
-            controller = new AnimationController(Lists.newArrayList(), gunModel);
-        } else {
-            BedrockAnimationFile animFile = assets.getAnimationFile(location);
-            if (animFile != null) {
-                controller = Animations.createControllerFromBedrock(animFile, gunModel);
-            } else {
-                GltfAnimationData gltfAnimation = assets.getGltfAnimation(location);
-                if (gltfAnimation == null) {
-                    throw new IllegalArgumentException("animation not found: " + location);
-                }
-                controller = Animations.createControllerFromGltf(gltfAnimation, gunModel);
+        ResourceLocation fallbackLocation = resolveFallbackAnimationLocation(display);
+        for (ResourceLocation animation : new ResourceLocation[]{location, fallbackLocation}) {
+            if (animation != null && !assets.hasAnimation(animation)) {
+                throw new IllegalArgumentException("animation not found: " + animation);
             }
         }
-        ResourceLocation fallbackLocation = resolveFallbackAnimationLocation(display);
-        if (fallbackLocation != null) {
-            BedrockAnimationFile fallbackFile = assets.getAnimationFile(fallbackLocation);
-            if (fallbackFile == null) throw new IllegalArgumentException("animation not found: " + fallbackLocation);
-            provideAnimationPrototypesIfAbsent(controller, fallbackFile);
-        }
         // Initialize state machine
-        ResourceLocation smLocation = display.getStateMachineLocation();
-        if (smLocation == null) {
-            smLocation = new ResourceLocation("tacz", "default_state_machine");
-        }
+        ResourceLocation smLocation = display.getStateMachineLocation() == null
+                ? new ResourceLocation("tacz", "default_state_machine") : display.getStateMachineLocation();
         LuaTable script = assets.getScript(smLocation);
-        if (script != null) {
-            animationStateMachine = new LuaStateMachineFactory<GunAnimationStateContext>()
-                    .setController(controller)
-                    .setLuaScripts(script)
-                    .build();
-        } else {
+        if (script == null) {
             TACZLegacy.logger.warn("State machine script not found: {}, gun will have no animation", smLocation);
         }
+        animationStateMachine = new LazyAsset<>("animation " + location, () -> {
+            BedrockGunModel model = getGunModel();
+            if (script == null || model == null) {
+                return null;
+            }
+            return new LuaStateMachineFactory<GunAnimationStateContext>()
+                    .setController(createController(assets, model, location, fallbackLocation))
+                    .setLuaScripts(script)
+                    .build();
+        });
         // Load state machine params
         Map<String, Object> params = display.getStateMachineParam();
         if (params != null) {
@@ -176,6 +179,25 @@ public class GunDisplayInstance {
                 stateMachineParam.set(entry.getKey(), CoerceJavaToLua.coerce(entry.getValue()));
             }
         }
+    }
+
+    private static AnimationController createController(
+            TACZClientAssetManager assets, BedrockGunModel model, @Nullable ResourceLocation location, @Nullable ResourceLocation fallbackLocation) {
+        AnimationController controller;
+        BedrockAnimationFile animFile = location == null ? null : assets.getAnimationFile(location);
+        if (animFile != null) {
+            controller = Animations.createControllerFromBedrock(animFile, model);
+        } else {
+            GltfAnimationData gltfAnimation = location == null ? null : assets.getGltfAnimation(location);
+            controller = gltfAnimation == null
+                    ? new AnimationController(Lists.newArrayList(), model)
+                    : Animations.createControllerFromGltf(gltfAnimation, model);
+        }
+        BedrockAnimationFile fallbackFile = fallbackLocation == null ? null : assets.getAnimationFile(fallbackLocation);
+        if (fallbackFile != null) {
+            provideAnimationPrototypesIfAbsent(controller, fallbackFile);
+        }
+        return controller;
     }
 
     @Nullable
@@ -242,29 +264,16 @@ public class GunDisplayInstance {
 
     private void checkShellEjection(GunDisplay display, TACZClientAssetManager assets) {
         shellEjection = display.getShellEjection();
-        gunModel.setShellEjection(shellEjection);
-        if (lodModel != null) {
-            lodModel.getModel().setShellEjection(shellEjection);
-        }
         // 上游 checkShellModel：枪自己指定的弹壳模型与贴图优先于弹药的弹壳显示
-        TACZClientAssetManager.ShellRenderAsset shellAsset = null;
-        if (shellEjection != null && shellEjection.getModelLocation() != null && shellEjection.getModelTexture() != null) {
-            TACZClientAssetManager.ModelData modelData = assets.getModel(shellEjection.getModelLocation());
-            ResourceLocation texture = assets.getTextureLocation(shellEjection.getModelTexture());
-            if (modelData != null && texture != null) {
-                shellAsset = new TACZClientAssetManager.ShellRenderAsset(
-                        new BedrockAmmoModel(modelData.getPojo(), modelData.getVersion()), texture);
+        shellAsset = new LazyAsset<>("shell model", () -> {
+            if (shellEjection == null || shellEjection.getModelLocation() == null || shellEjection.getModelTexture() == null) {
+                return null;
             }
-        }
-        gunModel.setShellRenderAsset(shellAsset);
-        if (lodModel != null) {
-            lodModel.getModel().setShellRenderAsset(shellAsset);
-        }
-    }
-
-    private void checkTextShow(GunDisplay display) {
-        Map<String, TextShow> textShowMap = collectTextShowMap(display.getTextShows());
-        gunModel.setTextShowList(textShowMap);
+            ResourceLocation texture = assets.getTextureLocation(shellEjection.getModelTexture());
+            TACZClientAssetManager.ModelData modelData = texture == null ? null : assets.getModel(shellEjection.getModelLocation());
+            return modelData == null ? null : new TACZClientAssetManager.ShellRenderAsset(
+                    new BedrockAmmoModel(modelData.getPojo(), modelData.getVersion()), texture);
+        });
     }
 
     private void checkLaserConfig(GunDisplay display) {
@@ -284,13 +293,44 @@ public class GunDisplayInstance {
 
     // --- Getters ---
 
+    /** 读取失败时为 null */
+    @Nullable
     public BedrockGunModel getGunModel() {
-        return gunModel;
+        return gunModel.get();
     }
 
     @Nullable
     public LodModel getLodModel() {
-        return lodModel;
+        return lodModel.get();
+    }
+
+    /** 还没有画过低模时为 null，不会为此读取低模 */
+    @Nullable
+    public LodModel getLodModelIfLoaded() {
+        return lodModel.getIfLoaded();
+    }
+
+    /** 第三人称、掉落物等需要的模型是否已经读取 */
+    public boolean isModelLoaded(boolean lowPoly) {
+        if (lowPoly) {
+            if (!lodModel.isLoaded()) {
+                return false;
+            }
+            if (lodModel.getIfLoaded() != null) {
+                return true;
+            }
+        }
+        return gunModel.isLoaded();
+    }
+
+    /** 提前读取模型；{@code animation} 为 true 时连同第一人称动画。可以在后台线程调用 */
+    public void prepare(boolean lowPoly, boolean animation) {
+        if (!lowPoly || lodModel.get() == null) {
+            gunModel.get();
+        }
+        if (animation) {
+            animationStateMachine.get();
+        }
     }
 
     /**
@@ -298,14 +338,15 @@ public class GunDisplayInstance {
      * after binding the player skin texture.
      */
     public void setActiveGunTexture(@Nullable ResourceLocation texture) {
-        if (gunModel != null) {
-            gunModel.setActiveGunTexture(texture);
+        BedrockGunModel model = gunModel.get();
+        if (model != null) {
+            model.setActiveGunTexture(texture);
         }
     }
 
     @Nullable
     public LuaAnimationStateMachine<GunAnimationStateContext> getAnimationStateMachine() {
-        return animationStateMachine;
+        return animationStateMachine.get();
     }
 
     @Nullable

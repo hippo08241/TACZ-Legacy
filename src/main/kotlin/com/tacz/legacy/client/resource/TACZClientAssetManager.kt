@@ -44,10 +44,7 @@ import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZLoadedPack
 import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
-import com.tacz.legacy.mixin.minecraft.client.DynamicTextureAccessor
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
-import net.minecraft.client.renderer.texture.TextureManager
 import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 import org.apache.logging.log4j.MarkerManager
@@ -58,11 +55,10 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.io.InputStream
 import java.io.StringReader
+import java.lang.ref.WeakReference
+import java.util.stream.Collectors
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.util.ArrayDeque
-import java.util.zip.ZipFile
-import javax.imageio.ImageIO
 
 /**
  * Client-side asset manager for TACZ gun packs.
@@ -111,26 +107,24 @@ internal object TACZClientAssetManager {
     /** Parsed block display data keyed by display ResourceLocation. */
     private val blockDisplays = LinkedHashMap<ResourceLocation, BlockDisplay>()
 
-    /** Loaded bedrock model data keyed by model ResourceLocation. */
     data class ModelData(val pojo: BedrockModelPOJO, val version: BedrockVersion)
-    private val models = LinkedHashMap<ResourceLocation, ModelData>()
+
+    /** 模型、贴图、动画、脚本所在的文件；内容在第一次使用时才读取。重新读取枪包时整个换掉，后台线程可以安全地继续用旧的 */
+    @Volatile
+    private var assets: PackAssetIndex = PackAssetIndex.EMPTY
 
     /** 静态方块模型（工作台等）缓存，避免每帧重新构建 BedrockModel。 */
-    private val staticBlockModels = HashMap<ResourceLocation, com.tacz.legacy.client.model.bedrock.BedrockModel>()
+    private val staticBlockModels = HashMap<ResourceLocation, com.tacz.legacy.client.model.bedrock.BedrockModel?>()
 
     data class ShellRenderAsset(val model: BedrockAmmoModel, val textureLocation: ResourceLocation)
 
-    /** Texture ResourceLocations registered with the TextureManager, keyed by pack texture path. */
-    private val textures = LinkedHashMap<ResourceLocation, ResourceLocation>()
+    /** 枪包贴图路径 → 贴图，第一次绑定时才读取 */
+    @Volatile
+    private var textures: Map<ResourceLocation, PackTexture> = emptyMap()
 
-    /** GUI-safe 16×16 attachment slot thumbnails keyed by original slot texture path. */
-    private val guiSlotTextures = LinkedHashMap<ResourceLocation, ResourceLocation>()
-
-    /** Parsed bedrock animation files keyed by animation ResourceLocation. */
-    private val animations = LinkedHashMap<ResourceLocation, BedrockAnimationFile>()
-
-    /** Parsed glTF animation files keyed by animation ResourceLocation. */
-    private val gltfAnimations = LinkedHashMap<ResourceLocation, GltfAnimationData>()
+    /** 配件图标缩成 16×16 的版本，物品栏里使用 */
+    @Volatile
+    private var guiSlotTextures: Map<ResourceLocation, PackTexture> = emptyMap()
 
     /** Resolved gun pack sound resource ids referenced by displays / animation keyframes. */
     private val soundResources = LinkedHashSet<ResourceLocation>()
@@ -142,10 +136,8 @@ internal object TACZClientAssetManager {
     private val packSources = ArrayList<File>()
 
     /** Compiled Lua scripts keyed by script ResourceLocation. */
-    private val scripts = LinkedHashMap<ResourceLocation, LuaTable>()
-
-    /** Pending script sources collected during pack loading, resolved after all packs are scanned. */
-    private val pendingScriptSources = LinkedHashMap<ResourceLocation, String>()
+    @Volatile
+    private var scripts: Map<ResourceLocation, LuaTable> = emptyMap()
 
     /** Lua VM libraries injected into script globals. */
     private val luaLibraries: List<LuaLibrary> = listOf(LuaAnimationConstant(), LuaGunAnimationConstant())
@@ -175,27 +167,64 @@ internal object TACZClientAssetManager {
     fun getAmmoDisplay(id: ResourceLocation): AmmoDisplay? = ammoDisplays[id]
     fun getAttachmentDisplay(id: ResourceLocation): AttachmentDisplay? = attachmentDisplays[id]
     fun getBlockDisplay(id: ResourceLocation): BlockDisplay? = blockDisplays[id]
-    fun getModel(id: ResourceLocation): ModelData? = models[id]
+    fun hasModel(id: ResourceLocation?): Boolean = id != null && id in assets.models
+    fun hasAnimation(id: ResourceLocation?): Boolean = id != null && id in assets.animations
+
+    /** 每次都重新读取，由调用方保存用它建立的模型 */
+    fun getModel(id: ResourceLocation): ModelData? = assets.models[id]?.let { readAsset(it) { asset -> parseModel(id, asset.readText()) } }
     fun getStaticBlockModel(id: ResourceLocation): com.tacz.legacy.client.model.bedrock.BedrockModel? {
-        staticBlockModels[id]?.let { return it }
-        val modelData = models[id] ?: return null
-        return com.tacz.legacy.client.model.bedrock.BedrockModel(modelData.pojo, modelData.version)
-            .also { staticBlockModels[id] = it }
+        if (id !in staticBlockModels) {
+            staticBlockModels[id] = getModel(id)?.let { com.tacz.legacy.client.model.bedrock.BedrockModel(it.pojo, it.version) }
+        }
+        return staticBlockModels[id]
     }
 
-    private val ammoModels = HashMap<ResourceLocation, BedrockAmmoModel>()
+    private val ammoModels = HashMap<ResourceLocation, BedrockAmmoModel?>()
 
     /** 弹药模型带有各视角的定位组，按模型 ID 缓存 */
     fun getAmmoModel(id: ResourceLocation): BedrockAmmoModel? {
-        ammoModels[id]?.let { return it }
-        val modelData = models[id] ?: return null
-        return BedrockAmmoModel(modelData.pojo, modelData.version).also { ammoModels[id] = it }
+        if (id !in ammoModels) {
+            ammoModels[id] = getModel(id)?.let { BedrockAmmoModel(it.pojo, it.version) }
+        }
+        return ammoModels[id]
     }
 
-    fun getTextureLocation(id: ResourceLocation): ResourceLocation? = textures[id]
-    fun getGuiSlotTextureLocation(id: ResourceLocation): ResourceLocation? = guiSlotTextures[id]
-    fun getAnimationFile(id: ResourceLocation): BedrockAnimationFile? = animations[id]
-    fun getGltfAnimation(id: ResourceLocation): GltfAnimationData? = gltfAnimations[id]
+    /** 提前解码贴图，可以在后台线程调用；没有登记或已经上传时什么都不做 */
+    fun prepareTexture(id: ResourceLocation) {
+        textures[id]?.prepare()
+    }
+
+    fun getTextureLocation(id: ResourceLocation): ResourceLocation? = textures[id]?.location
+    fun getGuiSlotTextureLocation(id: ResourceLocation): ResourceLocation? = guiSlotTextures[id]?.location
+
+    fun getAnimationFile(id: ResourceLocation): BedrockAnimationFile? {
+        val assets = assets
+        assets.sharedAnimations[id]?.get()?.let { return it }
+        val asset = assets.animations[id]?.takeUnless(::isGltf) ?: return null
+        return readAsset(asset) { ANIMATION_GSON.fromJson<BedrockAnimationFile>(lenientReader(it.readText()), BedrockAnimationFile::class.java) }
+            ?.takeIf { !it.animations.isNullOrEmpty() }
+            ?.also { assets.sharedAnimations[id] = WeakReference(it) }
+    }
+
+    fun getGltfAnimation(id: ResourceLocation): GltfAnimationData? {
+        val asset = assets.animations[id]?.takeIf(::isGltf) ?: return null
+        return readAsset(asset) { gltf ->
+            GltfAnimationParser.parse(gltf.readText()) { uri -> gltf.sibling(resolveAnimationBufferPath(id, uri))?.readBytes() }
+        }?.takeIf { it.animations.isNotEmpty() }
+    }
+
+    private fun isGltf(asset: PackAsset): Boolean = asset.path.endsWith(PackAssetIndex.GLTF_SUFFIX)
+
+    private fun lenientReader(json: String): JsonReader = JsonReader(StringReader(json)).apply { isLenient = true }
+
+    /** 读取失败时记录日志并返回 null */
+    private fun <T> readAsset(asset: PackAsset, read: (PackAsset) -> T?): T? = try {
+        read(asset)
+    } catch (exception: Exception) {
+        TACZLegacy.logger.warn(MARKER, "Failed to load {}", asset, exception)
+        null
+    }
+
     fun getScript(id: ResourceLocation): LuaTable? = scripts[id]
     fun getGunDisplayInstance(displayId: ResourceLocation): GunDisplayInstance? = gunDisplayInstances[displayId]
     fun getAttachmentIndex(attachmentId: ResourceLocation): ClientAttachmentIndex? = attachmentIndices[attachmentId]
@@ -324,17 +353,16 @@ internal object TACZClientAssetManager {
             textures = basePlan.textures + particleDefinitions.values.mapNotNull { it.texture } + packLogos + advancementBackgrounds,
         )
 
-        // Load assets from each pack
-        for (pack in snapshot.packs.values) {
-            loadAssetsFromPack(pack.sourceFile, loadPlan.models, loadPlan.textures, loadPlan.animations, loadPlan.scripts)
+        GunPackAssetLocator.holdOpen(packSources).use {
+            assets = PackAssetIndex.build(packSources, loadPlan)
+            registerTextures()
+            scanAnimationSounds()
+            loadScripts()
         }
-        loadAssetsFromClasspath(loadPlan.models, loadPlan.textures, loadPlan.animations, loadPlan.scripts)
 
         // 进度界面直接用原始 ID 绑定贴图，不经过 getTextureLocation
         val textureManager = Minecraft.getMinecraft().textureManager
-        advancementBackgrounds.forEach { id -> textures[id]?.let(textureManager::getTexture)?.let { textureManager.loadTexture(id, it) } }
-
-        resolveAllScripts()
+        advancementBackgrounds.forEach { id -> textures[id]?.let { textureManager.loadTexture(id, it) } }
 
         val audioReferenceSnapshot = LinkedHashMap<ResourceLocation, Set<TACZAudioReference>>()
         for ((soundId, references) in audioReferences) {
@@ -357,7 +385,8 @@ internal object TACZClientAssetManager {
         TACZLegacy.logger.info(MARKER,
             "Client assets reloaded: {} displays (gun={}, ammo={}, attach={}, block={}), {} models, {} textures, {} animations (bedrock={}, gltf={}), {} scripts",
             totalDisplays, gunDisplays.size, ammoDisplays.size, attachmentDisplays.size, blockDisplays.size,
-            models.size, textures.size, animations.size + gltfAnimations.size, animations.size, gltfAnimations.size, scripts.size)
+            assets.models.size, textures.size, assets.animations.size,
+            assets.animations.values.count { !isGltf(it) }, assets.animations.values.count(::isGltf), scripts.size)
 
         // Build GunDisplayInstance for each gun display
         buildGunDisplayInstances()
@@ -417,13 +446,7 @@ internal object TACZClientAssetManager {
 
     fun clear() {
         // Unregister dynamic textures
-        val textureManager = Minecraft.getMinecraft().textureManager
-        for (texLoc in textures.values) {
-            textureManager.deleteTexture(texLoc)
-        }
-        for (texLoc in guiSlotTextures.values) {
-            textureManager.deleteTexture(texLoc)
-        }
+        (textures.values + guiSlotTextures.values).forEach(PackTexture::release)
         BedrockPart.releaseGeometry()
         gunDisplays.clear()
         ammoDisplays.clear()
@@ -431,18 +454,15 @@ internal object TACZClientAssetManager {
         slotAdapterDisplays.clear()
         attachmentVariantDisplays.clear()
         blockDisplays.clear()
-        models.clear()
+        assets = PackAssetIndex.EMPTY
         staticBlockModels.clear()
         ammoModels.clear()
-        textures.clear()
-        guiSlotTextures.clear()
-        animations.clear()
-        gltfAnimations.clear()
+        textures = emptyMap()
+        guiSlotTextures = emptyMap()
         soundResources.clear()
         audioReferences.clear()
         packSources.clear()
-        scripts.clear()
-        pendingScriptSources.clear()
+        scripts = emptyMap()
         attachmentIndices.clear()
         slotAdapterIndices.clear()
         attachmentVariantIndices.clear()
@@ -460,7 +480,7 @@ internal object TACZClientAssetManager {
         val shellDisplay = display.shellDisplay ?: return null
         val modelLocation = shellDisplay.modelLocation ?: return null
         val textureLocation = shellDisplay.modelTexture?.let(::getTextureLocation) ?: return null
-        val modelData = models[modelLocation] ?: return null
+        val modelData = getModel(modelLocation) ?: return null
         return ShellRenderAsset(
             model = BedrockAmmoModel(modelData.pojo, modelData.version),
             textureLocation = textureLocation,
@@ -602,243 +622,26 @@ internal object TACZClientAssetManager {
         }
     }
 
-    private fun loadAssetsFromPack(
-        packFile: File,
-        neededModels: Set<ResourceLocation>,
-        neededTextures: Set<ResourceLocation>,
-        neededAnimations: Set<ResourceLocation>,
-        neededScripts: Set<ResourceLocation>,
-    ) {
-        if (!packFile.exists()) return
-
-        if (packFile.isDirectory) {
-            loadFromDirectory(packFile, neededModels, neededTextures, neededAnimations, neededScripts)
-        } else if (packFile.name.endsWith(".zip", ignoreCase = true)) {
-            loadFromZip(packFile, neededModels, neededTextures, neededAnimations, neededScripts)
-        }
-    }
-
-    private fun loadAssetsFromClasspath(
-        neededModels: Set<ResourceLocation>,
-        neededTextures: Set<ResourceLocation>,
-        neededAnimations: Set<ResourceLocation>,
-        neededScripts: Set<ResourceLocation>,
-    ) {
-        for (modelLoc in neededModels) {
-            if (models.containsKey(modelLoc)) continue
-            val resourcePath = "assets/${modelLoc.namespace}/geo_models/${modelLoc.path}.json"
-            openClasspathResource(resourcePath)?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
-                loadModelFromJson(modelLoc, reader.readText())
-            }
-        }
-        for (texLoc in neededTextures) {
-            if (textures.containsKey(texLoc)) continue
-            val resourcePath = "assets/${texLoc.namespace}/${texLoc.path}"
-            openClasspathResource(resourcePath)?.use { stream ->
-                loadTextureFromStream(texLoc, stream)
-            }
-        }
-        for (animLoc in neededAnimations) {
-            if (animations.containsKey(animLoc) || gltfAnimations.containsKey(animLoc)) continue
-            val bedrockPath = "assets/${animLoc.namespace}/animations/${animLoc.path}.animation.json"
-            val gltfPath = "assets/${animLoc.namespace}/animations/${animLoc.path}.gltf"
-            openClasspathResource(bedrockPath)?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
-                loadAnimationFromJson(animLoc, reader.readText())
-            } ?: openClasspathResource(gltfPath)?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
-                loadGltfAnimationFromJson(animLoc, reader.readText()) { uri ->
-                    openClasspathResource(resolveAnimationBufferPath(animLoc, uri))?.use { it.readBytes() }
-                }
-            }
-        }
-        for (scriptLoc in neededScripts) {
-            if (pendingScriptSources.containsKey(scriptLoc) || scripts.containsKey(scriptLoc)) continue
-            val resourcePath = "assets/${scriptLoc.namespace}/scripts/${scriptLoc.path}.lua"
-            openClasspathResource(resourcePath)?.bufferedReader(StandardCharsets.UTF_8)?.use { reader ->
-                pendingScriptSources[scriptLoc] = reader.readText()
-            }
-        }
-    }
-
     private fun openClasspathResource(path: String): InputStream? =
         TACZClientAssetManager::class.java.classLoader.getResourceAsStream(path)
 
-    // ------ ZIP loading ------
-
-    private fun loadFromZip(
-        file: File,
-        neededModels: Set<ResourceLocation>,
-        neededTextures: Set<ResourceLocation>,
-        neededAnimations: Set<ResourceLocation>,
-        neededScripts: Set<ResourceLocation>,
-    ) {
-        try {
-            ZipFile(file).use { zip ->
-                for (modelLoc in neededModels) {
-                    if (models.containsKey(modelLoc)) continue
-                    val entryPath = "assets/${modelLoc.namespace}/geo_models/${modelLoc.path}.json"
-                    val entry = zip.getEntry(entryPath) ?: continue
-                    try {
-                        val json = zip.getInputStream(entry).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                        loadModelFromJson(modelLoc, json)
-                    } catch (e: Exception) {
-                        TACZLegacy.logger.warn(MARKER, "Failed to load model {} from {}", modelLoc, file.name, e)
-                    }
-                }
-                for (texLoc in neededTextures) {
-                    if (textures.containsKey(texLoc)) continue
-                    // texLoc is already expanded: tacz:textures/gun/uv/ak47.png
-                    val entryPath = "assets/${texLoc.namespace}/${texLoc.path}"
-                    val entry = zip.getEntry(entryPath) ?: continue
-                    try {
-                        zip.getInputStream(entry).use { stream ->
-                            loadTextureFromStream(texLoc, stream)
-                        }
-                    } catch (e: Exception) {
-                        TACZLegacy.logger.warn(MARKER, "Failed to load texture {} from {}", texLoc, file.name, e)
-                    }
-                }
-                for (animLoc in neededAnimations) {
-                    if (animations.containsKey(animLoc) || gltfAnimations.containsKey(animLoc)) continue
-                    val bedrockPath = "assets/${animLoc.namespace}/animations/${animLoc.path}.animation.json"
-                    val gltfPath = "assets/${animLoc.namespace}/animations/${animLoc.path}.gltf"
-                    val bedrockEntry = zip.getEntry(bedrockPath)
-                    val gltfEntry = zip.getEntry(gltfPath)
-                    try {
-                        when {
-                            bedrockEntry != null -> {
-                                val json = zip.getInputStream(bedrockEntry).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                                loadAnimationFromJson(animLoc, json)
-                            }
-                            gltfEntry != null -> {
-                                val json = zip.getInputStream(gltfEntry).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                                loadGltfAnimationFromJson(animLoc, json) { uri ->
-                                    val resolvedEntry = zip.getEntry(resolveAnimationBufferPath(animLoc, uri)) ?: return@loadGltfAnimationFromJson null
-                                    zip.getInputStream(resolvedEntry).use { it.readBytes() }
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        TACZLegacy.logger.warn(MARKER, "Failed to load animation {} from {}", animLoc, file.name, e)
-                    }
-                }
-                for (scriptLoc in neededScripts) {
-                    if (pendingScriptSources.containsKey(scriptLoc) || scripts.containsKey(scriptLoc)) continue
-                    val entryPath = "assets/${scriptLoc.namespace}/scripts/${scriptLoc.path}.lua"
-                    val entry = zip.getEntry(entryPath) ?: continue
-                    try {
-                        val source = zip.getInputStream(entry).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                        pendingScriptSources[scriptLoc] = source
-                    } catch (e: Exception) {
-                        TACZLegacy.logger.warn(MARKER, "Failed to read script {} from {}", scriptLoc, file.name, e)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            TACZLegacy.logger.warn(MARKER, "Failed to open pack zip: {}", file.name, e)
-        }
-    }
-
-    // ------ Directory loading ------
-
-    private fun loadFromDirectory(
-        root: File,
-        neededModels: Set<ResourceLocation>,
-        neededTextures: Set<ResourceLocation>,
-        neededAnimations: Set<ResourceLocation>,
-        neededScripts: Set<ResourceLocation>,
-    ) {
-        for (modelLoc in neededModels) {
-            if (models.containsKey(modelLoc)) continue
-            val filePath = root.toPath().resolve("assets/${modelLoc.namespace}/geo_models/${modelLoc.path}.json")
-            if (!Files.isRegularFile(filePath)) continue
-            try {
-                val json = Files.newBufferedReader(filePath, StandardCharsets.UTF_8).use { it.readText() }
-                loadModelFromJson(modelLoc, json)
-            } catch (e: Exception) {
-                TACZLegacy.logger.warn(MARKER, "Failed to load model {} from dir {}", modelLoc, root.name, e)
-            }
-        }
-        for (texLoc in neededTextures) {
-            if (textures.containsKey(texLoc)) continue
-            val filePath = root.toPath().resolve("assets/${texLoc.namespace}/${texLoc.path}")
-            if (!Files.isRegularFile(filePath)) continue
-            try {
-                Files.newInputStream(filePath).use { stream ->
-                    loadTextureFromStream(texLoc, stream)
-                }
-            } catch (e: Exception) {
-                TACZLegacy.logger.warn(MARKER, "Failed to load texture {} from dir {}", texLoc, root.name, e)
-            }
-        }
-        for (animLoc in neededAnimations) {
-            if (animations.containsKey(animLoc) || gltfAnimations.containsKey(animLoc)) continue
-            val bedrockPath = root.toPath().resolve("assets/${animLoc.namespace}/animations/${animLoc.path}.animation.json")
-            val gltfPath = root.toPath().resolve("assets/${animLoc.namespace}/animations/${animLoc.path}.gltf")
-            try {
-                when {
-                    Files.isRegularFile(bedrockPath) -> {
-                        val json = Files.newBufferedReader(bedrockPath, StandardCharsets.UTF_8).use { it.readText() }
-                        loadAnimationFromJson(animLoc, json)
-                    }
-                    Files.isRegularFile(gltfPath) -> {
-                        val json = Files.newBufferedReader(gltfPath, StandardCharsets.UTF_8).use { it.readText() }
-                        loadGltfAnimationFromJson(animLoc, json) { uri ->
-                            val resolved = root.toPath().resolve(resolveAnimationBufferPath(animLoc, uri))
-                            if (Files.isRegularFile(resolved)) Files.readAllBytes(resolved) else null
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                TACZLegacy.logger.warn(MARKER, "Failed to load animation {} from dir {}", animLoc, root.name, e)
-            }
-        }
-        for (scriptLoc in neededScripts) {
-            if (pendingScriptSources.containsKey(scriptLoc) || scripts.containsKey(scriptLoc)) continue
-            val filePath = root.toPath().resolve("assets/${scriptLoc.namespace}/scripts/${scriptLoc.path}.lua")
-            if (!Files.isRegularFile(filePath)) continue
-            try {
-                val source = Files.newBufferedReader(filePath, StandardCharsets.UTF_8).use { it.readText() }
-                pendingScriptSources[scriptLoc] = source
-            } catch (e: Exception) {
-                TACZLegacy.logger.warn(MARKER, "Failed to read script source {} from dir {}", scriptLoc, root.name, e)
-            }
-        }
-    }
-
     // ------ Model parsing ------
 
-    private fun loadModelFromJson(id: ResourceLocation, json: String) {
-        val reader = JsonReader(StringReader(json))
-        reader.isLenient = true
-        val pojo = MODEL_GSON.fromJson<BedrockModelPOJO>(reader, BedrockModelPOJO::class.java)
+    private fun parseModel(id: ResourceLocation, json: String): ModelData? {
+        val pojo = MODEL_GSON.fromJson<BedrockModelPOJO>(lenientReader(json), BedrockModelPOJO::class.java)
         val version = BedrockVersion.fromPojo(pojo) ?: run {
             TACZLegacy.logger.warn(MARKER, "Unknown bedrock format version in model {}: {}", id, pojo.formatVersion)
-            return
+            return null
         }
-        models[id] = ModelData(pojo, version)
+        return ModelData(pojo, version)
     }
 
     // ------ Texture loading ------
 
-    /** 构造时已经上传到显卡，之后不会再改；DynamicTexture 却一直留着全部像素（默认枪包一百多 MB），所以丢掉 */
-    private fun uploadTexture(image: BufferedImage): DynamicTexture = DynamicTexture(image).also { texture ->
-        (texture as DynamicTextureAccessor).`tacz$setTextureData`(IntArray(0))
-    }
-
-    private fun loadTextureFromStream(id: ResourceLocation, stream: InputStream) {
-        val image: BufferedImage = ImageIO.read(stream) ?: run {
-            TACZLegacy.logger.warn(MARKER, "Failed to decode image: {}", id)
-            return
-        }
-        val dynamicTexture = uploadTexture(image)
-        val textureManager: TextureManager = Minecraft.getMinecraft().textureManager
-        // Register with a unique location under tacz_dynamic namespace to avoid collision
-        val registeredLoc = textureManager.getDynamicTextureLocation("tacz_pack", dynamicTexture)
-        textures[id] = registeredLoc
-        if (isAttachmentSlotTexture(id)) {
-            val guiTexture = uploadTexture(buildGuiSlotThumbnail(image))
-            guiSlotTextures[id] = textureManager.getDynamicTextureLocation("tacz_pack_gui_slot", guiTexture)
-        }
+    private fun registerTextures() {
+        textures = assets.textures.mapValues { (_, asset) -> PackTexture.register("pack", asset) }
+        guiSlotTextures = assets.textures.filterKeys(::isAttachmentSlotTexture)
+            .mapValues { (_, asset) -> PackTexture.register("pack_gui_slot", asset, ::buildGuiSlotThumbnail) }
     }
 
     private fun isAttachmentSlotTexture(id: ResourceLocation): Boolean = id.path.startsWith("attachment/slot/")
@@ -920,40 +723,24 @@ internal object TACZClientAssetManager {
 
     // ------ Animation parsing ------
 
-    private fun loadAnimationFromJson(id: ResourceLocation, json: String) {
-        val reader = JsonReader(StringReader(json))
-        reader.isLenient = true
-        val animFile = ANIMATION_GSON.fromJson<BedrockAnimationFile>(reader, BedrockAnimationFile::class.java)
-        if (animFile?.animations == null || animFile.animations.isEmpty()) {
-            TACZLegacy.logger.warn(MARKER, "Animation file has no animations: {}", id)
-            return
-        }
-        animations[id] = animFile
-        for ((animationName, animation) in animFile.animations) {
-            val soundEffects = animation.soundEffects ?: continue
-            for (entry in soundEffects.keyframes.double2ObjectEntrySet()) {
+    /** 动画里用到的声音要先列入声音清单；文件较多，分到几个线程里读 */
+    private fun scanAnimationSounds() {
+        val scanned = assets.animations.entries.filterNot { isGltf(it.value) }.parallelStream()
+            .map { (id, asset) -> id to readAsset(asset) { AnimationSoundScanner.scan(it.readText()) ?: emptyList<AnimationSoundScanner.Sound>().also { warnNoAnimations(id) } } }
+            .collect(Collectors.toList())
+        scanned.forEach { (id, sounds) ->
+            sounds.orEmpty().forEach { sound ->
                 registerSoundReference(
-                    soundId = entry.value,
+                    soundId = ResourceLocation(sound.effect),
                     sourceType = "animation-keyframe",
                     ownerId = id,
-                    key = "$animationName@${entry.doubleKey}",
+                    key = "${sound.animation}@${sound.time.toDoubleOrNull() ?: sound.time}",
                 )
             }
         }
     }
 
-    private fun loadGltfAnimationFromJson(
-        id: ResourceLocation,
-        json: String,
-        resolver: (String) -> ByteArray?,
-    ) {
-        val gltfAnimation = GltfAnimationParser.parse(json) { uri -> resolver(uri) }
-        if (gltfAnimation.animations.isEmpty()) {
-            TACZLegacy.logger.warn(MARKER, "glTF animation file has no animations: {}", id)
-            return
-        }
-        gltfAnimations[id] = gltfAnimation
-    }
+    private fun warnNoAnimations(id: ResourceLocation) = TACZLegacy.logger.warn(MARKER, "Animation file has no animations: {}", id)
 
     private fun resolveAnimationBufferPath(id: ResourceLocation, uri: String): String {
         val normalized = uri.replace('\\', '/').removePrefix("./")
@@ -968,19 +755,22 @@ internal object TACZClientAssetManager {
 
     // ------ Script loading ------
 
-    /** 所有枪包扫描完后统一加载：脚本之间用 require 互相引用，加载顺序不影响结果 */
-    private fun resolveAllScripts() {
-        val loader = GunPackScriptLoader(pendingScriptSources) { globals -> luaLibraries.forEach { it.install(globals) } }
-        for (id in pendingScriptSources.keys) {
+    /** 脚本之间用 require 互相引用，所以先读出全部源码，加载顺序不影响结果 */
+    private fun loadScripts() {
+        val sources = LinkedHashMap<ResourceLocation, String>()
+        assets.scripts.forEach { (id, asset) -> readAsset(asset, PackAsset::readText)?.let { sources[id] = it } }
+        val loader = GunPackScriptLoader(sources) { globals -> luaLibraries.forEach { it.install(globals) } }
+        val loaded = LinkedHashMap<ResourceLocation, LuaTable>()
+        for (id in sources.keys) {
             try {
                 val script = loader.load(id) ?: continue
                 // 有些脚本通过 self / this 而不是全局变量访问常量
                 luaLibraries.forEach { it.install(script) }
-                scripts[id] = script
+                loaded[id] = script
             } catch (error: LuaError) {
                 TACZLegacy.logger.warn(MARKER, "Failed to load script {}: {}", id, error.message)
             }
         }
-        pendingScriptSources.clear()
+        scripts = loaded
     }
 }

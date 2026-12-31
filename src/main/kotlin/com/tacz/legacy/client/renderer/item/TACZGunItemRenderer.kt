@@ -10,6 +10,7 @@ import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
 import com.tacz.legacy.client.renderer.RenderDistance
 import com.tacz.legacy.integration.lumenized.TACZBloomBridge
+import com.tacz.legacy.client.resource.GunAssetPreloader
 import com.tacz.legacy.client.resource.TACZClientAssetManager
 import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.client.resource.pojo.TransformScale
@@ -62,8 +63,6 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
             SlotTextureRenderer.renderMissing()
             return
         }
-        val displayInstance = TACZClientAssetManager.getGunDisplayInstance(displayId)
-
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
 
         // First person is usually handled by FirstPersonRenderGunEvent.
@@ -83,14 +82,21 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         }
 
         // Third person right hand → 3D model
+        val displayInstance = TACZClientAssetManager.getGunDisplayInstance(displayId)
+        // 第一次见到的枪在后台读取，读完之前不画
+        if (displayInstance != null && !isFirstPerson(transformType) && !GunAssetPreloader.isReady(displayInstance, RenderDistance.useLowPoly())) {
+            return
+        }
         renderGunModel(stack, display, displayInstance)
     }
 
+    private fun isFirstPerson(transformType: ItemCameraTransforms.TransformType): Boolean =
+        transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND ||
+            transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND
+
     private fun renderGunModel(stack: ItemStack, display: GunDisplay, displayInstance: GunDisplayInstance?) {
         val transformType = TACZPerspectiveAwareBakedModel.getCurrentTransformType()
-        val firstPerson = transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND ||
-            transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_RIGHT_HAND
-        val lowPoly = !firstPerson && RenderDistance.useLowPoly()
+        val lowPoly = !isFirstPerson(transformType) && RenderDistance.useLowPoly()
         val lod = if (lowPoly) displayInstance?.lodModel else null
         val lodTexture = lod?.texture?.let(TACZClientAssetManager::getTextureLocation)
         val textureLocation: ResourceLocation = displayInstance?.modelTexture ?: display.modelTexture ?: return
@@ -105,8 +111,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         val runtimeModel = if (lod != null && lodTexture != null) lod.model else displayInstance?.gunModel
         val fallbackModel = if (runtimeModel == null) {
             val modelLocation: ResourceLocation = display.modelLocation ?: return
-            val modelData = TACZClientAssetManager.getModel(modelLocation) ?: return
-            BedrockModel(modelData.pojo, modelData.version)
+            TACZClientAssetManager.getStaticBlockModel(modelLocation) ?: return
         } else {
             null
         }
