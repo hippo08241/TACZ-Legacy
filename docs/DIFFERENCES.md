@@ -12,6 +12,9 @@
   같은 자세가 된다.
 - **제작대 제작법 스크립트**: 1.12에 없는 KubeJS 대신 CraftTweaker와 GroovyScript를 지원한다([`README.md`](../README.md)).
 - **총기 팩 확인 명령어**: `/tacz packs`는 불러온 팩과 내용 수를, `/tacz issues [네임스페이스] [쪽]`은 읽지 못한 파일과 이유를 보여 준다.
+- **명령어 대상 생략**: `/tacz dummy`, `attachment_lock`, `hide_tooltip_part`에서 대상을 생략하면 자신이 든 총에 적용한다. 결과도 채팅으로 알려 준다.
+  원작은 대상을 꼭 적어야 하고 아무 말도 하지 않는다.
+- **`/tacz convert`**: 전용 서버에서도 된다. 원작은 혼자 하는 게임과 LAN에서만 된다.
 - **1.12 모드 호환 처리**: [`COMPATIBILITY.md`](COMPATIBILITY.md).
 
 ## 피해와 총알
@@ -101,6 +104,7 @@
 | 아이템 태그 | 광물 사전 이름이나 아이템 목록으로 바꿔 읽음(`ModernTags`) |
 | 블록 태그 | 설정 목록의 `#이름`은 광물 사전 이름 |
 | 열화상 대상 엔티티 태그 | 클라이언트 설정 `ScopeThermalBlacklist`, `ScopeThermalWhitelist`. 플레이어는 `minecraft:player` |
+| 피해 방식 엔티티 태그 `use_void_damage_on`, `pretend_melee_damage_on` | 설정 `VoidDamageEntityIds`, `PretendMeleeDamageEntityIds`(기본값은 원작처럼 비어 있음) |
 | 엎드리기 | Aqua Acrobatics 모드(선택) |
 | 모닥불 연기, 균사체 입자 | 회색 `cloud`, `townaura` |
 | 꾸러미 소리(탄약통 비우기) | 아이템 액자 소리 |
@@ -110,11 +114,7 @@
 
 | 기능 | 상태 |
 |---|---|
-| 총 스크립트의 `modify_property` 훅 | 없음. 기본 팩은 쓰지 않음 |
-| 애니메이션의 `particle_effects` 키프레임 | 없음. 기본 팩은 쓰지 않음 |
-| `/tacz convert` (옛 형식의 팩 변환) | 명령이 없음. 변환 코드(`TACZPackConvertor`)는 있으나 연결되지 않음 |
-| `/tacz debug` (근접 공격 범위 표시), `/tacz debug pegboard` | `debug`는 켜고 끌 수만 있고 표시가 없음. `pegboard`는 없음 |
-| 엔티티 태그 `use_void_damage_on`, `pretend_melee_damage_on` | 없음 |
+| 총 스크립트의 `modify_cached_property` 훅 | 부르지 않음. 원작은 부르지만 결과를 쓰지 않아 효과가 없음(`modify_property`는 지원함) |
 | 발전 과제 "시브의 날개" (팬텀 처치) | 1.12에 팬텀이 없어 뺌 |
 | `AttachmentPropertyEvent`, `BeforeRenderHandEvent` | 없음. 원작에서도 KubeJS와 내부 코드만 씀 |
 | PlayerAnimator의 관절 굽힘과 API | 없음. 다른 모드가 내장된 엔진으로 동작을 추가할 수 없음 |

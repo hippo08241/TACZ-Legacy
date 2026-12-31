@@ -81,6 +81,23 @@ S:MaterialSubstitutes <
 월드를 열거나 `/tacz reload`를 할 때 없는 재료가 로그에 경고로 나옵니다. 백포트 모드를 설치하거나, 위 설정에 대체 아이템을 추가하거나,
 총기 팩의 제작법을 고치면 됩니다. 만들 수 없는 제작법은 `/tacz issues`로 모두 볼 수 있습니다.
 
+## 명령어
+
+`/tacz` 명령어는 관리자 권한(레벨 2)이 필요합니다. `[대상]`에는 플레이어 이름이나 `@a`, `@e` 같은 선택자를 쓰고, 생략하면 자신입니다.
+
+| 명령어 | 하는 일 |
+|---|---|
+| `/tacz reload` | 총기 팩과 설정을 다시 읽음 |
+| `/tacz packs`, `/tacz issues [네임스페이스] [쪽]` | 불러온 총기 팩, 읽지 못한 파일과 만들 수 없는 제작법 |
+| `/tacz convert` | `config/tacz/custom`에 있는 옛 형식 총기 팩(zip)을 새 형식으로 바꿔 `tacz` 폴더에 넣음. 원래 파일은 그대로 둠 |
+| `/tacz overwrite <true\|false>` | 게임을 시작할 때 기본 총기 팩을 원래대로 되돌릴지 |
+| `/tacz config <항목> <true\|false>` | `defaultTableLimit`, `serverShootNetworkCheck`, `serverShootCooldownCheck` |
+| `/tacz dummy [대상] <수>` | 든 총의 가상 예비 탄약 |
+| `/tacz attachment_lock [대상] <true\|false>` | 든 총의 부착물을 바꾸지 못하게 잠금 |
+| `/tacz hide_tooltip_part [대상] <숫자>` | 든 총의 툴팁에서 숨길 부분 |
+| `/tacz debug <true\|false>` | 근접 공격 범위를 불꽃으로 표시 |
+| `/tacz debug pegboard <수> <same\|different> [x y z]` | 총을 건 타공판을 한꺼번에 설치(그리기 성능 시험용) |
+
 ## 함께 쓰는 모드 (모두 선택)
 
 | 모드 | 연동 내용 |

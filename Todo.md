@@ -5,8 +5,6 @@
 ## 남은 일
 
 - [ ] 총기를 사용할 수 있는 NPC 추가
-- [ ] (낮음) 원작에 있지만 옮기지 않은 명령과 스크립트 기능: `/tacz convert`, `/tacz debug`의 근접 범위 표시, `modify_property` 훅.
-  기본 팩과 평소 플레이에는 영향이 없음([`docs/DIFFERENCES.md`](docs/DIFFERENCES.md)의 "옮기지 않은 원작 기능")
 
 ## 아직 확인하지 못한 것
 
@@ -68,6 +66,9 @@
 - [x] 총기 팩 확인 명령어 `/tacz packs`, `/tacz issues`
 - [x] 1.12에 없는 재료의 대체 아이템 설정(`MaterialSubstitutes`)과, 재료가 없어 만들 수 없는 제작법의 경고 로그 (README 참고)
 - [x] Mohist 같은 Spigot 계열 서버에서 총 상태가 늦게 오는 문제 처리
+- [x] 원작에만 있던 명령어: `/tacz convert`, `/tacz debug`의 근접 범위 표시와 `pegboard`, 여러 대상 지정(`@a`, `@e`), `config`의 원작 항목 이름
+- [x] 원작에만 있던 팩 제작 기능: 총 스크립트의 `modify_property`, `getNbt`, `getEntityUtil`, `getCachedProperty`, 애니메이션의 `particle_effects`,
+  피해 방식 엔티티 목록
 
 ### 원작 대비 플레이 체감 차이
 
