@@ -120,8 +120,7 @@ internal object BulletHitRules {
         if (entity == null || !LegacyConfigManager.common.enableBulletDamageIgnoreList) {
             return false
         }
-        val id = EntityList.getKey(MultiPartTargets.rootOf(entity)) ?: return false
-        return LegacyConfigManager.common.bulletDamageIgnoreList.any { it.equals(id.toString(), ignoreCase = true) }
+        return isListed(entity, LegacyConfigManager.common.bulletDamageIgnoreList)
     }
 
     /** IgnoreTeamFriendlyFire：同队且关闭了友伤时子弹直接穿过，不消耗穿透数 */
@@ -138,13 +137,21 @@ internal object BulletHitRules {
      * （上游用 tacz:use_magic_damage_on 标签改成魔法伤害；1.12 的末影人连间接魔法伤害也会无视）。
      * 原版末影人及其子类自动适用，其他模组实体写在 TeleportDodgeEntityIds 里。多部件实体按本体判断。
      */
-    internal fun ignoresIndirectDamage(entity: Entity): Boolean {
-        val root = MultiPartTargets.rootOf(entity)
-        if (root is EntityEnderman) {
-            return true
+    internal fun ignoresIndirectDamage(entity: Entity): Boolean =
+        MultiPartTargets.rootOf(entity) is EntityEnderman || isListed(entity, LegacyConfigManager.common.teleportDodgeEntityIds)
+
+    /** 上游 tacz:pretend_melee_damage_on 标签：子弹算作射手直接攻击 */
+    internal fun takesMeleeDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.common.pretendMeleeDamageEntityIds)
+
+    /** 上游 tacz:use_void_damage_on 标签：子弹无视无敌状态 */
+    internal fun takesVoidDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.common.voidDamageEntityIds)
+
+    private fun isListed(entity: Entity, ids: List<String>): Boolean {
+        if (ids.isEmpty()) {
+            return false
         }
-        val id = EntityList.getKey(root) ?: return false
-        return LegacyConfigManager.common.teleportDodgeEntityIds.any { it.equals(id.toString(), ignoreCase = true) }
+        val id = EntityList.getKey(MultiPartTargets.rootOf(entity)) ?: return false
+        return ids.any { it.equals(id.toString(), ignoreCase = true) }
     }
 
     /** 射手自己的坐骑以及同乘一辆载具的其他乘客 */

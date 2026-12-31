@@ -910,7 +910,11 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     }
 
     private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource =
-        BulletDamageSources.create(ammoId, this, thrower, ignoreArmor, directFromOwner = BulletHitRules.ignoresIndirectDamage(target))
+        BulletDamageSources.create(
+            ammoId, this, thrower, ignoreArmor,
+            directFromOwner = BulletHitRules.ignoresIndirectDamage(target) || BulletHitRules.takesMeleeDamage(target),
+            ignoreInvulnerability = BulletHitRules.takesVoidDamage(target),
+        )
 
     /** 命中标靶：标靶倒下，并告诉射手伤害和距离（上游 TargetBlock.onProjectileHit） */
     private fun hitTarget(state: IBlockState, result: RayTraceResult, hitPos: Vec3d) {

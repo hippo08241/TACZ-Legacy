@@ -32,6 +32,9 @@ internal data class CommonConfigValues(
         "srparasites:fer_enderman",
         "mekanism:babyenderman"
     ),
+    /** 원작 엔티티 태그 tacz:use_void_damage_on, tacz:pretend_melee_damage_on */
+    var voidDamageEntityIds: List<String> = emptyList(),
+    var pretendMeleeDamageEntityIds: List<String> = emptyList(),
     var igniteBlock: Boolean = true,
     var igniteEntity: Boolean = true,
     var globalBulletSpeedModifier: Double = 2.0,

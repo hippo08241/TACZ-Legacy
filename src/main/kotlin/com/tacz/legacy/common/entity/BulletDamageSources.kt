@@ -27,14 +27,23 @@ internal object BulletDamageSources {
 
     /**
      * @param directFromOwner 为 true 时以射手作为直接伤害来源（给会躲避间接伤害的实体，例如 1.12 的末影人）
+     * @param ignoreInvulnerability 为 true 时与虚空伤害一样无视无敌状态、创造模式和不死图腾（上游 tacz:bullet_void）
      */
-    internal fun create(ammoId: ResourceLocation, bullet: Entity, owner: Entity?, ignoreArmor: Boolean, directFromOwner: Boolean): DamageSource {
+    internal fun create(
+        ammoId: ResourceLocation,
+        bullet: Entity,
+        owner: Entity?,
+        ignoreArmor: Boolean,
+        directFromOwner: Boolean,
+        ignoreInvulnerability: Boolean = false,
+    ): DamageSource {
         val type = damageTypeFor(ammoId)
         val source: DamageSource = if (directFromOwner && owner != null) {
-            Direct(type, owner)
+            Direct(type, owner, ignoreInvulnerability)
         } else {
-            Indirect(type, bullet, owner)
+            Indirect(type, bullet, owner, ignoreInvulnerability)
         }
+        if (ignoreInvulnerability) source.setDamageAllowedInCreativeMode()
         return if (ignoreArmor) source.setDamageBypassesArmor() else source
     }
 
@@ -48,14 +57,21 @@ internal object BulletDamageSources {
         }
     }
 
-    private class Indirect(type: String, bullet: Entity, owner: Entity?) : EntityDamageSourceIndirect(type, bullet, owner) {
+    // 实体的无敌标记只放过虚空伤害（按对象比较）和创造模式玩家的伤害，所以无视无敌时让 isCreativePlayer 返回 true
+
+    private class Indirect(type: String, bullet: Entity, owner: Entity?, private val ignoreInvulnerability: Boolean) :
+        EntityDamageSourceIndirect(type, bullet, owner) {
+        override fun isCreativePlayer(): Boolean = ignoreInvulnerability || super.isCreativePlayer()
+
         override fun getHungerDamage(): Float = HUNGER_DAMAGE
 
         override fun getDeathMessage(entityLivingBaseIn: EntityLivingBase): ITextComponent =
             deathMessage(entityLivingBaseIn, trueSource ?: immediateSource)
     }
 
-    private class Direct(type: String, owner: Entity) : EntityDamageSource(type, owner) {
+    private class Direct(type: String, owner: Entity, private val ignoreInvulnerability: Boolean) : EntityDamageSource(type, owner) {
+        override fun isCreativePlayer(): Boolean = ignoreInvulnerability || super.isCreativePlayer()
+
         override fun getHungerDamage(): Float = HUNGER_DAMAGE
 
         override fun getDeathMessage(entityLivingBaseIn: EntityLivingBase): ITextComponent =
