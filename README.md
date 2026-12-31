@@ -57,6 +57,30 @@ table.removeByOutput(table.gun('tacz:ak47'))   // 아이템으로 제거할 때�
 table.removeAll()
 ```
 
+## 1.12에 없는 제작 재료
+
+원작 기본 팩의 제작법에는 구리, 네더라이트처럼 1.12에 없는 재료가 들어갑니다. 이런 재료는 `config/tacz/tacz-server.cfg`의
+`MaterialSubstitutes`에 적힌 아이템으로 대신합니다. 게임 안의 설정 화면(서버 > recipe)에서도 바꿀 수 있습니다.
+
+```
+S:MaterialSubstitutes <
+    minecraft:copper_ingot=minecraft:redstone_block
+    minecraft:netherite_ingot=minecraft:skull@1
+    minecraft:netherite_scrap=minecraft:diamond, minecraft:emerald
+    #forge:plates/steel=ore:plateSteel, minecraft:iron_ingot
+ >
+```
+
+- 한 줄에 하나씩 `재료=대체 아이템`으로 적습니다. 대체 아이템을 쉼표로 여러 개 적으면 어느 것이든 쓸 수 있습니다.
+- 재료는 최신 버전의 아이템 ID나 `#`을 붙인 아이템 태그입니다. 대체 아이템은 1.12의 아이템 ID이고, `@메타데이터`(`@*`는 전부)를 붙이거나
+  `ore:광물 사전 이름`으로 적을 수 있습니다.
+- 백포트 모드 등으로 원본 아이템이 게임에 있으면 대체 아이템은 쓰지 않습니다.
+- 파일을 고친 뒤에는 `/tacz reload`로 다시 읽습니다. 서버의 설정이 접속한 플레이어에게도 적용됩니다.
+
+기본값에는 원작 기본 팩에 필요한 재료만 있습니다. 다른 총기 팩에 1.12에 없는 재료가 있으면 그 제작법은 만들 수 없고,
+월드를 열거나 `/tacz reload`를 할 때 없는 재료가 로그에 경고로 나옵니다. 백포트 모드를 설치하거나, 위 설정에 대체 아이템을 추가하거나,
+총기 팩의 제작법을 고치면 됩니다. 만들 수 없는 제작법은 `/tacz issues`로 모두 볼 수 있습니다.
+
 ## 함께 쓰는 모드 (모두 선택)
 
 | 모드 | 연동 내용 |
@@ -71,7 +95,7 @@ table.removeAll()
 | Better Combat Rebirth / Immersive Combat | 총을 들면 근접 공격 대신 사격과 조준이 되게 함 |
 | Worse Hurt Timer | 연사와 산탄의 피해가 사라지지 않게 함 |
 | Mohist / CatServer (서버) | 손에 든 총의 상태를 늦지 않게 보냄 |
-| 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 제작 재료로 사용 |
+| 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 대체 재료 대신 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | GregTech CEu / Lumenized | 발광 효과 |
 
