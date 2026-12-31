@@ -8,6 +8,7 @@ import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.common.item.GunTooltipPart
 import com.tacz.legacy.common.advancement.GunPackAdvancements
 import com.tacz.legacy.common.resource.GunPackLootInjections
+import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZPackSyncServer
 import java.util.Locale
@@ -22,6 +23,8 @@ import net.minecraft.util.text.TextComponentString
 import net.minecraft.util.text.TextComponentTranslation
 
 internal object TaczServerCommand : CommandBase() {
+    private const val ISSUES_PER_PAGE: Int = 8
+
     private val toggleNameMap: Map<String, ServerToggleKey> = mapOf(
         "default_table_limit" to ServerToggleKey.DEFAULT_TABLE_LIMIT,
         "server_shoot_network_check" to ServerToggleKey.SERVER_SHOOT_NETWORK_CHECK,
@@ -31,7 +34,7 @@ internal object TaczServerCommand : CommandBase() {
     override fun getName(): String = "tacz"
 
     override fun getUsage(sender: ICommandSender): String =
-        "/tacz reload | overwrite <true|false> | config <default_table_limit|server_shoot_network_check|server_shoot_cooldown_check> <true|false> | debug <true|false> | attachment_lock [player] <true|false> | dummy [player] <amount> | hide_tooltip_part [player] <mask>"
+        "/tacz reload | packs | issues [namespace] [page] | overwrite <true|false> | config <default_table_limit|server_shoot_network_check|server_shoot_cooldown_check> <true|false> | debug <true|false> | attachment_lock [player] <true|false> | dummy [player] <amount> | hide_tooltip_part [player] <mask>"
 
     override fun getRequiredPermissionLevel(): Int = 2
 
@@ -43,6 +46,8 @@ internal object TaczServerCommand : CommandBase() {
 
         when (args[0].lowercase(Locale.ROOT)) {
             "reload" -> handleReload(sender)
+            "packs" -> handlePacks(sender)
+            "issues" -> handleIssues(sender, args)
             "overwrite" -> handleOverwrite(sender, args)
             "config" -> handleConfig(sender, args)
             "debug" -> handleDebug(sender, args)
@@ -65,11 +70,14 @@ internal object TaczServerCommand : CommandBase() {
         if (args.size == 1) {
             return getListOfStringsMatchingLastWord(
                 args,
-                listOf("reload", "overwrite", "config", "debug", "attachment_lock", "dummy", "hide_tooltip_part")
+                listOf("reload", "packs", "issues", "overwrite", "config", "debug", "attachment_lock", "dummy", "hide_tooltip_part")
             )
         }
         if (args.size == 2 && (args[0].equals("overwrite", true) || args[0].equals("debug", true))) {
             return getListOfStringsMatchingLastWord(args, listOf("true", "false"))
+        }
+        if (args.size == 2 && args[0].equals("issues", true)) {
+            return getListOfStringsMatchingLastWord(args, GunPackReport.packs().map(GunPackReport.Pack::namespace))
         }
         if (args.size == 2 && args[0].equals("config", true)) {
             return getListOfStringsMatchingLastWord(args, toggleNameMap.keys)
@@ -100,6 +108,31 @@ internal object TaczServerCommand : CommandBase() {
         TACZLegacy.proxy.onGunPacksReloaded()
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))
+    }
+
+    private fun handlePacks(sender: ICommandSender): Unit {
+        val packs = GunPackReport.packs()
+        sender.sendMessage(TextComponentTranslation("commands.tacz.packs.title", packs.size))
+        packs.forEach { pack ->
+            sender.sendMessage(TextComponentTranslation(
+                "commands.tacz.packs.entry",
+                pack.name, pack.namespace, pack.version, pack.guns, pack.attachments, pack.ammos, pack.recipes,
+            ))
+        }
+    }
+
+    private fun handleIssues(sender: ICommandSender, args: Array<String>): Unit {
+        // 네임스페이스와 쪽 번호는 둘 다 생략할 수 있다
+        val namespace = args.getOrNull(1)?.takeIf { it.toIntOrNull() == null }
+        val issues = GunPackReport.issues(namespace)
+        if (issues.isEmpty()) {
+            sender.sendMessage(TextComponentTranslation("commands.tacz.issues.none"))
+            return
+        }
+        val pages = issues.chunked(ISSUES_PER_PAGE)
+        val page = (args.getOrNull(if (namespace == null) 1 else 2)?.let { parseInt(it, 1, pages.size) } ?: 1)
+        sender.sendMessage(TextComponentTranslation("commands.tacz.issues.title", issues.size, page, pages.size))
+        pages[page - 1].forEach { issue -> sender.sendMessage(TextComponentString("- $issue")) }
     }
 
     private fun handleOverwrite(sender: ICommandSender, args: Array<String>): Unit {
