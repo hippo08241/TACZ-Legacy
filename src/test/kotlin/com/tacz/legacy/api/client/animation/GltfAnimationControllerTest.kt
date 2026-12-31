@@ -105,6 +105,81 @@ class GltfAnimationControllerTest {
         assertArrayEquals(MathUtil.slerp(expectedA, expectedB, 0.5f), midpoint, 1.0e-6f)
     }
 
+    @Test
+    fun `cubic spline translations follow the tangents`() {
+        val initial = floatArrayOf(0.25f, -0.5f, 0.75f)
+        val start = floatArrayOf(1f, 2f, 3f)
+        val end = floatArrayOf(5f, 7f, 9f)
+        val duration = 2f
+        val straight = FloatArray(3) { (end[it] - start[it]) / duration }
+        val none = FloatArray(3)
+        fun channel(tangent: FloatArray) = splineChannel(
+            floatArrayOf(0f, duration), none + start + tangent + tangent + end + none, "VEC3", ObjectAnimationChannel.ChannelType.TRANSLATION, initial,
+        )
+        // 与普通关键帧相同的坐标转换
+        val from = floatArrayOf(-1.25f, 1.5f, 2.25f)
+        val to = floatArrayOf(-5.25f, 6.5f, 8.25f)
+        fun between(part: Float) = FloatArray(3) { from[it] + (to[it] - from[it]) * part }
+
+        val line = channel(straight)
+        assertArrayEquals(from, line.getResult(0f), 1.0e-5f)
+        assertArrayEquals("tangents along the line give a straight move", between(0.25f), line.getResult(0.5f), 1.0e-5f)
+        assertArrayEquals(to, line.getResult(5f), 1.0e-5f)
+
+        val eased = channel(none)
+        assertArrayEquals(between(0.5f), eased.getResult(1f), 1.0e-5f)
+        assertArrayEquals("flat tangents start slowly", between(0.15625f), eased.getResult(0.5f), 1.0e-5f)
+    }
+
+    @Test
+    fun `cubic spline rotations match converting the interpolated value`() {
+        val a = MathUtil.toQuaternion(0.5f, 0.3f, -0.3f)
+        val b = MathUtil.toQuaternion(-0.9f, 0.6f, 0.4f)
+        val out = floatArrayOf(-0.4f, 0.3f, 0.2f, 0.1f)
+        val into = floatArrayOf(0.2f, -0.1f, 0.5f, -0.3f)
+        val initial = MathUtil.toQuaternion(-0.35f, 0.28f, 0.24f)
+        val channel = splineChannel(floatArrayOf(0f, 0.5f), FloatArray(4) + a + out + into + b + FloatArray(4), "VEC4", ObjectAnimationChannel.ChannelType.ROTATION, initial)
+        val inverse = MathUtil.inverseQuaternion(initial)
+        for (t in listOf(0f, 0.2f, 0.5f, 0.8f, 1f)) {
+            val raw = FloatArray(4) {
+                (2 * t * t * t - 3 * t * t + 1) * a[it] + (t * t * t - 2 * t * t + t) * 0.5f * out[it] +
+                    (3 * t * t - 2 * t * t * t) * b[it] + (t * t * t - t * t) * 0.5f * into[it]
+            }
+            val length = kotlin.math.sqrt(raw.map { it * it }.sum())
+            val expected = expectedLegacyRotation(FloatArray(4) { raw[it] / length }, inverse)
+            val actual = channel.getResult(t * 0.5f)
+            val dot = (0..3).map { expected[it] * actual[it] }.sum()
+            assertEquals("the same rotation at $t", 1f, kotlin.math.abs(dot), 1.0e-4f)
+        }
+    }
+
+    @Test
+    fun `a single spline keyframe keeps its value`() {
+        val channel = splineChannel(
+            floatArrayOf(0f), floatArrayOf(9f, 9f, 9f, 1f, 2f, 3f, 9f, 9f, 9f), "VEC3", ObjectAnimationChannel.ChannelType.SCALE, floatArrayOf(1f, 1f, 1f),
+        )
+        assertArrayEquals(floatArrayOf(1f, 2f, 3f), channel.getResult(0f), 1.0e-6f)
+        assertArrayEquals(floatArrayOf(1f, 2f, 3f), channel.getResult(3f), 1.0e-6f)
+        assertArrayEquals(floatArrayOf(1f, 2f, 3f), channel.interpolator.clone().interpolate(0, 0, 0.5f), 1.0e-6f)
+    }
+
+    private fun splineChannel(
+        times: FloatArray, values: FloatArray, valueType: String, type: ObjectAnimationChannel.ChannelType, initial: FloatArray,
+    ): ObjectAnimationChannel {
+        val gltf = buildInlineGltf(times, values, valueType, type.name.lowercase(), interpolation = "CUBICSPLINE")
+        val controller = Animations.createControllerFromGltf(GltfAnimationParser.parse(gltf, null)) { _, _ ->
+            object : AnimationListener {
+                override fun update(values: FloatArray, blend: Boolean) = Unit
+
+                override fun initialValue(): FloatArray = initial.copyOf()
+
+                override fun getType(): ObjectAnimationChannel.ChannelType = type
+            }
+        }
+        val prototypes = AnimationController::class.java.getDeclaredField("prototypes").apply { isAccessible = true }.get(controller) as Map<*, *>
+        return (prototypes["test_anim"] as ObjectAnimation).channels["root"]!!.single()
+    }
+
     private fun expectedLegacyRotation(rawQuaternion: FloatArray, inverseInitial: FloatArray): FloatArray {
         val rawEuler = MathUtil.toEulerAngles(rawQuaternion)
         val legacyQuaternion = MathUtil.toQuaternion(-rawEuler[0], -rawEuler[1], rawEuler[2])
@@ -117,6 +192,7 @@ class GltfAnimationControllerTest {
         valueType: String,
         path: String,
         nodeTranslation: FloatArray? = null,
+        interpolation: String = "LINEAR",
     ): String {
         val timeBytes = floatArrayToBytes(times)
         val valueBytes = floatArrayToBytes(values)
@@ -135,12 +211,12 @@ class GltfAnimationControllerTest {
               ],
               "accessors": [
                 {"bufferView": 0, "componentType": 5126, "count": ${times.size}, "type": "SCALAR"},
-                {"bufferView": 1, "componentType": 5126, "count": ${times.size}, "type": "$valueType"}
+                {"bufferView": 1, "componentType": 5126, "count": ${if (interpolation == "CUBICSPLINE") times.size * 3 else times.size}, "type": "$valueType"}
               ],
                             "nodes": [{"name": "root"$nodeTranslationJson}],
               "animations": [{
                 "name": "test_anim",
-                "samplers": [{"input": 0, "output": 1, "interpolation": "LINEAR"}],
+                "samplers": [{"input": 0, "output": 1, "interpolation": "$interpolation"}],
                 "channels": [{"sampler": 0, "target": {"node": 0, "path": "$path"}}]
               }]
             }

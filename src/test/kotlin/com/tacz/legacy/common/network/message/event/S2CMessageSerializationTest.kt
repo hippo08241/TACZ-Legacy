@@ -25,6 +25,21 @@ class S2CMessageSerializationTest {
     }
 
     @Test
+    fun `ServerMessageBulletHitBlock ignores broken positions`() {
+        fun received(x: Double, change: (io.netty.buffer.ByteBuf) -> Unit = {}): ServerMessageBulletHitBlock {
+            val buf = Unpooled.buffer()
+            ServerMessageBulletHitBlock(net.minecraft.util.math.BlockPos(1, 2, 3), net.minecraft.util.EnumFacing.UP, x, 3.0, 3.5).toBytes(buf)
+            change(buf)
+            return ServerMessageBulletHitBlock().apply { fromBytes(buf) }.also { buf.release() }
+        }
+        assertTrue(received(1.5).isValid())
+        assertFalse(received(Double.NaN).isValid())
+        assertFalse(received(Double.POSITIVE_INFINITY).isValid())
+        assertFalse("side", received(1.5) { it.setByte(8, 9) }.isValid())
+        assertFalse("side", received(1.5) { it.setByte(8, -1) }.isValid())
+    }
+
+    @Test
     fun `ServerMessageGunShoot round-trips entityId and stack`() {
         val msg = ServerMessageGunShoot(42, ItemStack.EMPTY)
         val buf = Unpooled.buffer()

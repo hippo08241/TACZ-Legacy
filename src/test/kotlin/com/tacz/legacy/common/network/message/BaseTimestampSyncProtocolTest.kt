@@ -12,35 +12,24 @@ import org.junit.Test
  *
  * 该测试不测试完整的 Forge 网络管线（因为需要 Minecraft 运行时），
  * 而是验证：
- * 1. 同步消息的序列化/反序列化正确（空包体 round-trip）
+ * 1. 同步消息的序列化/反序列化正确（带请求编号）
  * 2. ShooterDataHolder.baseTimestamp 的更新语义符合预期
  * 3. 协议设计：server 不能单方面重置 baseTimestamp
  */
 class BaseTimestampSyncProtocolTest {
 
     @Test
-    fun `ServerMessageSyncBaseTimestamp serializes as empty payload`() {
-        val msg = ServerMessageSyncBaseTimestamp()
-        val buf = Unpooled.buffer()
-        msg.toBytes(buf)
-        assertEquals(0, buf.readableBytes())
-
-        val decoded = ServerMessageSyncBaseTimestamp()
-        decoded.fromBytes(buf)
-        // decode succeeds without error
-        buf.release()
-    }
-
-    @Test
-    fun `ClientMessageSyncBaseTimestamp serializes as empty payload`() {
-        val msg = ClientMessageSyncBaseTimestamp()
-        val buf = Unpooled.buffer()
-        msg.toBytes(buf)
-        assertEquals(0, buf.readableBytes())
-
-        val decoded = ClientMessageSyncBaseTimestamp()
-        decoded.fromBytes(buf)
-        buf.release()
+    fun `both sync messages carry the number of the request`() {
+        fun <T : net.minecraftforge.fml.common.network.simpleimpl.IMessage> roundTrip(message: T, empty: T): Int {
+            val buf = Unpooled.buffer()
+            message.toBytes(buf)
+            empty.fromBytes(buf)
+            assertEquals(0, buf.readableBytes())
+            buf.release()
+            return empty.javaClass.getDeclaredField("id").apply { isAccessible = true }.getInt(empty)
+        }
+        assertEquals(7, roundTrip(ServerMessageSyncBaseTimestamp(7), ServerMessageSyncBaseTimestamp()))
+        assertEquals(7, roundTrip(ClientMessageSyncBaseTimestamp(7), ClientMessageSyncBaseTimestamp()))
     }
 
     @Test
