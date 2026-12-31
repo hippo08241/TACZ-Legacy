@@ -68,6 +68,10 @@ public class Animations {
 
                 for (int i = 0; i < channelModel.getValues().length; i++) {
                     values[i] = Arrays.copyOf(channelModel.getValues()[i], channelModel.getValues()[i].length);
+                    if (channelModel.getInterpolation() == GltfAnimationData.Interpolation.SPLINE) {
+                        convertSplineKeyframe(channel.type, values[i], inverseValue);
+                        continue;
+                    }
                     switch (channel.type) {
                         case ROTATION:
                             if (inverseValue.length >= 4) {
@@ -102,6 +106,26 @@ public class Animations {
             result.add(animation);
         }
         return new AnimationController(result, supplier);
+    }
+
+    /**
+     * 曲线关键帧的坐标转换（结果与上面普通关键帧的转换相同）。切线是变化的速度：不能加上初始值，
+     * 也不能当成一个旋转去算欧拉角，所以旋转改用等价的线性写法——绕 Z 轴转 180° 的坐标系里 x、y 取反。
+     */
+    private static void convertSplineKeyframe(ObjectAnimationChannel.ChannelType type, float[] keyframe, float[] inverseValue) {
+        int size = keyframe.length / 3;
+        for (int part = 0; part < 3; part++) {
+            int offset = part * size;
+            if (type == ObjectAnimationChannel.ChannelType.ROTATION && size == 4 && inverseValue.length >= 4) {
+                float[] rotation = {-keyframe[offset], -keyframe[offset + 1], keyframe[offset + 2], keyframe[offset + 3]};
+                System.arraycopy(MathUtil.mulQuaternion(inverseValue, rotation), 0, keyframe, offset, 4);
+            } else if (type == ObjectAnimationChannel.ChannelType.TRANSLATION && size == 3 && inverseValue.length >= 3) {
+                boolean tangent = part != 1;
+                keyframe[offset] = -keyframe[offset] + (tangent ? 0 : inverseValue[0]);
+                keyframe[offset + 1] = keyframe[offset + 1] - (tangent ? 0 : inverseValue[1]);
+                keyframe[offset + 2] = keyframe[offset + 2] + (tangent ? 0 : inverseValue[2]);
+            }
+        }
     }
 
     public static @Nonnull List<ObjectAnimation> createAnimationFromBedrock(BedrockAnimationFile animationFile) {
