@@ -49,6 +49,19 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
         return true
     }
 
+    /** 一次放满几个空格子，只同步一次（上游 GunPegboardBlockEntity.setItems）；有一格放不了就全部不放 */
+    internal open fun setItems(stacks: Map<Int, ItemStack>): Boolean {
+        if (stacks.isEmpty() || stacks.any { (slot, stack) -> !isSlotActive(slot) || !items[slot].isEmpty || stack.isEmpty }) {
+            return false
+        }
+        stacks.forEach { (slot, stack) ->
+            items[slot] = stack.copy().apply { count = 1 }
+            rotations[slot] = 0
+        }
+        update()
+        return true
+    }
+
     internal fun rotateItem(slot: Int): Boolean {
         if (!isSlotActive(slot) || items[slot].isEmpty) {
             return false
@@ -256,10 +269,19 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
     private var slotShape: PegboardShape? = null
 
     override fun setItem(slot: Int, stack: ItemStack): Boolean {
+        rememberShape()
+        return super.setItem(slot, stack)
+    }
+
+    override fun setItems(stacks: Map<Int, ItemStack>): Boolean {
+        rememberShape()
+        return super.setItems(stacks)
+    }
+
+    private fun rememberShape() {
         if (slotShape == null) {
             slotShape = actualState()?.getValue(LegacyGunPegboardBlock.SHAPE)
         }
-        return super.setItem(slot, stack)
     }
 
     override fun storedFacing(state: IBlockState, slot: Int): EnumFacing {

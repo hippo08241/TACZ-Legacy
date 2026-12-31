@@ -95,6 +95,58 @@ internal object TACZPackConvertor {
     internal val LEGACY_PACK_FOLDER: Path = Paths.get("config", TACZLegacy.MOD_ID, "custom")
     private val packInfoPattern: Pattern = Pattern.compile("^(\\w+)/pack\\.json$", Pattern.CASE_INSENSITIVE)
 
+    /** 旧格式枪包所在的目录（config/tacz/custom）里有没有文件 */
+    internal fun hasLegacyPacks(gameDirectory: File): Boolean = legacyFiles(gameDirectory).isNotEmpty()
+
+    private fun legacyFiles(gameDirectory: File): List<File> =
+        gameDirectory.toPath().resolve(LEGACY_PACK_FOLDER).toFile().listFiles()?.sortedBy(File::getName).orEmpty()
+
+    /**
+     * 把旧格式枪包全部转换到 tacz 目录，原来的文件不变（上游 PackConvertor.convert）。
+     * [report] 把进度告诉执行命令的人：语言键和参数。
+     */
+    internal fun convertAll(gameDirectory: File, report: (key: String, args: Array<Any>) -> Unit) {
+        val files = legacyFiles(gameDirectory)
+        if (files.isEmpty()) {
+            return
+        }
+        val target = File(gameDirectory, "tacz")
+        if (!target.isDirectory && !target.mkdirs()) {
+            report("message.tacz.converter.init_failed", emptyArray())
+            TACZLegacy.logger.error("Failed to create the gun pack directory {}", target)
+            return
+        }
+        val startedAt = System.nanoTime()
+        var converted = 0
+        var skipped = 0
+        var failed = 0
+        report("message.tacz.converter.start", emptyArray())
+        files.forEach { file ->
+            if (!file.isFile || !file.name.endsWith(".zip")) {
+                report("message.tacz.converter.pack.folder", arrayOf(file.name))
+                skipped++
+                return@forEach
+            }
+            try {
+                val pack = fromZipFile(file) ?: return@forEach
+                report("message.tacz.converter.pack.start", arrayOf(file.name))
+                pack.convertTo(target)
+                report("message.tacz.converter.pack.finish", arrayOf(file.name))
+                converted++
+            } catch (_: FileAlreadyExistsException) {
+                report("message.tacz.converter.pack.exist", emptyArray())
+                skipped++
+            } catch (exception: Exception) {
+                report("message.tacz.converter.pack.failed", arrayOf(file.name))
+                TACZLegacy.logger.error("Failed to convert legacy gun pack {}", file, exception)
+                failed++
+            }
+        }
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        report("message.tacz.converter.finish", arrayOf(elapsedMs, converted, skipped, failed))
+        TACZLegacy.logger.info("Converted legacy gun packs in {} ms: {} converted, {} skipped, {} failed", elapsedMs, converted, skipped, failed)
+    }
+
     internal fun fromZipFile(file: File): LegacyPack? {
         ZipFile(file).use { zipFile ->
             Collections.list(zipFile.entries()).map { it.name }.forEach { path ->
@@ -140,6 +192,17 @@ internal object TACZPackConvertor {
             if (targetFile.exists()) {
                 throw FileAlreadyExistsException(targetFile.absolutePath)
             }
+            try {
+                writeTo(targetFile)
+            } catch (exception: Exception) {
+                // 不留下写了一半的枪包，否则下次会被当作正常的枪包读取
+                targetFile.delete()
+                throw exception
+            }
+            return targetFile
+        }
+
+        private fun writeTo(targetFile: File) {
             ZipFile(file).use { oldPack ->
                 FileOutputStream(targetFile).use { output ->
                     ZipOutputStream(output).use { newZip ->
@@ -161,7 +224,6 @@ internal object TACZPackConvertor {
                     }
                 }
             }
-            return targetFile
         }
 
         private fun parsePackInfo(newZip: ZipOutputStream, entry: ZipEntry, oldPack: ZipFile): Boolean =

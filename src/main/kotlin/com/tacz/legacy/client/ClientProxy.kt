@@ -9,6 +9,7 @@ import com.tacz.legacy.client.event.LegacyClientHitMarkHandler
 import com.tacz.legacy.client.event.LegacyClientInputEventHandler
 import com.tacz.legacy.client.event.LegacyClientOverlayEventHandler
 import com.tacz.legacy.client.event.LegacyMovementFovHandler
+import com.tacz.legacy.client.event.LegacyPackNotice
 import com.tacz.legacy.client.event.TACZCameraRecoilHandler
 import com.tacz.legacy.client.event.TooltipRenderer
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
@@ -69,6 +70,7 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(ClientConfigEventHandler)
         MinecraftForge.EVENT_BUS.register(RenderDistance)
         MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
+        MinecraftForge.EVENT_BUS.register(LegacyPackNotice)
         // 物品提示需要客户端的字体折行与按键名
         LegacyRuntimeTooltipSupport.wrapText = { text, width ->
             Minecraft.getMinecraft().fontRenderer?.listFormattedStringToWidth(text, width) ?: text.lines()

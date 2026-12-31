@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.common.foundation.GunTime
+import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.api.event.GunMeleeEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -120,6 +121,17 @@ public class LivingEntityMelee(
             }
         }
         (shooter as? EntityPlayer)?.addExhaustion(0.1f)
+        if (TaczDebugState.enabled) {
+            showRange(eyePos, look, distance, source.rangeAngle)
+        }
+    }
+
+    /** /tacz debug：用火焰粒子显示近战范围，每半格一个点（上游 GunMeleeDebug.showRange） */
+    private fun showRange(eyePos: Vec3d, look: Vec3d, distance: Double, rangeAngle: Float) {
+        val world = shooter.world as? WorldServer ?: return
+        meleeRangePoints(eyePos, look, distance, rangeAngle).forEach { point ->
+            world.spawnParticle(EnumParticleTypes.FLAME, point.x, point.y, point.z, 1, 0.0, 0.0, 0.0, 0.0)
+        }
     }
 
     private fun hurt(target: EntityLivingBase, source: MeleeSource, damage: Float) {
@@ -181,6 +193,23 @@ public class LivingEntityMelee(
             if (targetLength < distance) return false
             val cos = (targetVec.dotProduct(eyeVec) / (targetLength * distance)).coerceIn(-1.0, 1.0)
             return Math.toDegrees(Math.acos(cos)) < rangeAngle / 2
+        }
+
+        /** 眼睛周围边长为 [distance]（四舍五入到整格）的立方体内，落在近战锥形里的点 */
+        internal fun meleeRangePoints(eyePos: Vec3d, look: Vec3d, distance: Double, rangeAngle: Float): List<Vec3d> {
+            val size = Math.round(distance).toInt()
+            if (size <= 0) return emptyList()
+            val half = (size / 2).toDouble()
+            val steps = 0 until size * 2
+            val eyeVec = look.normalize().scale(distance)
+            val centre = eyePos.subtract(eyeVec)
+            return steps.flatMap { x -> steps.flatMap { y -> steps.map { z -> eyePos.add(x / 2.0 - half, y / 2.0 - half, z / 2.0 - half) } } }
+                .filter { point ->
+                    // 上游这里用取整后的距离，与伤害判定略有不同
+                    val target = point.subtract(centre)
+                    val length = target.length()
+                    length >= size && Math.toDegrees(Math.acos((target.dotProduct(eyeVec) / (length * size)).coerceIn(-1.0, 1.0))) < rangeAngle / 2
+                }
         }
 
         /** 枪口（刺刀）> 枪托 > 枪械默认近战数据 */
