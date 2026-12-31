@@ -3,6 +3,7 @@ package com.tacz.legacy.client.particle
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.client.animation.ParticleEffectData
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -58,6 +59,8 @@ internal object MuzzleParticleManager {
     private class BoundEmitter(val emitter: SnowstormEmitter, val offsetBb: Float)
 
     private val pending = ArrayList<PendingShoot>()
+    /** 动画 particle_effects 请求的粒子 */
+    private val pendingAnimation = ArrayList<ResourceLocation>()
     private val bound = ArrayList<BoundEmitter>()
     private var lightDisplayId: ResourceLocation? = null
     private var lightShootTime = -1L
@@ -177,6 +180,11 @@ internal object MuzzleParticleManager {
         pending += PendingShoot(shot)
     }
 
+    /** 动画播放到 particle_effects 关键帧；定位骨骼不使用，与上游一样都从枪口发出 */
+    fun onAnimationParticles(particles: List<ParticleEffectData>) {
+        particles.mapTo(pendingAnimation, ParticleEffectData::getEffect)
+    }
+
     fun resetMuzzleLight() {
         lightDisplayId = null
         lightShootTime = -1L
@@ -214,6 +222,7 @@ internal object MuzzleParticleManager {
         FirstPersonParticleSystem.markBound()
         if (muzzleBone == null) {
             pending.clear()
+            pendingAnimation.clear()
             return
         }
         val newEmitters = ArrayList<SnowstormEmitter>()
@@ -234,6 +243,13 @@ internal object MuzzleParticleManager {
             }
             pending.clear()
         }
+        pendingAnimation.forEach { effect ->
+            createEmitter(effect, 0f, newEmitters) { emitter ->
+                emitter.setVariable("muzzle_scale", 1f)
+                emitter.setVariable("muzzle_speed", 1f)
+            }
+        }
+        pendingAnimation.clear()
         val basePoseInv = Matrix4f(basePose).invert()
         val cameraRotationInv = FirstPersonParticleSystem.cameraRotationInverse()
         val worldScale = worldParticleScale()
@@ -345,6 +361,7 @@ internal object MuzzleParticleManager {
 
     fun clear() {
         pending.clear()
+        pendingAnimation.clear()
         bound.clear()
         resetMuzzleLight()
     }

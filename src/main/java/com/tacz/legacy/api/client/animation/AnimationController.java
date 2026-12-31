@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -11,6 +12,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public class AnimationController {
+    private final List<ParticleEffectData> pendingParticles = new ArrayList<>();
     protected final ArrayList<ObjectAnimationRunner> currentRunners = new ArrayList<>();
     protected final ArrayList<Boolean> blending = new ArrayList<>();
     private final AnimationListenerSupplier listenerSupplier;
@@ -183,6 +185,16 @@ public class AnimationController {
         }
     }
 
+    /** 取出上次之后动画 {@code particle_effects} 触发的粒子，由第一人称渲染在 {@link #update()} 之后调用 */
+    synchronized public List<ParticleEffectData> consumePendingParticles() {
+        if (pendingParticles.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ParticleEffectData> result = new ArrayList<>(pendingParticles);
+        pendingParticles.clear();
+        return result;
+    }
+
     private void updateByTrack(int track, boolean isSoundOnly) {
         if (track >= currentRunners.size()) {
             return;
@@ -208,6 +220,13 @@ public class AnimationController {
             if (!runner.isTransitioning()) {
                 currentRunners.set(track, runner.getTransitionTo());
                 runner = runner.getTransitionTo();
+            }
+        }
+        // 只在完整更新时取出，仅更新声音时留到下一次，避免丢失
+        if (!isSoundOnly) {
+            runner.drainParticles(pendingParticles);
+            if (runner.getTransitionTo() != null) {
+                runner.getTransitionTo().drainParticles(pendingParticles);
             }
         }
         if ((runner.isHolding() || runner.isStopped()) && !runner.isTransitioning()) {

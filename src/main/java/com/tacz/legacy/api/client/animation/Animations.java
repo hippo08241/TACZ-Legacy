@@ -182,6 +182,13 @@ public class Animations {
                 }
                 animation.setSoundChannel(soundChannel);
             }
+            // 将粒子数据转移到 ObjectAnimation 中，空的 particle_effects 同样忽略
+            ParticleEffectKeyframes particleEffects = bedrockAnimation.getParticleEffects();
+            if (particleEffects != null && !particleEffects.getKeyframes().isEmpty()) {
+                animation.setParticleChannel(new ObjectAnimationParticleChannel(
+                        particleEffects.getKeyframes().keySet().toDoubleArray(),
+                        particleEffects.getKeyframes().values().toArray(new ParticleEffectData[0])));
+            }
             result.add(animation);
         }
         return result;

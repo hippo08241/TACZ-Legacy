@@ -26,6 +26,8 @@ public class ObjectAnimationRunner {
     private ObjectAnimationRunner transitionTo;
     private long transitionProgressNs;
 
+    private final List<ParticleEffectData> pendingParticles = new ArrayList<>();
+
     public ObjectAnimationRunner(@Nonnull ObjectAnimation animation) {
         this.animation = Objects.requireNonNull(animation);
     }
@@ -260,6 +262,7 @@ public class ObjectAnimationRunner {
             if (soundChannel != null && Minecraft.getMinecraft().player != null) {
                 soundChannel.playSound(fromTimeNs / 1e9, progressNs / 1e9, Minecraft.getMinecraft().player, 16, 1, 1);
             }
+            collectParticles(fromTimeNs);
         }
     }
 
@@ -272,6 +275,20 @@ public class ObjectAnimationRunner {
         if (soundChannel != null && Minecraft.getMinecraft().player != null) {
             soundChannel.playSound(fromTimeNs / 1e9, progressNs / 1e9, Minecraft.getMinecraft().player, 16, 1, 1);
         }
+        collectParticles(fromTimeNs);
+    }
+
+    private void collectParticles(long fromTimeNs) {
+        ObjectAnimationParticleChannel particleChannel = animation.getParticleChannel();
+        if (particleChannel != null) {
+            particleChannel.collectParticles(fromTimeNs / 1e9, progressNs / 1e9, pendingParticles);
+        }
+    }
+
+    /** 把动画经过的粒子请求移到 sink */
+    void drainParticles(List<ParticleEffectData> sink) {
+        sink.addAll(pendingParticles);
+        pendingParticles.clear();
     }
 
     public boolean isRunning() {

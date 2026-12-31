@@ -20,6 +20,7 @@ import com.tacz.legacy.client.model.bedrock.BedrockPart
 import com.tacz.legacy.client.model.functional.BeamRenderer
 import com.tacz.legacy.client.model.functional.MuzzleFlashRender
 import com.tacz.legacy.client.model.functional.ShellRender
+import com.tacz.legacy.client.particle.MuzzleParticleManager
 import com.tacz.legacy.integration.lumenized.TACZBloomBridge
 import com.tacz.legacy.client.resource.GunDisplayInstance
 import com.tacz.legacy.client.resource.pojo.display.gun.AdsPath
@@ -144,7 +145,7 @@ internal object FirstPersonRenderGunEvent {
         shootTimeStamp = GunTime.nowMillis()
         MuzzleFlashRender.onShoot()
         // renew 枪口粒子：第一人称入队；第三人称视角下由第三人称持枪渲染消费
-        com.tacz.legacy.client.particle.MuzzleParticleManager.onShoot(stack)
+        MuzzleParticleManager.onShoot(stack)
         com.tacz.legacy.client.particle.ThirdPersonMuzzleParticleManager.onShoot(shooter, stack)
     }
 
@@ -445,6 +446,8 @@ internal object FirstPersonRenderGunEvent {
                 sm.trigger(GunAnimationConstant.INPUT_DRAW)
             }
             sm.update()
+            // 动画 particle_effects 触发的粒子，画完枪以后绑定到枪口
+            MuzzleParticleManager.onAnimationParticles(sm.animationController.consumePendingParticles())
         }
 
         val refitScreenOpeningProgress = refitOpeningDynamics.update(RefitTransform.getOpeningProgress())
@@ -559,7 +562,7 @@ internal object FirstPersonRenderGunEvent {
                     // renew 开火瞬间提亮第一人称枪模的方块光（上游 getFirstPersonModelLight）
                     val previousLightX = OpenGlHelper.lastBrightnessX
                     val previousLightY = OpenGlHelper.lastBrightnessY
-                    val boostedBlock = com.tacz.legacy.client.particle.MuzzleParticleManager.firstPersonBlockLight(
+                    val boostedBlock = MuzzleParticleManager.firstPersonBlockLight(
                         prepared.displayId, (previousLightX / 16f).toInt().coerceIn(0, 15),
                     )
                     val lightBoosted = boostedBlock * 16f > previousLightX

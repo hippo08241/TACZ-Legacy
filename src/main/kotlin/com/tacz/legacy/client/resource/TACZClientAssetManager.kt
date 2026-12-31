@@ -20,6 +20,7 @@ import com.tacz.legacy.client.resource.gltf.GltfAnimationData
 import com.tacz.legacy.client.resource.gltf.GltfAnimationParser
 import com.tacz.legacy.client.resource.pojo.animation.bedrock.AnimationKeyframes
 import com.tacz.legacy.client.resource.pojo.animation.bedrock.BedrockAnimationFile
+import com.tacz.legacy.client.resource.pojo.animation.bedrock.ParticleEffectKeyframes
 import com.tacz.legacy.client.resource.pojo.animation.bedrock.SoundEffectKeyframes
 import com.tacz.legacy.client.resource.pojo.display.ammo.AmmoDisplay
 import com.tacz.legacy.client.resource.pojo.display.attachment.AttachmentDisplay
@@ -32,6 +33,7 @@ import com.tacz.legacy.client.resource.pojo.model.BedrockModelPOJO
 import com.tacz.legacy.client.resource.pojo.model.BedrockVersion
 import com.tacz.legacy.client.resource.pojo.model.CubesItem
 import com.tacz.legacy.client.resource.serialize.AnimationKeyframesSerializer
+import com.tacz.legacy.client.resource.serialize.ParticleEffectKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.SoundEffectKeyframesSerializer
 import com.tacz.legacy.client.resource.serialize.Vector3fSerializer
 import com.tacz.legacy.common.item.AttachmentVariants
@@ -94,6 +96,7 @@ internal object TACZClientAssetManager {
     private val ANIMATION_GSON = GsonBuilder()
         .registerTypeAdapter(AnimationKeyframes::class.java, AnimationKeyframesSerializer())
         .registerTypeAdapter(SoundEffectKeyframes::class.java, SoundEffectKeyframesSerializer())
+        .registerTypeAdapter(ParticleEffectKeyframes::class.java, ParticleEffectKeyframesSerializer())
         .create()
 
     /** Parsed gun display data keyed by display ResourceLocation. */

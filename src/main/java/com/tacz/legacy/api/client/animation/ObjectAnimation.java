@@ -12,6 +12,8 @@ public class ObjectAnimation {
     private final Map<String, List<ObjectAnimationChannel>> channels = new HashMap<>();
     @Nullable
     private ObjectAnimationSoundChannel soundChannel;
+    @Nullable
+    private ObjectAnimationParticleChannel particleChannel;
     public @Nonnull PlayType playType = PlayType.PLAY_ONCE_HOLD;
     private float maxEndTimeS = 0f;
 
@@ -39,6 +41,7 @@ public class ObjectAnimation {
         if (source.soundChannel != null) {
             this.soundChannel = new ObjectAnimationSoundChannel(source.soundChannel.content);
         }
+        this.particleChannel = source.particleChannel;
     }
 
     protected void addChannel(ObjectAnimationChannel channel) {
@@ -59,6 +62,18 @@ public class ObjectAnimation {
             maxEndTimeS = (float) soundChannel.getEndTimeS();
         }
         this.soundChannel = soundChannel;
+    }
+
+    protected void setParticleChannel(@Nonnull ObjectAnimationParticleChannel particleChannel) {
+        if (particleChannel.getEndTimeS() > maxEndTimeS) {
+            maxEndTimeS = (float) particleChannel.getEndTimeS();
+        }
+        this.particleChannel = particleChannel;
+    }
+
+    @Nullable
+    public ObjectAnimationParticleChannel getParticleChannel() {
+        return particleChannel;
     }
 
     public Map<String, List<ObjectAnimationChannel>> getChannels() {
