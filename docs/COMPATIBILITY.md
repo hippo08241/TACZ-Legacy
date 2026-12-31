@@ -3,7 +3,7 @@
 배포 jar를 실제 포지 1.12.2-14.23.5.2860(자바 8) 또는 Cleanroom(자바 25) 클라이언트에서 다른 모드와 함께 실행해 확인한 기록이다.
 **다른 모드의 파일은 고치지 않는다.** TACZ 쪽에서 할 수 있는 처리만 한다. 다른 모드 사이의 문제와 상대 모드의 사전(oreDict) 누락은 고치지 않는다.
 
-마지막 확인: 2026-12-29. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
+마지막 확인: 2026-12-31. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
 2026-12-30에 총 모델 그리기를 디스플레이 리스트로 바꾸면서 VintageHorizons를 뺀 렌더링 모드 전부(셰이더 포함)와 아래의 "한꺼번에 설치한 상태"를 다시 확인했다.
 
 ## 확인한 버전
@@ -60,10 +60,31 @@
 Celeritas, Lumenized, JEI, Mouse Tweaks, VintageFix, StellarCore, Alfheim, Universal Tweaks, Fluidlogged API, Friendly Chests, Sound Physics Remixin,
 Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 같은 장면으로 확인했다.
 
+### 서버
+
+| 서버 | 확인한 버전 | 결과 | 맞춤 처리 |
+|---|---|---|---|
+| Mohist | 1.12.2 build 389 (Forge 14.23.5.2864) | 정상. 볼트액션 연사, 아래 총기 팩의 제작법 전부 | `integration/hybridserver` |
+
+CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지지만 실행해 보지는 않았다.
+
+### 총기 팩 (1.20.1용, 고치지 않은 zip)
+
+모든 총을 한 번씩 들어 보고, 순정 포지 서버와 Mohist에서 제작법을 전부 실제 재료로 만들어 보았다. 팩은 이 저장소에 넣지 않는다.
+
+| 팩 | 확인한 버전 | 제작대 제작법 | 작업대 제작법 |
+|---|---|---|---|
+| Applied Armorer (Koei) | 1.1.4.1 | 66 / 67 (남은 하나는 결과물이 팩에 없음) | 1 |
+| Create Armorer (Koei) | 1.2.0.2 | 36 / 36 | 1 |
+| Cyber Armorer (Koei) | 1.1.5 | 68 / 68 | 5 |
+| EMX Arms | CurseForge 파일 6519193 | 113 / 113 | 2 |
+| PGP Perseus | CurseForge 파일 7352659 | 76 / 76 | 6 |
+| TRIS-dyna | 1.1.5 | 46 / 46 | 1 |
+
 ### 백포트 (대체 재료 대신 원본 아이템 사용)
 
 1.12에 없는 제작 재료는 평소 다른 아이템으로 대신한다(구리 → 레드스톤 블록, 네더라이트 → 위더 스켈레톤 머리, 자수정 → 네더 석영,
-버섯불 → 바다 랜턴, 우는 흑요석 → 흑요석). 아래 모드가 원본 아이템을 추가하면 그 아이템을 쓰고, 실제로 제작되는 것까지 확인했다.
+버섯불 → 바다 랜턴, 우는 흑요석 → 흑요석. 다른 팩에만 나오는 재료는 [`DIFFERENCES.md`](DIFFERENCES.md)). 아래 모드가 원본 아이템을 추가하면 그 아이템을 쓰고, 실제로 제작되는 것까지 확인했다.
 처리는 `ModernMaterials` 한 곳에 있다. 광물 사전에 이름이 있으면 그 이름으로, 없으면 아이템 ID로 찾는다.
 
 | 모드 | 확인한 버전 |
@@ -90,6 +111,8 @@ Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 
 - **JEI**: 창이 작으면 아이템 목록이 제작대 오른쪽을 덮었다. 제작대와 총기 팩 탭이 차지한 자리를 알려 준다(`JeiGuiAreas`).
 - **Mouse Tweaks**: 탄약통을 든 오른쪽 클릭이 먹지 않았다. 탄약통을 들고 있는 동안에는 바닐라 클릭으로 처리하게 한다.
 - **Worse Hurt Timer**: 공격자마다 무적시간을 따로 두어 연사와 산탄 피해가 거의 사라졌다(미니건 320 → 16). TACZ 총알 피해를 그 모드의 예외 목록에 넣는다.
+- **Mohist, CatServer 등 Forge + Spigot 서버**: 볼트액션 총의 노리쇠를 늦게 당기고, 한 발로 총성이 두 번 났다. 이런 서버는 NBT만 바뀐 아이템을 20틱마다
+  한 번만 비교해서 약실이 비었다는 상태가 최대 1초 늦게 도착한다(Spigot 설정 `item-dirty-ticks`). 손에 든 총이 바뀌면 같은 틱에 보낸다(`HybridServerCompat`).
 - **Better Combat Rebirth**: 가까운 적에게 총이 나가지 않고 주먹질을 했고, 조준할 때 왼손 무기로 공격했으며, 총 조준점 위에 십자선이 겹쳤다.
 - **Immersive Combat**: 총을 쏘면서 주먹질도 같이 했고, 조준할 때 왼손 무기로 두 번 공격했다. 두 모드 모두 총을 들고 있으면 클릭을 넘기게 한다.
 

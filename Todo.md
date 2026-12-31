@@ -64,6 +64,10 @@
 - [x] CraftTweaker 호환성 — `mods.tacz.GunSmithTable`로 제작대 레시피 추가/제거 (README 참고)
 - [x] GroovyScript 호환성 — `mods.tacz.gun_smith_table`로 제작대 레시피 추가/제거, `/gs reload` 지원 (README 참고)
 
+- [x] 다른 총기 팩의 제작법: 탄약과 총을 재료로 쓰는 형식, 1.13에서 바뀐 아이템 이름, 팩에 든 작업대 제작법
+- [x] 총기 팩 확인 명령어 `/tacz packs`, `/tacz issues`
+- [x] Mohist 같은 Spigot 계열 서버에서 총 상태가 늦게 오는 문제 처리
+
 ### 원작 대비 플레이 체감 차이
 
 원작 소스와 비교해 플레이어가 직접 느끼는 차이를 우선순위 순으로 정리했다.

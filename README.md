@@ -19,6 +19,7 @@
 
 - 확인한 버전은 [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)에 있습니다.
 - 총기 팩은 게임 폴더의 `tacz` 폴더에 zip 그대로, 또는 폴더로 풀어서 넣습니다. 게임 중에 넣었다면 `/tacz reload`로 다시 읽습니다.
+  `/tacz packs`는 불러온 팩을, `/tacz issues`는 읽지 못한 파일과 이유를 보여 줍니다.
 - 설정은 게임 안에서 Alt+T로 엽니다. 엎드리기(C)는 Aqua Acrobatics가 있어야 합니다.
 
 ---
@@ -69,6 +70,7 @@ table.removeAll()
 | Mouse Tweaks (정식, Unofficial) | 탄약통 오른쪽 클릭이 겹쳐 처리되지 않게 함 |
 | Better Combat Rebirth / Immersive Combat | 총을 들면 근접 공격 대신 사격과 조준이 되게 함 |
 | Worse Hurt Timer | 연사와 산탄의 피해가 사라지지 않게 함 |
+| Mohist / CatServer (서버) | 손에 든 총의 상태를 늦지 않게 보냄 |
 | 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 제작 재료로 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | GregTech CEu / Lumenized | 발광 효과 |
@@ -106,6 +108,7 @@ Gradle 실행에는 자바 17이 필요합니다. 컴파일에 쓰는 자바 8�
 - **코드**: [GNU GPL 3.0](LICENSE)
   - 원작 TACZ: `286799714`, `TartaricAcid`, `F1zeiL`, `xjqsh`, `ClumsyAlien`
   - 1.12.2 포트: [KasumiNova/TACZ-Legacy](https://github.com/KasumiNova/TACZ-Legacy), Hippo0824
+  - Spigot 계열 서버에서 손에 든 총을 보내는 방식은 [Timeless and Classics Zero Legacy](https://github.com/Vendetta1871/Timeless-and-Classics-Zero-Legacy)(GPL 3.0)를 참고
 - **에셋**: [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ko), 저작자 TACZ Dev Team (아트: `NekoCrane`, `Receke`, `Pos_2333`)
   - 비영리로만 쓸 수 있고, 고친 에셋은 배포할 수 없습니다. 자세한 내용은 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)를 보세요.
 - **내장 라이브러리**: [PlayerAnimator](https://github.com/KosmX/minecraftPlayerAnimator)의 anim-core, [MIT](LICENSE-PLAYERANIMATOR.txt), 저작자 KosmX
