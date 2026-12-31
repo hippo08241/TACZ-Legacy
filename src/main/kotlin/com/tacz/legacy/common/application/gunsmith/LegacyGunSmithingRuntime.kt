@@ -10,6 +10,8 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.crafting.PackIngredients
+import com.tacz.legacy.common.crafting.PackRecipes
 import com.tacz.legacy.common.item.LegacyBlockItem
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.VirtualOemAttachment
@@ -22,9 +24,6 @@ import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
 import com.tacz.legacy.common.resource.TACZWorkbenchTabDefinition
 import net.minecraft.entity.item.EntityItem
 import net.minecraft.entity.player.EntityPlayer
-import net.minecraft.init.Blocks
-import net.minecraft.init.Items
-import net.minecraft.item.Item
 import net.minecraft.item.ItemStack
 import net.minecraft.item.crafting.Ingredient
 import net.minecraft.nbt.JsonToNBT
@@ -34,7 +33,6 @@ import net.minecraft.util.JsonUtils
 import net.minecraft.util.ResourceLocation
 import net.minecraftforge.common.crafting.CraftingHelper
 import net.minecraftforge.common.crafting.JsonContext
-import net.minecraftforge.oredict.OreDictionary
 import net.minecraftforge.fml.common.registry.ForgeRegistries
 import java.util.Locale
 
@@ -62,17 +60,10 @@ internal data class LegacyGunSmithTab(
 )
 
 internal object LegacyGunSmithingRuntime {
-    /** 名字不能按规则换算成矿物词典名的标签 */
-    private val VANILLA_TAG_ORES: Map<String, String> = mapOf(
-        "minecraft:logs" to "logWood",
-        "minecraft:planks" to "plankWood",
-        "minecraft:wool" to "blockWool",
-        "forge:rods/wooden" to "stickWood",
-    )
-
     private var cachedSnapshot: TACZRuntimeSnapshot? = null
     private var cachedRecipes: Map<ResourceLocation, LegacyGunSmithRecipe> = emptyMap()
 
+    private var cachedProblems: Map<ResourceLocation, String> = emptyMap()
     private var cachedScriptRevision: Int = -1
 
     fun recipes(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, LegacyGunSmithRecipe> {
@@ -81,13 +72,22 @@ internal object LegacyGunSmithingRuntime {
             if (cachedSnapshot !== snapshot || cachedScriptRevision != scriptRevision) {
                 cachedSnapshot = snapshot
                 cachedScriptRevision = scriptRevision
+                val problems = LinkedHashMap<ResourceLocation, String>()
                 val packRecipes = snapshot.recipes.values.asSequence()
-                    .mapNotNull { parseRecipe(it, snapshot) }
+                    .filter(PackRecipes::isGunSmith)
+                    .mapNotNull { parseRecipe(it, snapshot, problems) }
                     .associateBy(LegacyGunSmithRecipe::id)
                 cachedRecipes = GunSmithScriptRecipes.apply(packRecipes, snapshot)
+                cachedProblems = problems
             }
             return cachedRecipes
         }
+    }
+
+    /** 读不了的配方，以及缺少材料而做不出来的配方 */
+    fun problems(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, String> = synchronized(this) {
+        recipes(snapshot)
+        cachedProblems
     }
 
     /** 没有指定分类的脚本配方：按结果物品的类型归类（与枪包配方的默认分组规则一致） */
@@ -252,19 +252,31 @@ internal object LegacyGunSmithingRuntime {
         return TACZGunPackPresentation.localizedText(snapshot, key) ?: recipe.sourceNamespace
     }
 
-    private fun parseRecipe(definition: TACZRecipeDefinition, snapshot: TACZRuntimeSnapshot): LegacyGunSmithRecipe? {
+    private fun parseRecipe(
+        definition: TACZRecipeDefinition,
+        snapshot: TACZRuntimeSnapshot,
+        problems: MutableMap<ResourceLocation, String>,
+    ): LegacyGunSmithRecipe? {
         val root = definition.raw
-        val resultObject = root.getAsJsonObject("result") ?: return null
         val context = JsonContext(definition.id.namespace)
-        return runCatching {
+        return try {
+            if (!PackRecipes.conditionsMet(root)) {
+                return null
+            }
+            val resultObject = JsonUtils.getJsonObject(root, "result")
             val result = buildResultStack(resultObject, context, snapshot)
             if (result.isEmpty) {
                 // 上游把产物不存在的配方归到隐藏的分类，任何工作台都看不到
+                problems[definition.id] = "Unknown result ${resultObject.get("id")}"
                 return null
             }
-            val materials = root.getAsJsonArray("materials")
-                ?.mapNotNull { materialElement -> parseMaterial(materialElement, context) }
-                .orEmpty()
+            val materials = root.getAsJsonArray("materials")?.mapNotNull { materialElement ->
+                parseMaterial(materialElement, context)?.also { material ->
+                    if (material.ingredient === Ingredient.EMPTY) {
+                        problems[definition.id] = "No item for ingredient $materialElement"
+                    }
+                }
+            }.orEmpty()
             LegacyGunSmithRecipe(
                 id = definition.id,
                 group = resolveResultGroup(resultObject, result, snapshot),
@@ -272,9 +284,11 @@ internal object LegacyGunSmithingRuntime {
                 materials = materials,
                 sourceNamespace = definition.id.namespace,
             )
-        }.onFailure { throwable ->
-            TACZLegacy.logger.warn("Failed to parse gunsmith recipe {}", definition.id, throwable)
-        }.getOrNull()
+        } catch (exception: Exception) {
+            problems[definition.id] = exception.message ?: exception.toString()
+            TACZLegacy.logger.warn("Failed to parse gunsmith recipe {}: {}", definition.id, exception.message)
+            null
+        }
     }
 
     private fun parseMaterial(element: JsonElement, context: JsonContext): LegacyGunSmithIngredient? {
@@ -283,99 +297,9 @@ internal object LegacyGunSmithingRuntime {
         }
         val obj = element.asJsonObject
         val itemElement = obj.get("item") ?: return null
-        val ingredient = parseIngredient(itemElement, context)
+        val ingredient = PackIngredients.parse(itemElement, context)
         val count = JsonUtils.getInt(obj, "count", 1).coerceAtLeast(1)
         return LegacyGunSmithIngredient(ingredient = ingredient, count = count)
-    }
-
-    internal fun parseIngredient(element: JsonElement, context: JsonContext): Ingredient {
-        if (element.isJsonArray) {
-            // Kotlin 里写 .matchingStacks 会读到 Ingredient 的字段，矿物词典材料的字段是空的，必须调用 getter
-            val merged = element.asJsonArray.flatMap { child -> parseIngredient(child, context).getMatchingStacks().map(ItemStack::copy) }
-            return if (merged.isEmpty()) Ingredient.EMPTY else Ingredient.fromStacks(*merged.toTypedArray())
-        }
-        if (!element.isJsonObject) {
-            return CraftingHelper.getIngredient(element, context)
-        }
-        val obj = element.asJsonObject
-        if (obj.has("tag")) {
-            val tagId = JsonUtils.getString(obj, "tag")
-            return ingredientFromTag(tagId)
-        }
-        if (obj.has("item")) {
-            ModernMaterials.forMissingItem(ResourceLocation(JsonUtils.getString(obj, "item"))).takeIf { it.isNotEmpty() }
-                ?.let { return Ingredient.fromStacks(*it.toTypedArray()) }
-        }
-        return CraftingHelper.getIngredient(obj, context)
-    }
-
-    private fun ingredientFromTag(tagId: String): Ingredient {
-        val stacks = resolveTagStacks(tagId)
-        return if (stacks.isEmpty()) Ingredient.EMPTY else Ingredient.fromStacks(*stacks.toTypedArray())
-    }
-
-    private fun resolveTagStacks(tagId: String): List<ItemStack> {
-        val oreName = oreDictionaryName(tagId)
-        if (oreName != null) {
-            val ores = OreDictionary.getOres(oreName)
-            if (!ores.isEmpty()) {
-                return ores.map(ItemStack::copy)
-            }
-        }
-        val hardcoded = when (tagId) {
-            "forge:glass" -> listOf(
-                ItemStack(Item.getItemFromBlock(Blocks.GLASS)),
-                ItemStack(Item.getItemFromBlock(Blocks.STAINED_GLASS), 1, OreDictionary.WILDCARD_VALUE),
-            )
-            "forge:gunpowder" -> listOf(ItemStack(Items.GUNPOWDER))
-            "forge:leather" -> listOf(ItemStack(Items.LEATHER))
-            "forge:rods/blaze" -> listOf(ItemStack(Items.BLAZE_ROD))
-            "minecraft:logs" -> listOf(
-                ItemStack(Item.getItemFromBlock(Blocks.LOG), 1, OreDictionary.WILDCARD_VALUE),
-                ItemStack(Item.getItemFromBlock(Blocks.LOG2), 1, OreDictionary.WILDCARD_VALUE),
-            )
-            "minecraft:planks" -> listOf(ItemStack(Item.getItemFromBlock(Blocks.PLANKS), 1, OreDictionary.WILDCARD_VALUE))
-            "minecraft:wool" -> listOf(ItemStack(Item.getItemFromBlock(Blocks.WOOL), 1, OreDictionary.WILDCARD_VALUE))
-            "forge:rods/wooden" -> listOf(ItemStack(Items.STICK))
-            "forge:dusts/redstone" -> listOf(ItemStack(Items.REDSTONE))
-            "forge:dusts/glowstone" -> listOf(ItemStack(Items.GLOWSTONE_DUST))
-            "forge:gems/diamond" -> listOf(ItemStack(Items.DIAMOND))
-            "forge:gems/quartz" -> listOf(ItemStack(Items.QUARTZ))
-            "forge:gems/lapis" -> listOf(ItemStack(Items.DYE, 1, 4))
-            "forge:ingots/iron" -> listOf(ItemStack(Items.IRON_INGOT))
-            "forge:ingots/gold" -> listOf(ItemStack(Items.GOLD_INGOT))
-            else -> emptyList()
-        }
-        if (hardcoded.isNotEmpty()) {
-            return hardcoded
-        }
-        return ModernMaterials.forTag(tagId)
-    }
-
-    private fun oreDictionaryName(tagId: String): String? {
-        VANILLA_TAG_ORES[tagId]?.let { return it }
-        if (!tagId.startsWith("forge:")) {
-            return null
-        }
-        val path = tagId.removePrefix("forge:")
-        if ('/' !in path) {
-            return when (path) {
-                "glass" -> "blockGlass"
-                "gunpowder" -> "gunpowder"
-                "leather" -> "leather"
-                else -> path
-            }
-        }
-        val prefix = path.substringBefore('/')
-        val material = path.substringAfter('/').split('/', '_', '-')
-            .filter(String::isNotBlank)
-            .joinToString(separator = "") { segment -> segment.replaceFirstChar { it.titlecase(Locale.ROOT) } }
-        val singular = when {
-            prefix.endsWith("ies") -> prefix.dropLast(3) + "y"
-            prefix.endsWith('s') -> prefix.dropLast(1)
-            else -> prefix
-        }
-        return singular + material
     }
 
     /** 配方要产出的枪械或配件不在任何枪包里时返回空 */
@@ -385,7 +309,7 @@ internal object LegacyGunSmithingRuntime {
             "gun" -> if (contextualId(context, result, "id") in snapshot.guns) buildGunResult(result, context) else ItemStack.EMPTY
             "ammo" -> buildAmmoResult(result, context)
             "attachment" -> if (contextualId(context, result, "id") in snapshot.attachments) buildAttachmentResult(result, context) else ItemStack.EMPTY
-            "custom" -> CraftingHelper.getItemStack(JsonUtils.getJsonObject(result, "item"), context)
+            "custom" -> PackIngredients.result(JsonUtils.getJsonObject(result, "item"), context)
             else -> throw IllegalArgumentException("Unsupported gunsmith result type: $type")
         }
         if (!stack.isEmpty) {

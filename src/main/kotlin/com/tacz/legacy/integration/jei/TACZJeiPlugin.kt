@@ -2,6 +2,7 @@ package com.tacz.legacy.integration.jei
 
 import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
+import com.tacz.legacy.common.crafting.PackRecipes
 import com.tacz.legacy.common.item.LegacyBlockItem
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
@@ -13,6 +14,7 @@ import mezz.jei.api.ISubtypeRegistry
 import mezz.jei.api.JEIPlugin
 import mezz.jei.api.recipe.IRecipeCategoryRegistration
 import mezz.jei.api.recipe.IStackHelper
+import mezz.jei.api.recipe.VanillaRecipeCategoryUid
 import net.minecraft.item.ItemStack
 
 /**
@@ -52,6 +54,7 @@ public class TACZJeiPlugin : IModPlugin {
     private lateinit var stackHelper: IStackHelper
     private var categories: List<GunSmithTableCategory> = emptyList()
     private val shownRecipes = HashMap<String, List<GunSmithRecipeWrapper>>()
+    private var shownCrafting: List<PackCraftingWrapper> = emptyList()
     private var queryCategories: List<QueryCategory> = emptyList()
 
     /** 各查询分类当前显示的页面；键是只含 ID 的查询数据 */
@@ -83,6 +86,7 @@ public class TACZJeiPlugin : IModPlugin {
                 category.uid,
             )
         }
+        shownCrafting = craftingWrappers().also { registry.addRecipes(it, VanillaRecipeCategoryUid.CRAFTING) }
         val queries = JeiQueryData.load(snapshot)
         queryCategories.forEach { category ->
             val wrappers = category.wrappers(queries)
@@ -101,6 +105,8 @@ public class TACZJeiPlugin : IModPlugin {
             shownRecipes[category.uid].orEmpty().forEach { registry.hideRecipe(it, category.uid) }
             shownRecipes[category.uid] = wrappers(category).onEach { registry.addRecipe(it, category.uid) }
         }
+        shownCrafting.forEach { registry.hideRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
+        shownCrafting = craftingWrappers().onEach { registry.addRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
         refreshQueries(registry)
     }
 
@@ -121,6 +127,8 @@ public class TACZJeiPlugin : IModPlugin {
     private fun wrappers(category: GunSmithTableCategory): List<GunSmithRecipeWrapper> =
         LegacyGunSmithingRuntime.visibleRecipes(category.blockId, null, emptySet(), "", ItemStack.EMPTY, false)
             .map { GunSmithRecipeWrapper(it, stackHelper) }
+
+    private fun craftingWrappers(): List<PackCraftingWrapper> = PackRecipes.crafting().recipes.map { PackCraftingWrapper.of(it, stackHelper) }
 
     private fun ammoBoxSubtype(stack: ItemStack): String {
         val item = LegacyItems.AMMO_BOX

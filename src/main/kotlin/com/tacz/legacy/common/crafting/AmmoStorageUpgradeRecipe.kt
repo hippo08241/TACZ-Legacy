@@ -32,7 +32,7 @@ internal class AmmoStorageUpgradeRecipe(from: Item, material: String, to: Item) 
     }
 }
 
-/** 代码注册的特殊配方（储存箱升级、洞洞板染色） */
+/** 代码注册的特殊配方（储存箱升级、洞洞板染色、枪包自带的工作台配方） */
 internal object AmmoStorageRecipeRegisterer {
     @SubscribeEvent
     fun onRegisterRecipes(event: RegistryEvent.Register<IRecipe>) {
@@ -45,5 +45,6 @@ internal object AmmoStorageRecipeRegisterer {
                 .setRegistryName(ResourceLocation(TACZLegacy.MOD_ID, "ammo_storage_diamond")),
         )
         event.registry.register(DyeableItemRecipe())
+        event.registry.register(PackCraftingDispatcher().setRegistryName(ResourceLocation(TACZLegacy.MOD_ID, "gun_pack_crafting")))
     }
 }

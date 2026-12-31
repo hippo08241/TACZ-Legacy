@@ -3,6 +3,7 @@ package com.tacz.legacy.harness.client.compat
 import com.google.gson.JsonObject
 import com.tacz.legacy.harness.client.compat.CompatSuite.Action
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
+import com.tacz.legacy.common.crafting.PackIngredients
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.item.crafting.CraftingManager
@@ -29,7 +30,7 @@ internal object MaterialScene {
 
     private fun check(player: EntityPlayerMP) {
         MATERIALS.forEach { (kind, id, word) ->
-            val ingredient = LegacyGunSmithingRuntime.parseIngredient(JsonObject().apply { addProperty(kind, id) }, JsonContext("tacz"))
+            val ingredient = PackIngredients.parse(JsonObject().apply { addProperty(kind, id) }, JsonContext("tacz"))
             val stacks = ingredient.getMatchingStacks()
             CompatSuite.log("MATERIAL $id -> ${stacks.joinToString { describe(it) }.ifEmpty { "NOTHING" }}")
             candidates(word).forEach { stack ->
