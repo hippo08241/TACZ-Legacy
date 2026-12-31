@@ -2,16 +2,20 @@ package com.tacz.legacy.common.entity
 
 import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.KnockBackModifier
 import com.tacz.legacy.api.event.AmmoHitBlockEvent
 import com.tacz.legacy.api.event.EntityHurtByGunEvent
 import com.tacz.legacy.api.event.GunDamageSourcePart
 import com.tacz.legacy.api.event.EntityKillByGunEvent
+import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.client.particle.LegacyBulletClientEffects
 import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.resource.BulletCombatData
 import com.tacz.legacy.common.resource.DistanceDamagePoint
+import com.tacz.legacy.common.resource.GunPropertyCache
+import com.tacz.legacy.common.entity.shooter.GunPropertyScripts
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.registry.LegacySoundEvents
@@ -234,34 +238,49 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
 
     /**
      * 用开火模式与已装配件修正后的数值覆盖子弹参数，与上游 EntityKineticBullet 构造器读取 AttachmentCacheProperty 一致：
-     * 伤害表、有效射程、穿甲、爆头、击退、穿透、点燃、爆炸。
+     * 伤害表、有效射程、穿甲、爆头、击退、穿透、点燃、爆炸。每一项都先交给枪械脚本的 modify_property 修改。
      */
-    internal fun applyGunProperties(props: com.tacz.legacy.common.resource.GunPropertyCache) {
-        this.armorIgnore = props.armorIgnore.coerceIn(0.0f, 1.0f)
-        this.headShotMultiplier = max(props.headShotMultiplier, 0.0f)
-        this.knockback = max(props.knockback, 0.0f)
-        this.pierce = props.pierce.coerceAtLeast(1)
-        this.igniteEntity = props.igniteEntity
-        this.igniteBlock = props.igniteBlock
+    internal fun applyGunProperties(props: GunPropertyCache, bulletData: BulletCombatData) {
+        this.armorIgnore = modifyProperty(GunPropertyScripts.ARMOR_IGNORE, props.armorIgnore).coerceIn(0.0f, 1.0f)
+        this.headShotMultiplier = max(modifyProperty(GunPropertyScripts.HEAD_SHOT, props.headShotMultiplier), 0.0f)
+        this.knockback = max(modifyProperty(GunPropertyScripts.KNOCKBACK, props.knockback), 0.0f)
+        this.lifespan = BulletCombatData.lifeTicks(modifyProperty(GunPropertyScripts.BULLET_LIFE, bulletData.lifeSecond))
+        this.bulletGravity = max(modifyProperty(GunPropertyScripts.BULLET_GRAVITY, bulletData.gravity), 0.0f)
+        this.friction = max(modifyProperty(GunPropertyScripts.BULLET_FRICTION, bulletData.friction), 0.0f)
+        this.igniteEntity = modifyProperty(GunPropertyScripts.IGNITE_ENTITY, props.igniteEntity)
+        this.igniteEntityTime = modifyProperty(GunPropertyScripts.IGNITE_ENTITY_TIME, bulletData.igniteEntityTime).coerceAtLeast(0)
+        this.igniteBlock = modifyProperty(GunPropertyScripts.IGNITE_BLOCK, props.igniteBlock)
+        val effectiveRange = modifyProperty(GunPropertyScripts.EFFECTIVE_RANGE, props.effectiveRange)
+        this.pierce = modifyProperty(GunPropertyScripts.PIERCE, props.pierce).coerceAtLeast(1)
         // 上游 getDamage：与第一档距离相同的档位使用（被配件修改过的）有效射程
         val firstDistance = props.damage.firstOrNull()?.distance
         this.damageAdjust.clear()
         props.damage.forEach { point ->
-            val distance = if (point.distance == firstDistance) props.effectiveRange else point.distance
+            val distance = if (point.distance == firstDistance) effectiveRange else point.distance
             this.damageAdjust += DistanceDamagePoint(distance, point.damage)
         }
         this.damageScaled = true
-        val explosion = props.explosion
-        if (explosion != null) {
-            this.hasExplosion = true
-            this.explosionRadius = explosion.radius.coerceAtLeast(0.0f)
-            this.explosionDamage = (explosion.damage * LegacyConfigManager.server.damageBaseMultiplier.toFloat()).coerceAtLeast(0.0f)
-            this.explosionKnockback = explosion.knockback
-            this.explosionDestroyBlock = explosion.destroyBlock
-            this.explosionDelayTicks = delayTicks(explosion.delay)
-        } else {
-            this.hasExplosion = false
+        val explosion = props.explosionValues
+        this.hasExplosion = modifyProperty(GunPropertyScripts.EXPLODE_ENABLED, explosion.explode)
+        if (hasExplosion) {
+            val damage = modifyProperty(GunPropertyScripts.EXPLOSION_DAMAGE, explosion.damage)
+            this.explosionRadius = modifyProperty(GunPropertyScripts.EXPLOSION_RADIUS, explosion.radius).coerceAtLeast(0.0f)
+            this.explosionDamage = (damage * LegacyConfigManager.server.damageBaseMultiplier.toFloat()).coerceAtLeast(0.0f)
+            this.explosionKnockback = modifyProperty(GunPropertyScripts.EXPLOSION_KNOCKBACK, explosion.knockback)
+            this.explosionDelayTicks = delayTicks(modifyProperty(GunPropertyScripts.EXPLOSION_DELAY, explosion.delay))
+            this.explosionDestroyBlock = modifyProperty(GunPropertyScripts.EXPLOSION_DESTROYS_BLOCK, explosion.destroyBlock)
         }
+    }
+
+    /** 上游 modifyProperty：射手手里还是发射这颗子弹的那种枪时，由枪械脚本修改数值 */
+    private fun <T : Any> modifyProperty(id: String, original: T): T {
+        val shooter = thrower?.takeIf { !world.isRemote } ?: return original
+        val stack = shooter.heldItemMainhand
+        if ((stack.item as? IGun)?.getGunId(stack) != gunId) {
+            return original
+        }
+        val dataHolder = IGunOperator.fromLivingEntity(shooter)?.getDataHolder() ?: return original
+        return GunPropertyScripts.modify(dataHolder, stack, shooter, id, original)
     }
 
     /** 霰弹伤害分摊。与上游 applyShotgunDamageSpread 一致。 */
@@ -917,8 +936,9 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         val travelDistance = origin.distanceTo(hitPosition)
         if (damageScaled) {
             // 上游 getDamage：取第一档距离大于飞行距离的伤害；都不满足（表里没有写最大距离）时为 0
-            val point = damageAdjust.firstOrNull { travelDistance < it.distance } ?: return 0.0f
-            return (point.damage * damageModifier * shotDamageMultiplier).coerceAtLeast(0.0f)
+            val base = damageAdjust.firstOrNull { travelDistance < it.distance }?.damage ?: 0.0f
+            val modified = modifyProperty(GunPropertyScripts.DAMAGE, (base * damageModifier).coerceAtLeast(0.0f))
+            return (modified * shotDamageMultiplier).coerceAtLeast(0.0f)
         }
         val adjustedDamage = if (damageAdjust.isEmpty()) {
             damage

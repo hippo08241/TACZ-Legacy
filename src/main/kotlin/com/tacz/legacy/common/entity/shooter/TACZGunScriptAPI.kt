@@ -7,6 +7,8 @@ import com.tacz.legacy.api.event.GunFirePostEvent
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
+import com.tacz.legacy.api.util.LuaEntityAccessor
+import com.tacz.legacy.api.util.LuaNbtAccessor
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.item.ModernKineticGunItem
@@ -25,6 +27,7 @@ import net.minecraft.util.math.Vec3d
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
 import net.minecraftforge.items.CapabilityItemHandler
+import org.luaj.vm2.LuaError
 import org.luaj.vm2.LuaFunction
 import org.luaj.vm2.LuaTable
 import org.luaj.vm2.LuaValue
@@ -77,7 +80,7 @@ internal class TACZGunScriptAPI {
 
     /**
      * 执行一次完整的射击，与上游 ModernKineticGunScriptAPI.shootOnce 一致：
-     * 散布、枪声距离、弹速、弹丸数在扣扳机时按已装配件与开火模式（[GunPropertyCache]）算好，
+     * 散布、枪声距离、弹速、弹丸数在扣扳机时按已装配件与开火模式（[GunPropertyCache]）算好，再交给脚本的 modify_property 修改，
      * 连发的每一发再单独判定、扣弹、计热量、生成子弹。
      */
     fun shootOnce(consumeAmmo: Boolean) {
@@ -86,20 +89,29 @@ internal class TACZGunScriptAPI {
         val props = GunPropertyCache.of(itemStack, gun, gun.getGunId(itemStack), data) ?: return
 
         // 散布：当前姿态的散布 × 过热散布系数
-        val inaccuracy = TACZGunPropertyResolver.resolveInaccuracy(shooter, props, itemStack, gun, data)
+        val heatMax = if (data.hasHeatData) modifyProperty(GunPropertyScripts.MAX_HEAT, data.heatMax) else data.heatMax
+        val inaccuracy = modifyProperty(
+            GunPropertyScripts.INACCURACY, TACZGunPropertyResolver.resolveInaccuracy(shooter, props, itemStack, gun, data, heatMax),
+        ).coerceAtLeast(0f)
+        // 是否用消音音效由射手的客户端决定，所以脚本只能改距离
+        val soundDistance = modifyProperty(GunPropertyScripts.SOUND_DISTANCE, props.soundDistance)
         // 倍率在扣扳机时确定，连发的每一发都相同（上游 shootOnce）
         val damageMultiplier = shotDamageMultiplier
-        val processedSpeed = (props.processedSpeed() * projectileSpeedMultiplier).coerceAtLeast(0f)
-        val bulletAmount = TACZBulletSpreadResolver.resolveBulletAmount(itemStack, gun, data)
+        val ammoSpeed = modifyProperty(GunPropertyScripts.AMMO_SPEED, props.ammoSpeed)
+        val processedSpeed = (props.processedSpeed(ammoSpeed) * projectileSpeedMultiplier).coerceAtLeast(0f)
+        val bulletAmount = modifyProperty(GunPropertyScripts.BULLET_AMOUNT, TACZBulletSpreadResolver.resolveBulletAmount(itemStack, gun, data))
 
         val fireMode = gun.getFireMode(itemStack)
-        val cycles = if (fireMode == FireMode.BURST) data.burstCount.coerceAtLeast(1) else 1
-        val period = if (fireMode == FireMode.BURST) data.getBurstShootIntervalMs() else 1L
+        val cycles = modifyProperty(GunPropertyScripts.BURST_COUNT, if (fireMode == FireMode.BURST) data.burstCount.coerceAtLeast(1) else 1)
+        val period = modifyProperty(GunPropertyScripts.BURST_SHOOT_INTERVAL, if (fireMode == FireMode.BURST) data.getBurstShootIntervalMs() else 1L)
 
         BurstFireTaskScheduler.addCycleTask(BooleanSupplier {
-            performSingleFire(consumeAmmo, props, inaccuracy, processedSpeed, bulletAmount, damageMultiplier)
+            performSingleFire(consumeAmmo, props, inaccuracy, soundDistance, processedSpeed, bulletAmount, damageMultiplier)
         }, period, cycles)
     }
+
+    private fun <T : Any> modifyProperty(id: String, original: T): T =
+        GunPropertyScripts.modify(dataHolder, itemStack, shooter, id, original)
 
     /** 上游 applyRecoilPush：沿射击方向的反方向推动玩家（骑乘时不推动） */
     private fun applyRecoilPush(props: GunPropertyCache, bulletAmount: Int, pitch: Float, yaw: Float) {
@@ -121,6 +133,7 @@ internal class TACZGunScriptAPI {
         consumeAmmo: Boolean,
         props: GunPropertyCache,
         inaccuracy: Float,
+        soundDistance: Int,
         processedSpeed: Float,
         bulletAmount: Int,
         damageMultiplier: Float,
@@ -166,10 +179,10 @@ internal class TACZGunScriptAPI {
                 ?: DefaultAssets.DEFAULT_GUN_DISPLAY_ID
             val ammoId = data.ammoId ?: DefaultAssets.EMPTY_AMMO_ID
 
-            if (props.soundDistance > 0) {
+            if (soundDistance > 0) {
                 val soundKey = if (props.useSilenceSound) SoundManager.SILENCE_3P_SOUND else SoundManager.SHOOT_3P_SOUND
                 SoundManager.sendSoundToNearby(
-                    shooter, props.soundDistance, gunId, gunDisplayId, soundKey,
+                    shooter, soundDistance, gunId, gunDisplayId, soundKey,
                     0.8f, 0.9f + shooter.world.rand.nextFloat() * 0.125f,
                 )
             }
@@ -183,7 +196,7 @@ internal class TACZGunScriptAPI {
                 val bullet = EntityKineticBullet(
                     shooter.world, shooter, bulletData, gunId, gunDisplayId, ammoId, isTracer,
                 )
-                bullet.applyGunProperties(props)
+                bullet.applyGunProperties(props, bulletData)
                 bullet.applyShotgunDamageSpread(bulletAmount)
                 bullet.setShotDamageMultiplier(damageMultiplier)
                 TACZBulletSpreadResolver.applySpread(
@@ -570,6 +583,38 @@ internal class TACZGunScriptAPI {
     }
 
     // =====================================================================
+    // 其他数据
+    // =====================================================================
+
+    private val nbtAccessor: LuaNbtAccessor? by lazy { LuaNbtAccessor.from(itemStack) }
+    private val entityAccessor: LuaEntityAccessor by lazy { LuaEntityAccessor(shooter) }
+
+    /** 枪械物品的 NBT。除非要保存数据，不应该频繁调用 */
+    fun getNbt(): LuaNbtAccessor? = nbtAccessor
+
+    /** 给射手发消息、读取生命值等 */
+    fun getEntityUtil(): LuaEntityAccessor = entityAccessor
+
+    /** 按已装配件和开火模式算好的数值（上游 getCachedProperty）。结构复杂的项目（伤害表、散布等）上游没有定义行为，这里返回 nil */
+    fun getCachedProperty(id: String): LuaValue {
+        val gun = iGun ?: return LuaValue.NIL
+        val props = GunPropertyCache.of(itemStack, gun, gun.getGunId(itemStack), gunData ?: return LuaValue.NIL) ?: return LuaValue.NIL
+        return when (id) {
+            "ads" -> CoerceJavaToLua.coerce(props.aimTimeS)
+            GunPropertyScripts.AMMO_SPEED -> CoerceJavaToLua.coerce(props.ammoSpeed)
+            GunPropertyScripts.ARMOR_IGNORE -> CoerceJavaToLua.coerce(props.armorIgnore)
+            GunPropertyScripts.EFFECTIVE_RANGE -> CoerceJavaToLua.coerce(props.effectiveRange)
+            GunPropertyScripts.HEAD_SHOT -> CoerceJavaToLua.coerce(props.headShotMultiplier)
+            GunPropertyScripts.KNOCKBACK -> CoerceJavaToLua.coerce(props.knockback)
+            GunPropertyScripts.PIERCE -> CoerceJavaToLua.coerce(props.pierce)
+            "rpm" -> CoerceJavaToLua.coerce(props.rpm)
+            "weight_modifier" -> CoerceJavaToLua.coerce(props.weight)
+            in COMPLEX_PROPERTIES -> LuaValue.NIL
+            else -> throw LuaError("unknown gun property: $id")
+        }
+    }
+
+    // =====================================================================
     // 内部工具
     // =====================================================================
 
@@ -580,6 +625,10 @@ internal class TACZGunScriptAPI {
     }
 
     companion object {
+        private val COMPLEX_PROPERTIES: Set<String> = setOf(
+            GunPropertyScripts.DAMAGE, GunPropertyScripts.INACCURACY, "explosion", "movement_speed", "ignite", "recoil_push", "recoil", "silence",
+        )
+
         fun resolveScript(gunData: GunCombatData): LuaTable? {
             val scriptId = gunData.scriptId ?: return null
             return TACZDataScriptManager.getScript(scriptId)
@@ -589,7 +638,7 @@ internal class TACZGunScriptAPI {
             val value = table.get(name)
             if (value.isfunction()) return value as LuaFunction
             if (value.isnil()) return null
-            throw org.luaj.vm2.LuaError("bad argument: function or nil expected, got ${value.typename()}")
+            throw LuaError("bad argument: function or nil expected, got ${value.typename()}")
         }
 
         fun create(

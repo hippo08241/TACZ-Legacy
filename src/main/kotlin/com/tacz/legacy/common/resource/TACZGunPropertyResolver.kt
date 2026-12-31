@@ -140,18 +140,20 @@ internal object TACZGunPropertyResolver {
         stack: ItemStack,
         iGun: IGun,
         gunData: GunCombatData,
+        heatMax: Float = gunData.heatMax,
     ): Float {
         val stateKey = resolveInaccuracyStateKey(shooter)
         val base = props.inaccuracy[stateKey] ?: props.inaccuracy[INACCURACY_STAND] ?: 0f
-        val heatMultiplier = resolveHeatInaccuracyMultiplier(stack, iGun, gunData)
+        val heatMultiplier = resolveHeatInaccuracyMultiplier(stack, iGun, gunData, heatMax)
         return (base * heatMultiplier).coerceAtLeast(0f)
     }
 
-    internal fun resolveHeatInaccuracyMultiplier(stack: ItemStack, iGun: IGun, gunData: GunCombatData): Float {
-        if (!gunData.hasHeatData || gunData.heatMax <= 0f) {
+    /** [heatMax] 可以由脚本修改（modify_property 的 max_heat） */
+    internal fun resolveHeatInaccuracyMultiplier(stack: ItemStack, iGun: IGun, gunData: GunCombatData, heatMax: Float = gunData.heatMax): Float {
+        if (!gunData.hasHeatData || heatMax <= 0f) {
             return 1f
         }
-        val heatPercentage = (iGun.getHeatAmount(stack) / gunData.heatMax).coerceIn(0f, 1f)
+        val heatPercentage = (iGun.getHeatAmount(stack) / heatMax).coerceIn(0f, 1f)
         return lerp(gunData.heatMinInaccuracy, gunData.heatMaxInaccuracy, heatPercentage)
     }
 

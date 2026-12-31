@@ -522,5 +522,9 @@ public class BulletCombatData(
     public fun getProcessedSpeed(): Float = (speed / 20.0f).coerceAtLeast(0.0f)
 
     /** 计算子弹生存 tick 数 */
-    public fun getLifeTicks(): Int = (lifeSecond * 20).toInt().coerceAtLeast(1)
+    public fun getLifeTicks(): Int = lifeTicks(lifeSecond)
+
+    internal companion object {
+        internal fun lifeTicks(lifeSecond: Float): Int = (lifeSecond * 20).toInt().coerceAtLeast(1)
+    }
 }

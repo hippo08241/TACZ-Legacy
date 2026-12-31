@@ -35,8 +35,8 @@ internal data class GunPropertyCache(
     val headShotMultiplier: Float,
     val knockback: Float,
     val pierce: Int,
-    /** null 表示不爆炸，上游 ExplosionModifier */
-    val explosion: ExplosionData?,
+    /** 不爆炸时也有数值，脚本可以打开爆炸，上游 ExplosionModifier */
+    val explosionValues: ExplosionData,
     val igniteEntity: Boolean,
     val igniteBlock: Boolean,
     /** 各状态散布（stand / move / sneak / lie / aim），上游 InaccuracyModifier */
@@ -49,6 +49,9 @@ internal data class GunPropertyCache(
     /** 开火时推动射手的力度，null 表示不推动，上游 RecoilPushModifier（配件的值直接替换） */
     val recoilPush: RecoilPushData? = null,
 ) {
+    /** null 表示不爆炸 */
+    val explosion: ExplosionData? get() = explosionValues.takeIf(ExplosionData::explode)
+
     internal data class MoveSpeedValues(val base: Float, val aim: Float, val reload: Float)
 
     /** 上游 GunRecoilPushData */
@@ -100,7 +103,7 @@ internal data class GunPropertyCache(
     }
 
     /** 每 tick 速度（方块/tick），与上游 shootOnce 一致：速度 × 全局倍率 / 20。 */
-    fun processedSpeed(): Float =
+    fun processedSpeed(ammoSpeed: Float = this.ammoSpeed): Float =
         (ammoSpeed * LegacyConfigManager.common.globalBulletSpeedModifier.toFloat() / 20f).coerceAtLeast(0f)
 
     internal companion object {
@@ -193,7 +196,7 @@ internal data class GunPropertyCache(
             val knockback = eval("knockback", (bullet.knockback + adjust.knockback).toDouble()).toFloat()
             val pierce = Math.round(eval("pierce", bullet.pierce.toDouble())).toInt()
 
-            val explosion = resolveExplosion(bullet.explosionData, modifiers)
+            val explosionValues = resolveExplosion(bullet.explosionData, modifiers)
 
             // 点燃：任一来源为 true 即点燃
             val ignites = modifiers.mapNotNull { it["ignite"]?.getValue() as? TACZIgniteValue }
@@ -221,7 +224,7 @@ internal data class GunPropertyCache(
                 headShotMultiplier = headShot,
                 knockback = knockback,
                 pierce = pierce,
-                explosion = explosion,
+                explosionValues = explosionValues,
                 igniteEntity = igniteEntity,
                 igniteBlock = igniteBlock,
                 inaccuracy = inaccuracy,
@@ -234,15 +237,12 @@ internal data class GunPropertyCache(
             )
         }
 
-        private fun resolveExplosion(base: ExplosionData?, modifiers: List<Map<String, com.tacz.legacy.api.modifier.JsonProperty<*>>>): ExplosionData? {
+        private fun resolveExplosion(base: ExplosionData?, modifiers: List<Map<String, com.tacz.legacy.api.modifier.JsonProperty<*>>>): ExplosionData {
             val start = base ?: DEFAULT_EXPLOSION
             val values = modifiers.mapNotNull { (it["explosion"]?.getValue() as? JsonElement)?.takeIf(JsonElement::isJsonObject)?.asJsonObject }
-            if (values.isEmpty()) {
-                return start.takeIf { it.explode }
-            }
             val explode = start.explode || values.any { it.boolean("explode") }
-            if (!explode) {
-                return null
+            if (values.isEmpty() || !explode) {
+                return start
             }
             fun modifiersOf(name: String): List<Modifier> = values.map { it.modifier(name) }
             return ExplosionData(
