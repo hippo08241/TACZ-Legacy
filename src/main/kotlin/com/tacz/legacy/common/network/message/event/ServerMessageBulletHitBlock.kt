@@ -71,8 +71,14 @@ public class ServerMessageBulletHitBlock() : IMessage {
         buf.writeBoolean(incendiary)
     }
 
+    internal fun isValid(): Boolean = sideIndex in EnumFacing.VALUES.indices && hitX.isFinite() && hitY.isFinite() && hitZ.isFinite()
+
     public class Handler : IMessageHandler<ServerMessageBulletHitBlock, IMessage?> {
         override fun onMessage(message: ServerMessageBulletHitBlock, ctx: MessageContext): IMessage? {
+            // 坏掉的坐标会留下画不对的弹孔和粒子
+            if (!message.isValid()) {
+                return null
+            }
             Minecraft.getMinecraft().addScheduledTask {
                 val world = Minecraft.getMinecraft().world ?: return@addScheduledTask
                 com.tacz.legacy.client.particle.HitBlockEffectHandler.handle(
