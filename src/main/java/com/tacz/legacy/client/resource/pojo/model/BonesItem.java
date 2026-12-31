@@ -24,6 +24,17 @@ public class BonesItem {
     @SerializedName("mirror")
     private boolean mirror = false;
 
+    /** 模型建好以后还要用到骨骼的位置，但不再需要方块；方块占模型文件的绝大部分 */
+    public BonesItem withoutCubes() {
+        BonesItem copy = new BonesItem();
+        copy.name = name;
+        copy.pivot = pivot;
+        copy.rotation = rotation;
+        copy.parent = parent;
+        copy.mirror = mirror;
+        return copy;
+    }
+
     @Nullable
     public List<CubesItem> getCubes() {
         return cubes;

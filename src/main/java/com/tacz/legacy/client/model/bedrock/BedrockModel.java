@@ -77,7 +77,7 @@ public class BedrockModel {
         this.size = new Vector2f(width, height);
 
         for (BonesItem bones : pojo.getGeometryModelNew().getBones()) {
-            indexBones.putIfAbsent(bones.getName(), bones);
+            indexBones.putIfAbsent(bones.getName(), bones.withoutCubes());
             modelMap.putIfAbsent(bones.getName(), new ModelRendererWrapper(new BedrockPart(bones.getName())));
         }
 
@@ -171,7 +171,7 @@ public class BedrockModel {
         this.size = new Vector2f(width, height);
 
         for (BonesItem bones : pojo.getGeometryModelLegacy().getBones()) {
-            indexBones.putIfAbsent(bones.getName(), bones);
+            indexBones.putIfAbsent(bones.getName(), bones.withoutCubes());
             modelMap.putIfAbsent(bones.getName(), new ModelRendererWrapper(new BedrockPart(bones.getName())));
         }
 
