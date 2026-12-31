@@ -10,8 +10,11 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.config.MaterialSubstituteConfigRead
+import com.tacz.legacy.common.crafting.MissingItemException
 import com.tacz.legacy.common.crafting.PackIngredients
 import com.tacz.legacy.common.crafting.PackRecipes
+import com.tacz.legacy.common.crafting.RecipeProblem
 import com.tacz.legacy.common.item.LegacyBlockItem
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.item.VirtualOemAttachment
@@ -63,16 +66,19 @@ internal object LegacyGunSmithingRuntime {
     private var cachedSnapshot: TACZRuntimeSnapshot? = null
     private var cachedRecipes: Map<ResourceLocation, LegacyGunSmithRecipe> = emptyMap()
 
-    private var cachedProblems: Map<ResourceLocation, String> = emptyMap()
+    private var cachedProblems: Map<ResourceLocation, RecipeProblem> = emptyMap()
     private var cachedScriptRevision: Int = -1
+    private var cachedSubstituteRevision: Int = -1
 
     fun recipes(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, LegacyGunSmithRecipe> {
         synchronized(this) {
             val scriptRevision = GunSmithScriptRecipes.revision
-            if (cachedSnapshot !== snapshot || cachedScriptRevision != scriptRevision) {
+            val substituteRevision = MaterialSubstituteConfigRead.revision
+            if (cachedSnapshot !== snapshot || cachedScriptRevision != scriptRevision || cachedSubstituteRevision != substituteRevision) {
                 cachedSnapshot = snapshot
                 cachedScriptRevision = scriptRevision
-                val problems = LinkedHashMap<ResourceLocation, String>()
+                cachedSubstituteRevision = substituteRevision
+                val problems = LinkedHashMap<ResourceLocation, RecipeProblem>()
                 val packRecipes = snapshot.recipes.values.asSequence()
                     .filter(PackRecipes::isGunSmith)
                     .mapNotNull { parseRecipe(it, snapshot, problems) }
@@ -85,7 +91,7 @@ internal object LegacyGunSmithingRuntime {
     }
 
     /** 读不了的配方，以及缺少材料而做不出来的配方 */
-    fun problems(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, String> = synchronized(this) {
+    fun problems(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Map<ResourceLocation, RecipeProblem> = synchronized(this) {
         recipes(snapshot)
         cachedProblems
     }
@@ -255,7 +261,7 @@ internal object LegacyGunSmithingRuntime {
     private fun parseRecipe(
         definition: TACZRecipeDefinition,
         snapshot: TACZRuntimeSnapshot,
-        problems: MutableMap<ResourceLocation, String>,
+        problems: MutableMap<ResourceLocation, RecipeProblem>,
     ): LegacyGunSmithRecipe? {
         val root = definition.raw
         val context = JsonContext(definition.id.namespace)
@@ -267,16 +273,18 @@ internal object LegacyGunSmithingRuntime {
             val result = buildResultStack(resultObject, context, snapshot)
             if (result.isEmpty) {
                 // 上游把产物不存在的配方归到隐藏的分类，任何工作台都看不到
-                problems[definition.id] = "Unknown result ${resultObject.get("id")}"
+                problems[definition.id] = RecipeProblem("Unknown result ${resultObject.get("id")}")
                 return null
             }
-            val materials = root.getAsJsonArray("materials")?.mapNotNull { materialElement ->
-                parseMaterial(materialElement, context)?.also { material ->
-                    if (material.ingredient === Ingredient.EMPTY) {
-                        problems[definition.id] = "No item for ingredient $materialElement"
-                    }
+            val missing = ArrayList<MissingItemException>()
+            val materials = root.getAsJsonArray("materials")?.mapNotNull { parseMaterial(it, context, missing) }.orEmpty()
+            if (missing.isNotEmpty()) {
+                problems[definition.id] = RecipeProblem(MissingItemException(missing.flatMap { it.materials }.distinct()))
+                // 与上游相同：标签里没有物品时照样显示配方，只是做不出来；写明的物品不存在时不显示
+                if (missing.any { !it.isTag }) {
+                    return null
                 }
-            }.orEmpty()
+            }
             LegacyGunSmithRecipe(
                 id = definition.id,
                 group = resolveResultGroup(resultObject, result, snapshot),
@@ -285,19 +293,25 @@ internal object LegacyGunSmithingRuntime {
                 sourceNamespace = definition.id.namespace,
             )
         } catch (exception: Exception) {
-            problems[definition.id] = exception.message ?: exception.toString()
+            problems[definition.id] = RecipeProblem(exception)
             TACZLegacy.logger.warn("Failed to parse gunsmith recipe {}: {}", definition.id, exception.message)
             null
         }
     }
 
-    private fun parseMaterial(element: JsonElement, context: JsonContext): LegacyGunSmithIngredient? {
+    /** 游戏里没有的材料记到 [missing]，配方里留下匹配不到任何物品的材料 */
+    private fun parseMaterial(element: JsonElement, context: JsonContext, missing: MutableList<MissingItemException>): LegacyGunSmithIngredient? {
         if (!element.isJsonObject) {
             return null
         }
         val obj = element.asJsonObject
         val itemElement = obj.get("item") ?: return null
-        val ingredient = PackIngredients.parse(itemElement, context)
+        val ingredient = try {
+            PackIngredients.parse(itemElement, context)
+        } catch (exception: MissingItemException) {
+            missing += exception
+            Ingredient.EMPTY
+        }
         val count = JsonUtils.getInt(obj, "count", 1).coerceAtLeast(1)
         return LegacyGunSmithIngredient(ingredient = ingredient, count = count)
     }

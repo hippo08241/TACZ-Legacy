@@ -94,6 +94,15 @@ internal data class ServerConfigValues(
     var interactKeyBlacklistEntities: List<String> = emptyList(),
     var gunPegboardWhitelistItems: List<String> = emptyList(),
     var gunPegboardBlacklistItems: List<String> = emptyList(),
+    /** 1.12에 없는 제작 재료의 대체품. 기본값은 원작 기본 팩에 나오는 재료만 */
+    var materialSubstitutes: List<String> = listOf(
+        "minecraft:copper_ingot=minecraft:redstone_block",
+        "minecraft:copper_block=minecraft:redstone_block",
+        "minecraft:netherite_ingot=minecraft:skull@1",
+        "minecraft:amethyst_shard=minecraft:quartz",
+        "minecraft:shroomlight=minecraft:sea_lantern",
+        "minecraft:crying_obsidian=minecraft:obsidian",
+    ),
     var enableTableFilter: Boolean = true,
     var serverShootNetworkCheck: Boolean = true,
     var serverShootCooldownCheck: Boolean = true,

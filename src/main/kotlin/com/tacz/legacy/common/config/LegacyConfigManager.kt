@@ -253,6 +253,7 @@ internal object LegacyConfigManager {
             entityBlacklist = server.interactKeyBlacklistEntities,
         )
         GunPegboardItemConfigRead.reload(server.gunPegboardWhitelistItems, server.gunPegboardBlacklistItems)
+        MaterialSubstituteConfigRead.reload(server.materialSubstitutes)
         ThermalImagingConfigRead.reload(client.scopeThermalBlacklist, client.scopeThermalWhitelist)
     }
 }

@@ -2,6 +2,7 @@ package com.tacz.legacy.common.crafting
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
 import com.google.gson.JsonSyntaxException
 import com.tacz.legacy.common.application.gunsmith.ModernMaterials
 import it.unimi.dsi.fastutil.ints.IntArrayList
@@ -23,11 +24,20 @@ import net.minecraftforge.oredict.OreDictionary
  * 带 data 的写法是 1.12 自己的格式，原样交给 Forge。
  */
 internal object PackIngredients {
-    /** 找不到标签对应的物品时返回 [Ingredient.EMPTY]；物品不存在或格式错误时抛出异常 */
+    /** 游戏里没有需要的物品时抛出 [MissingItemException]，格式错误时抛出其他异常 */
     internal fun parse(element: JsonElement, context: JsonContext): Ingredient {
         if (element.isJsonArray) {
-            val children = element.asJsonArray.map { child -> parse(child, context) }.filter { it.getMatchingStacks().isNotEmpty() }
-            return if (children.isEmpty()) Ingredient.EMPTY else children.singleOrNull() ?: AnyIngredient(children)
+            var missing: MissingItemException? = null
+            // 几种材料里只要有一种存在就能制作
+            val children = element.asJsonArray.mapNotNull { child ->
+                try {
+                    parse(child, context)
+                } catch (exception: MissingItemException) {
+                    missing = missing ?: exception
+                    null
+                }
+            }
+            return children.singleOrNull() ?: if (children.isEmpty()) throw missing ?: JsonSyntaxException("Item array cannot be empty") else AnyIngredient(children)
         }
         if (!element.isJsonObject) {
             return CraftingHelper.getIngredient(element, context)
@@ -37,8 +47,9 @@ internal object PackIngredients {
             "forge:partial_nbt" -> partialNbt(obj, context)
             "forge:nbt" -> CraftingHelper.getIngredient(legacyStack(obj).apply { addProperty("type", "minecraft:item_nbt") }, context)
             "minecraft:item" -> when {
-                obj.has("tag") -> ModernTags.stacks(JsonUtils.getString(obj, "tag")).let { stacks ->
-                    if (stacks.isEmpty()) Ingredient.EMPTY else Ingredient.fromStacks(*stacks.toTypedArray())
+                obj.has("tag") -> JsonUtils.getString(obj, "tag").let { tag ->
+                    val stacks = ModernTags.stacks(tag).ifEmpty { throw MissingItemException(listOf(ModernMaterials.tagMaterial(tag)), isTag = true) }
+                    Ingredient.fromStacks(*stacks.toTypedArray())
                 }
                 obj.has("item") && !obj.has("data") -> items(JsonUtils.getString(obj, "item"), context)?.let { Ingredient.fromStacks(*it.toTypedArray()) }
                     ?: CraftingHelper.getIngredient(obj, context)
@@ -48,17 +59,20 @@ internal object PackIngredients {
         }
     }
 
-    /** 产物：item、count、nbt */
+    /** 产物：item、count、nbt。产物不用替代物品 */
     internal fun result(obj: JsonObject, context: JsonContext): ItemStack = CraftingHelper.getItemStack(legacyStack(obj), context)
 
     /** 新版的物品名可以代表 1.12 的哪些物品；其他模组的物品返回 null，按 Forge 的规则处理 */
     private fun items(name: String, context: JsonContext): List<ItemStack>? {
         val id = ResourceLocation(context.appendModId(name))
         val replaced = ModernMaterials.forMissingItem(id)
-        if (replaced.isNotEmpty() || id.namespace != "minecraft") {
-            return replaced.takeIf { it.isNotEmpty() }
+        if (replaced.isNotEmpty()) {
+            return replaced
         }
-        val item = ForgeRegistries.ITEMS.getValue(id) ?: throw JsonSyntaxException("Unknown item '$id'")
+        val item = ForgeRegistries.ITEMS.takeIf { it.containsKey(id) }?.getValue(id) ?: throw MissingItemException(listOf(id.toString()))
+        if (id.namespace != "minecraft") {
+            return null
+        }
         // 新版只比较物品，用旧了的工具和盔甲也能当材料
         return listOf(ItemStack(item, 1, if (item.isDamageable) OreDictionary.WILDCARD_VALUE else 0))
     }
@@ -81,13 +95,22 @@ internal object PackIngredients {
             return copy
         }
         val id = ResourceLocation(JsonUtils.getString(obj, "item"))
-        val stack = ModernMaterials.forMissingItem(id).firstOrNull()
+        val stack = ModernMaterials.sameItem(id).firstOrNull()
             ?: ForgeRegistries.ITEMS.getValue(id)?.takeIf { id.namespace == "minecraft" }?.let(::ItemStack)
             ?: return copy
         copy.addProperty("item", stack.item.registryName.toString())
         copy.addProperty("data", stack.metadata)
         return copy
     }
+}
+
+/** 需要的材料在游戏里不存在，也没有设置替代物品。[materials] 可以直接写进设置 MaterialSubstitutes */
+internal class MissingItemException(val materials: List<String>, val isTag: Boolean = false) :
+    JsonParseException("No item for ingredient ${materials.joinToString()}")
+
+/** 配方用不了的原因；[missing] 是游戏里没有的材料，因为别的原因用不了时为空 */
+internal class RecipeProblem(val reason: String, val missing: List<String> = emptyList()) {
+    internal constructor(exception: Exception) : this(exception.message ?: exception.toString(), (exception as? MissingItemException)?.materials.orEmpty())
 }
 
 /** 物品相同，并且带有要求的 NBT（可以有更多）；比较规则与新版的 NbtUtils.compareNbt 相同 */

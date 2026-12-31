@@ -15,6 +15,7 @@ import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
 import com.tacz.legacy.client.gameplay.LegacyClientPlayerGunBridge
 import com.tacz.legacy.client.gui.AmmoStorageScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
+import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.client.input.LegacyKeyBindings
 import com.tacz.legacy.client.particle.LegacyParticleFactoryRegistry
 import com.tacz.legacy.client.registry.ModelRegisterer
@@ -40,6 +41,7 @@ import com.tacz.legacy.common.block.entity.GunPegboardTileEntity
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
 import com.tacz.legacy.common.block.entity.StatueTileEntity
 import com.tacz.legacy.common.block.entity.TargetTileEntity
+import com.tacz.legacy.common.config.MaterialSubstituteConfigRead
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.entity.TargetMinecartEntity
 import com.tacz.legacy.common.entity.shooter.ReloadCancelNotifier
@@ -115,6 +117,10 @@ internal class ClientProxy : CommonProxy() {
             if (player != null && entity === player) {
                 LegacyClientGunAnimationDriver.cancelReloadAnimation(player.heldItemMainhand)
             }
+        }
+        // 替代物品的设置改变后（设置界面、重载、服务器同步）刷新配方查看模组
+        MaterialSubstituteConfigRead.onChanged = {
+            Minecraft.getMinecraft().addScheduledTask { RecipeViewerHooks.onRecipesChanged?.invoke() }
         }
         // 本地玩家按疾跑时尝试打断换弹（上游 LocalPlayerMixin#swapSprintStatus）
         SprintAttemptNotifier.clientListener = { entity ->

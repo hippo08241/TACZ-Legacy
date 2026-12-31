@@ -31,8 +31,6 @@ internal object ModernItemNames {
         }
         put("light_gray_shulker_box", "silver_shulker_box" to 0)
         put("light_gray_glazed_terracotta", "silver_glazed_terracotta" to 0)
-        // 不染色的潜影盒在 1.12 就是紫色的
-        put("shulker_box", "purple_shulker_box" to 0)
         put("ink_sac", "dye" to 0)
         put("cocoa_beans", "dye" to 3)
         put("lapis_lazuli", "dye" to 4)
@@ -44,15 +42,12 @@ internal object ModernItemNames {
             put("${wood}_slab", "wooden_slab" to index)
             val (suffix, meta) = if (index < 4) "" to index else "2" to index - 4
             put("${wood}_log", "log$suffix" to meta)
-            // 六面都是树皮的木头是 1.13 才有的物品，用同种原木
-            put("${wood}_wood", "log$suffix" to meta)
             put("${wood}_leaves", "leaves$suffix" to meta)
-            // 1.12 的这些木制品不分树种
-            put("${wood}_trapdoor", "trapdoor" to 0)
-            put("${wood}_button", "wooden_button" to 0)
-            put("${wood}_pressure_plate", "wooden_pressure_plate" to 0)
-            put("${wood}_sign", "sign" to 0)
         }
+        put("oak_trapdoor", "trapdoor" to 0)
+        put("oak_button", "wooden_button" to 0)
+        put("oak_pressure_plate", "wooden_pressure_plate" to 0)
+        put("oak_sign", "sign" to 0)
         put("oak_fence", "fence" to 0)
         put("oak_fence_gate", "fence_gate" to 0)
         put("oak_door", "wooden_door" to 0)

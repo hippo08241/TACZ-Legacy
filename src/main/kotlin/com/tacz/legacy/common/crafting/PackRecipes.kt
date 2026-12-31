@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonSyntaxException
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.application.gunsmith.ModernMaterials
+import com.tacz.legacy.common.config.MaterialSubstituteConfigRead
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.common.resource.TACZRecipeDefinition
 import com.tacz.legacy.common.resource.TACZRuntimeSnapshot
@@ -29,17 +30,20 @@ internal object PackRecipes {
     private const val SHAPELESS_TYPE: String = "minecraft:crafting_shapeless"
 
     /** 当前枪包的工作台配方；[problems] 是读不了的配方（包括不支持的种类）和原因 */
-    internal class Crafting(val recipes: List<PackCraftingRecipe>, val problems: Map<ResourceLocation, String>)
+    internal class Crafting(val recipes: List<PackCraftingRecipe>, val problems: Map<ResourceLocation, RecipeProblem>)
 
     private var cachedSnapshot: TACZRuntimeSnapshot? = null
+    private var cachedSubstituteRevision: Int = -1
     private var cached: Crafting = Crafting(emptyList(), emptyMap())
 
     internal fun isGunSmith(definition: TACZRecipeDefinition): Boolean = type(definition) == GUN_SMITH_TYPE
 
-    /** 枪包重载或服务器同步后快照会换成新的对象，那时重新解析 */
+    /** 枪包重载或服务器同步后快照会换成新的对象，那时重新解析；替代物品的设置改变后也一样 */
     internal fun crafting(snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): Crafting = synchronized(this) {
-        if (cachedSnapshot !== snapshot) {
+        val substituteRevision = MaterialSubstituteConfigRead.revision
+        if (cachedSnapshot !== snapshot || cachedSubstituteRevision != substituteRevision) {
             cachedSnapshot = snapshot
+            cachedSubstituteRevision = substituteRevision
             cached = parseAll(snapshot)
         }
         cached
@@ -47,13 +51,17 @@ internal object PackRecipes {
 
     private fun parseAll(snapshot: TACZRuntimeSnapshot): Crafting {
         val recipes = ArrayList<PackCraftingRecipe>()
-        val problems = LinkedHashMap<ResourceLocation, String>()
+        val problems = LinkedHashMap<ResourceLocation, RecipeProblem>()
         snapshot.recipes.values.filterNot(::isGunSmith).forEach { definition ->
             try {
                 parse(definition)?.let(recipes::add)
             } catch (exception: Exception) {
-                problems[definition.id] = exception.message ?: exception.toString()
-                TACZLegacy.logger.warn("Failed to parse gun pack recipe {}: {}", definition.id, exception.message)
+                val problem = RecipeProblem(exception)
+                problems[definition.id] = problem
+                // 缺少材料的配方由 GunPackReport 汇总提示
+                if (problem.missing.isEmpty()) {
+                    TACZLegacy.logger.warn("Failed to parse gun pack recipe {}: {}", definition.id, problem.reason)
+                }
             }
         }
         return Crafting(recipes, problems)
@@ -77,13 +85,14 @@ internal object PackRecipes {
         }
         val result = PackIngredients.result(JsonUtils.getJsonObject(root, "result"), context)
         if (type == SHAPELESS_TYPE) {
-            val ingredients = JsonUtils.getJsonArray(root, "ingredients").map { ingredient(it, context) }
+            val ingredients = ingredients(JsonUtils.getJsonArray(root, "ingredients").toList(), context)
             if (ingredients.isEmpty() || ingredients.size > 9) {
                 throw JsonSyntaxException("Shapeless recipe needs 1 to 9 ingredients, found ${ingredients.size}")
             }
             return PackCraftingRecipe(definition.id, ingredients, 0, 0, result)
         }
-        val keys = JsonUtils.getJsonObject(root, "key").entrySet().associate { (key, value) -> key to ingredient(value, context) }
+        val key = JsonUtils.getJsonObject(root, "key").entrySet()
+        val keys = key.map { it.key }.zip(ingredients(key.map { it.value }, context)).toMap()
         val rows = trim(JsonUtils.getJsonArray(root, "pattern").map { it.asString })
         val width = rows.firstOrNull()?.length ?: 0
         if (width !in 1..3 || rows.size > 3) {
@@ -97,9 +106,23 @@ internal object PackRecipes {
         return PackCraftingRecipe(definition.id, grid, width, rows.size, result)
     }
 
-    /** 找不到的材料不能当作空格子，否则少放材料也能合成 */
-    private fun ingredient(element: JsonElement, context: JsonContext): Ingredient =
-        PackIngredients.parse(element, context).takeIf { it.getMatchingStacks().isNotEmpty() } ?: throw JsonSyntaxException("No item for ingredient $element")
+    /** 有游戏里没有的材料时不能当作空格子，否则少放材料也能合成；全部读完再抛出异常，好一次列出所有缺少的材料 */
+    private fun ingredients(elements: List<JsonElement>, context: JsonContext): List<Ingredient> {
+        val missing = LinkedHashSet<String>()
+        val ingredients = elements.mapNotNull { element ->
+            try {
+                PackIngredients.parse(element, context).also { ingredient ->
+                    if (ingredient.getMatchingStacks().isEmpty()) {
+                        throw JsonSyntaxException("No item for ingredient $element")
+                    }
+                }
+            } catch (exception: MissingItemException) {
+                missing += exception.materials
+                null
+            }
+        }
+        return if (missing.isEmpty()) ingredients else throw MissingItemException(missing.toList())
+    }
 
     /** 去掉四周的空行空列 */
     private fun trim(pattern: List<String>): List<String> {

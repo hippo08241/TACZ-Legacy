@@ -35,7 +35,7 @@ internal object GunPackReport {
     /** [namespace] 不为空时只留下提到它的问题 */
     internal fun issues(namespace: String? = null, snapshot: TACZRuntimeSnapshot = TACZGunPackRuntimeRegistry.getSnapshot()): List<String> {
         val recipes = LegacyGunSmithingRuntime.problems(snapshot) + PackRecipes.crafting(snapshot).problems
-        val all = snapshot.issues + recipes.map { (id, problem) -> "Recipe $id: $problem" }
+        val all = snapshot.issues + recipes.map { (id, problem) -> "Recipe $id: ${problem.reason}" }
         return if (namespace == null) all else all.filter { namespace in it }
     }
 }

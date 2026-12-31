@@ -196,6 +196,14 @@ internal object ConfigDefinitions {
             "Item ids denied on the gun pegboard. This list takes priority over the default allowed TACZ item types and whitelist.",
             ServerConfigValues::gunPegboardBlacklistItems,
         ),
+        StringListOption(
+            "MaterialSubstitutes", "recipe",
+            "Items used in gun pack recipes instead of materials that do not exist in this game. One material per line: material=item, item, ...\n" +
+                "Material: a modern item id (minecraft:netherite_scrap) or an item tag prefixed with # (#forge:plates/steel).\n" +
+                "Item: a 1.12 item id with optional metadata (minecraft:skull@1, @* for any), or an ore dictionary name (ore:ingotSteel). Any listed item works.\n" +
+                "A material that exists, for example because a backport mod adds it, is always used itself. The default list only covers the default gun pack.",
+            ServerConfigValues::materialSubstitutes,
+        ),
 
         FloatOption(
             "DamageBaseMultiplier", "base_multiplier", "All base damage numbers are multiplied by this factor.",
