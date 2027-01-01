@@ -3,8 +3,15 @@ package com.tacz.legacy.addon.npc.client
 import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import net.minecraft.client.entity.AbstractClientPlayer
 import net.minecraft.client.renderer.entity.Render
+import net.minecraft.client.renderer.entity.RenderLivingBase
 import net.minecraft.client.renderer.entity.RenderManager
 import net.minecraft.client.renderer.entity.RenderPlayer
+import net.minecraft.client.renderer.entity.layers.LayerBipedArmor
+import net.minecraft.client.renderer.entity.layers.LayerRenderer
+import net.minecraft.entity.Entity
+import net.minecraft.inventory.EntityEquipmentSlot
+import net.minecraft.item.ItemArmor
+import net.minecraft.item.ItemStack
 import net.minecraft.util.ResourceLocation
 
 /** 用玩家的渲染器画 [NpcAvatar]（移植自上游 AutoGunOperatorRenderer） */
@@ -33,6 +40,33 @@ internal class RenderGunnerNpc(manager: RenderManager) : Render<EntityGunnerNpc>
     override fun getEntityTexture(npc: EntityGunnerNpc): ResourceLocation = npc.skin
 
     private class AvatarRenderer(manager: RenderManager, slim: Boolean) : RenderPlayer(manager, slim) {
+        init {
+            val index = layerRenderers.indexOfFirst { it.javaClass === LayerBipedArmor::class.java }
+            if (index >= 0) {
+                @Suppress("UNCHECKED_CAST")
+                layerRenderers[index] = ArmorLayer(this) as LayerRenderer<AbstractClientPlayer>
+            }
+        }
+
         override fun canRenderName(player: AbstractClientPlayer): Boolean = false
+    }
+
+    /** Forge 每帧都会用 String.format 拼出每件盔甲的贴图路径；原版盔甲的贴图只由材质、位置和图层决定，所以记住结果 */
+    private class ArmorLayer(renderer: RenderLivingBase<*>) : LayerBipedArmor(renderer) {
+        private val textures = HashMap<ItemArmor, Array<ResourceLocation?>>()
+
+        override fun getArmorResource(entity: Entity, stack: ItemStack, slot: EntityEquipmentSlot, type: String?): ResourceLocation {
+            val item = stack.item
+            if (item.javaClass !== ItemArmor::class.java || (type != null && type != OVERLAY)) {
+                return super.getArmorResource(entity, stack, slot, type)
+            }
+            val known = textures.getOrPut(item as ItemArmor) { arrayOfNulls(2) }
+            val index = if (type == null) 0 else 1
+            return known[index] ?: super.getArmorResource(entity, stack, slot, type).also { known[index] = it }
+        }
+
+        private companion object {
+            const val OVERLAY: String = "overlay"
+        }
     }
 }

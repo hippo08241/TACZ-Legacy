@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** 第三人称持枪姿势（上游 HumanoidModelMixin 与 PlayerAnimator 的 PlayerModelMixin） */
 @Mixin(ModelBiped.class)
 public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
-    /** 上次动作改过的数值；没有改过时为 null */
+    /** 动作改过的数值；从来没有播放过动作时为 null */
     @Unique
     private ModelRestPose tacz$restPose;
 
@@ -33,7 +33,6 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
         tacz$posed = false;
         if (tacz$restPose != null) {
             tacz$restPose.restore();
-            tacz$restPose = null;
         }
     }
 
@@ -72,7 +71,10 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
         ModelBiped model = (ModelBiped) (Object) this;
         ThirdPersonGunPose.apply(model, (EntityLivingBase) entity);
         if (PlayerAnimationRenderer.isAnimating(entity)) {
-            tacz$restPose = new ModelRestPose(model);
+            if (tacz$restPose == null) {
+                tacz$restPose = new ModelRestPose(model);
+            }
+            tacz$restPose.save();
             PlayerAnimationRenderer.animate(model, entity);
         }
     }

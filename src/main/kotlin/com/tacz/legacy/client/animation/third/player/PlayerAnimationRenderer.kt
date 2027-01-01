@@ -27,10 +27,14 @@ internal object PlayerAnimationRenderer {
 
     private var renderedPlayer: AbstractClientPlayer? = null
 
+    /** 正在画的玩家各部位的结果。身体与每件盔甲（皮革要画两次）的原版姿势相同，动作只需要算一次 */
+    private val poses: Array<PartPose> = Array(PARTS) { PartPose() }
+
     /** RenderPlayer 设置好玩家的朝向后调用：移动、旋转整个身体 */
     @JvmStatic
     fun begin(player: AbstractClientPlayer, partialTicks: Float) {
         renderedPlayer = player
+        poses.forEach(PartPose::clear)
         val animations = (player as AnimatedPlayer).`tacz$getAnimations`()
         animations.processor.setTickDelta(partialTicks)
         if (!animations.isActive) {
@@ -61,17 +65,20 @@ internal object PlayerAnimationRenderer {
     fun animate(model: ModelBiped, entity: Entity) {
         val processor = processorOf(entity) ?: return
         val offset = if (entity.isSneaking) SNEAK_OFFSET else 0f
+        var index = 0
         fun update(name: String, part: ModelRenderer, y: Float = part.rotationPointY) {
-            val position = processor.get3DTransform(name, TransformType.POSITION, Vec3f(part.rotationPointX, y + offset, part.rotationPointZ))
-            part.setRotationPoint(position.x, position.y - offset, position.z)
-            val rotation = processor.get3DTransform(
-                name,
-                TransformType.ROTATION,
-                Vec3f(MathHelper.clampToRadian(part.rotateAngleX), MathHelper.clampToRadian(part.rotateAngleY), MathHelper.clampToRadian(part.rotateAngleZ)),
-            )
-            part.rotateAngleX = rotation.x
-            part.rotateAngleY = rotation.y
-            part.rotateAngleZ = rotation.z
+            val pose = poses[index++]
+            if (!pose.matches(part, y)) {
+                pose.remember(part, y)
+                val position = processor.get3DTransform(name, TransformType.POSITION, Vec3f(part.rotationPointX, y + offset, part.rotationPointZ))
+                val rotation = processor.get3DTransform(
+                    name,
+                    TransformType.ROTATION,
+                    Vec3f(MathHelper.clampToRadian(part.rotateAngleX), MathHelper.clampToRadian(part.rotateAngleY), MathHelper.clampToRadian(part.rotateAngleZ)),
+                )
+                pose.result(position.x, position.y - offset, position.z, rotation)
+            }
+            pose.applyTo(part)
         }
         update("head", model.bipedHead)
         ModelBase.copyModelAngles(model.bipedHead, model.bipedHeadwear)
@@ -98,23 +105,87 @@ internal object PlayerAnimationRenderer {
         GlStateManager.rotate(Math.toDegrees(radians.y.toDouble()).toFloat(), 0f, 1f, 0f)
         GlStateManager.rotate(Math.toDegrees(radians.x.toDouble()).toFloat(), 1f, 0f, 0f)
     }
+
+    private const val PARTS: Int = 6
+}
+
+/** 一个部位的原版姿势，与动作算出的结果。原版姿势不同（例如其他模组的盔甲模型）时要重新计算 */
+private class PartPose {
+    private val input = FloatArray(6)
+    private val output = FloatArray(6)
+    private var known = false
+
+    fun clear() {
+        known = false
+    }
+
+    fun matches(part: ModelRenderer, y: Float): Boolean =
+        known && input[0] == part.rotationPointX && input[1] == y && input[2] == part.rotationPointZ &&
+            input[3] == part.rotateAngleX && input[4] == part.rotateAngleY && input[5] == part.rotateAngleZ
+
+    fun remember(part: ModelRenderer, y: Float) {
+        known = true
+        input[0] = part.rotationPointX
+        input[1] = y
+        input[2] = part.rotationPointZ
+        input[3] = part.rotateAngleX
+        input[4] = part.rotateAngleY
+        input[5] = part.rotateAngleZ
+    }
+
+    fun result(x: Float, y: Float, z: Float, rotation: Vec3f) {
+        output[0] = x
+        output[1] = y
+        output[2] = z
+        output[3] = rotation.x
+        output[4] = rotation.y
+        output[5] = rotation.z
+    }
+
+    fun applyTo(part: ModelRenderer) {
+        part.setRotationPoint(output[0], output[1], output[2])
+        part.rotateAngleX = output[3]
+        part.rotateAngleY = output[4]
+        part.rotateAngleZ = output[5]
+    }
 }
 
 /** 动作会改到、而原版计算姿势时不会重置的数值；下次计算姿势前恢复 */
 internal class ModelRestPose(private val model: ModelBiped) {
-    private val headX = model.bipedHead.rotationPointX
-    private val headZ = model.bipedHead.rotationPointZ
-    private val headRoll = model.bipedHead.rotateAngleZ
-    private val bodyX = model.bipedBody.rotationPointX
-    private val bodyY = model.bipedBody.rotationPointY
-    private val bodyZ = model.bipedBody.rotationPointZ
-    private val bodyRoll = model.bipedBody.rotateAngleZ
-    private val leftArmY = model.bipedLeftArm.rotationPointY
-    private val rightArmY = model.bipedRightArm.rotationPointY
-    private val leftLegX = model.bipedLeftLeg.rotationPointX
-    private val rightLegX = model.bipedRightLeg.rotationPointX
+    private var saved = false
+    private var headX = 0f
+    private var headZ = 0f
+    private var headRoll = 0f
+    private var bodyX = 0f
+    private var bodyY = 0f
+    private var bodyZ = 0f
+    private var bodyRoll = 0f
+    private var leftArmY = 0f
+    private var rightArmY = 0f
+    private var leftLegX = 0f
+    private var rightLegX = 0f
 
+    fun save() {
+        saved = true
+        headX = model.bipedHead.rotationPointX
+        headZ = model.bipedHead.rotationPointZ
+        headRoll = model.bipedHead.rotateAngleZ
+        bodyX = model.bipedBody.rotationPointX
+        bodyY = model.bipedBody.rotationPointY
+        bodyZ = model.bipedBody.rotationPointZ
+        bodyRoll = model.bipedBody.rotateAngleZ
+        leftArmY = model.bipedLeftArm.rotationPointY
+        rightArmY = model.bipedRightArm.rotationPointY
+        leftLegX = model.bipedLeftLeg.rotationPointX
+        rightLegX = model.bipedRightLeg.rotationPointX
+    }
+
+    /** 没有保存过时什么也不做 */
     fun restore() {
+        if (!saved) {
+            return
+        }
+        saved = false
         model.bipedHead.rotationPointX = headX
         model.bipedHead.rotationPointZ = headZ
         model.bipedHead.rotateAngleZ = headRoll

@@ -228,7 +228,7 @@ internal object TACZGunItemRenderer : TileEntityItemStackRenderer() {
         model: BedrockModel?,
         renderBloom: () -> Unit,
     ) {
-        if (model == null) {
+        if (model == null || !TACZBloomBridge.isEnabled) {
             return
         }
         if (transformType == ItemCameraTransforms.TransformType.FIRST_PERSON_LEFT_HAND ||
