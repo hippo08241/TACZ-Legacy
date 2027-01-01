@@ -5,11 +5,10 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.crafting.ModernEntityNames
 import net.minecraft.entity.Entity
-import net.minecraft.entity.EntityList
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.EnumCreatureType
-import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.inventory.EntityEquipmentSlot
 import net.minecraft.util.ResourceLocation
 import java.io.File
@@ -51,17 +50,6 @@ internal class NpcReplacement(val structure: String, val entities: Set<ResourceL
 internal object NpcData {
     const val DEFAULT: String = "default"
     private const val DIRECTORY: String = "npcs"
-    private val PLAYER: ResourceLocation = ResourceLocation("minecraft", "player")
-
-    /** 1.13 之后改了名字的生物 */
-    private val RENAMED_ENTITIES: Map<String, String> = mapOf(
-        "iron_golem" to "villager_golem",
-        "snow_golem" to "snowman",
-        "evoker" to "evocation_illager",
-        "vindicator" to "vindication_illager",
-        "illusioner" to "illusion_illager",
-        "zombified_piglin" to "zombie_pigman",
-    )
 
     /** 类别名 → 1.12 的生物类别；新版的其他类别（UNDERGROUND_WATER_CREATURE 等）在 1.12 里都是水生生物 */
     private val CATEGORIES: Map<String, EnumCreatureType> = mapOf(
@@ -166,9 +154,7 @@ internal object NpcData {
         }
     }.distinctBy { listOf(it.structure, it.entities, it.loadout) }
 
-    private fun entityId(name: String): ResourceLocation = ResourceLocation(name).let { id ->
-        RENAMED_ENTITIES[id.path]?.takeIf { id.namespace == "minecraft" }?.let { ResourceLocation("minecraft", it) } ?: id
-    }
+    private fun entityId(name: String): ResourceLocation = ModernEntityNames.toLegacy(ResourceLocation(name))
 
     /** 新版把村庄按生物群系分成几种，1.12 只有一种；1.12 没有的结构为 null。其他名字按 1.12 的结构名处理 */
     private fun structureName(name: String): String? = when (val path = name.removePrefix("minecraft:").lowercase()) {
@@ -185,6 +171,6 @@ internal object NpcData {
             return true
         }
         val members = factions[group] ?: return false
-        return (if (entity is EntityPlayer) PLAYER else EntityList.getKey(entity)) in members
+        return ModernEntityNames.idOf(entity) in members
     }
 }

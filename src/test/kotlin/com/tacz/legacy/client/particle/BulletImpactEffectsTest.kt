@@ -2,6 +2,7 @@ package com.tacz.legacy.client.particle
 
 import com.google.gson.Gson
 import com.tacz.legacy.client.resource.pojo.display.ammo.HitSurfaceParticle
+import com.tacz.legacy.common.foundation.LegacyParticleNames
 import net.minecraft.util.EnumFacing
 import net.minecraft.util.EnumParticleTypes
 import net.minecraft.util.math.Vec3d
