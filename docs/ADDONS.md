@@ -1,10 +1,11 @@
 # 에드온
 
-1.20.1용 TACZ 에드온의 기능을 이 모드 안에 넣은 것이다. 따로 설치할 것은 없고(탄약 상자만 Baubles가 필요함), 하나씩 켜고 끌 수 있다.
+1.20.1용 TACZ 에드온의 기능과, 이 포트에서 새로 만든 기능(몹의 총 사용)을 모드 안에 넣은 것이다. 따로 설치할 것은 없고(탄약 상자만 Baubles가 필요함), 하나씩 켜고 끌 수 있다.
 
 | 에드온 | 기본값 | 원본 | 가져온 방법 |
 |---|---|---|---|
-| NPC (`npc`) | 켜짐 | [TACZ: NPCs](https://www.curseforge.com/minecraft/mc-mods/tacz-npcs) 2.1.0 | 옮김 (MIT) |
+| 몹의 총 사용 (`mob_guns`) | 켜짐 | 없음 | 새로 만듦. 사격 행동은 NPC와 같은 코드 |
+| NPC (`npc`) | 꺼짐 | [TACZ: NPCs](https://www.curseforge.com/minecraft/mc-mods/tacz-npcs) 2.1.0 | 옮김 (MIT) |
 | 탄약 상자 장신구 (`ammo_box_baubles`) | 꺼짐 | [Curios For Ammo Box](https://www.curseforge.com/minecraft/mc-mods/curios-for-ammo-box) 1.2.3 | Curios 대신 Baubles용으로 옮김 (GPL 3.0) |
 | 총 내구도 (`durability`) | 꺼짐 | [TACZ: Durability](https://www.curseforge.com/minecraft/mc-mods/tacz-durability) 2.2.3 | 동작만 참고해 새로 씀 |
 | 조준경 렌즈 확대 (`scope`) | 꺼짐 | [TaCZ Realistic Scopes Overhaul classic](https://www.curseforge.com/minecraft/mc-mods/tacz-realistic-scopes-overhaul-slassic) 1.0.1 | 동작만 참고해 새로 씀 |
@@ -17,6 +18,29 @@
 - 파일은 `config/tacz/tacz-addons.cfg`, 게임 안에서는 설정 화면(Alt+T)의 "에드온"이다. 종류마다 `Enabled`(사용)와 세부 설정이 따로 있다.
 - 게임 규칙에 영향을 주는 항목은 서버의 값이 접속한 모두에게 적용된다. 화면과 소리처럼 자기에게만 보이는 항목은 각자의 값을 쓴다.
 - 꺼진 에드온은 아무것도 바꾸지 않는다. 켜고 끌 때 게임을 다시 시작할 필요가 없다(BaublesEX의 탄약 상자 전용 칸만 예외).
+
+## 몹의 총 사용
+
+총을 쥐여 준 일반 몹이 그 총으로 공격한다. 좀비, 스켈레톤, 크리퍼 같은 적대 몹은 물론이고 동물, 주민, 다른 모드의 몹도 된다.
+
+```
+/summon minecraft:zombie ~ ~ ~ {HandItems:[{id:"tacz:modern_kinetic_gun",Count:1b,tag:{GunId:"tacz:ak47"}},{}]}
+/replaceitem entity @e[type=skeleton] slot.weapon.mainhand tacz:modern_kinetic_gun 1 0 {GunId:"tacz:m4a1"}
+```
+
+- 몹은 원래 노리던 상대를 쏜다. 스스로 적을 찾지 않는 동물과 주민은 자기를 때린 상대에게 반격한다(`FightBack`).
+- 목표에게 다가가며 쏘고, 재장전할 때 물러나고, 붙으면 총으로 때린다. 주먹이나 활로는 공격하지 않는다.
+- 탄약은 떨어지지 않는다. `EndlessAmmo`를 끄면 총에 든 만큼만 쏘고, 다 쓰면 원래 방식으로 공격한다.
+- 바닥의 총은 줍지 않으므로, 죽은 플레이어의 총을 좀비가 주워서 쏘는 일은 없다. `PickUpGuns`를 켜면 아이템을 줍는 몹이 총도 주워서 쓴다.
+- 피해, 조준 오차, 사격 간격, 다가가는 거리를 바꿀 수 있고, `ExcludedEntities`에 적은 몹은 총을 쓰지 않는다.
+- 총이 없는 몹에는 부담이 늘지 않는다.
+
+알아 둘 점:
+
+- 총알은 앞에 있는 다른 몹도 맞힌다. 맞은 몹은 바닐라의 규칙대로 쏜 몹과 싸울 수 있다.
+- 소, 주민, 크리퍼, 철 골렘처럼 손에 든 것을 그리지 않는 몹은 총이 보이지 않지만 쏘기는 한다.
+- 인공지능이 없는 몹(`NoAI`)과 엔더 드래곤은 쏘지 않는다. 마녀는 물약을 마시면서 들고 있던 것을 버리므로 총도 잃는다.
+- 좀비 계열은 바닐라가 팔을 앞으로 뻗게 해서 총이 엉뚱한 곳을 향한다. 총을 쓰는 동안에는 총 자세로 그린다.
 
 ## NPC
 
@@ -139,7 +163,7 @@ Baubles나 BaublesEX의 장신구 칸에 탄약 상자를 넣는다. 재장전, 
 
 2027-01-01에 배포 jar를 실제 포지 클라이언트와 서버에서 실행해 확인했다.
 
-- 기본 상태(NPC만 켜짐)와 모두 켠 상태에서 사격, 재장전, 근접, 제작, 피해량 자동 점검이 같은 결과로 통과함.
+- 기본 상태(몹의 총 사용만 켜짐)와 모두 켠 상태에서 사격, 재장전, 근접, 제작, 피해량 자동 점검이 같은 결과로 통과함.
 - 기본 상태의 프레임 시간, 서버 틱 시간, 메모리 할당이 에드온을 넣기 전과 같음. 모두 켜도(조준경으로 조준할 때를 빼면) 차이가 측정 오차 안에 있음.
 - 포지 전용 서버에 두 명이 접속: 서버의 설정이 적용되고, 상대의 사격과 재장전 소리가 들리고, 3인칭 총과 NPC가 보임. Baubles가 없는 서버와 Mohist에서도 정상.
 - 함께 확인한 모드와 버전은 [`COMPATIBILITY.md`](COMPATIBILITY.md)에 있다.
