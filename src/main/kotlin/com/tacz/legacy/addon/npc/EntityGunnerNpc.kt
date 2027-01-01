@@ -4,8 +4,6 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
-import com.tacz.legacy.common.entity.shooter.LivingEntityMelee
-import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityCreature
 import net.minecraft.entity.EntityLiving
@@ -47,9 +45,8 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
     private var loadoutName: String = NpcData.DEFAULT
     private var equipped: Boolean = false
     private var naturallySpawned: Boolean = false
-    private var meleeCooldown: Int = 0
 
-    internal val gunGoal: NpcGunGoal = NpcGunGoal(this)
+    private val gunGoal: NpcGunGoal = NpcGunGoal(this)
 
     /** 客户端用来渲染的替身（NpcAvatar），服务端始终为 null */
     internal var avatar: Any? = null
@@ -134,14 +131,6 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
 
     // ---- 战斗 ----
 
-    /** 手里的枪有没有近战攻击（刺刀、枪托或枪本身） */
-    internal fun hasMelee(): Boolean {
-        val gun = heldItemMainhand
-        val iGun = gun.item as? IGun ?: return false
-        val gunData = GunDataAccessor.getGunData(iGun.getGunId(gun)) ?: return false
-        return LivingEntityMelee.resolveSource(iGun, gun, gunData) != null
-    }
-
     override fun onUpdate() {
         super.onUpdate()
         if (world.isRemote || !isEntityAlive) {
@@ -150,33 +139,9 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
         if (!equipped) {
             equip(loadoutName)
         }
-        if (isActive && isHoldingGun) {
-            // 手动枪机的枪每发之后拉栓；其他枪在 bolt() 里直接返回
-            operator.bolt()
-            tickMelee()
-        }
+        gunGoal.tick()
         if (isActive && ticksExisted % ALERT_INTERVAL == entityId % ALERT_INTERVAL) {
             alertEnemies()
-        }
-    }
-
-    /** 敌人走到身边时用枪近战，冷却期间继续贴上去 */
-    private fun tickMelee() {
-        val target = attackTarget ?: return
-        val distance = getDistanceSq(target)
-        if (meleeCooldown <= 0 && distance > MELEE_RANGE_SQ || !hasMelee()) {
-            return
-        }
-        if (distance <= MELEE_RANGE_SQ) {
-            faceEntity(target, 15f, 15f)
-        }
-        if (meleeCooldown > 0) {
-            meleeCooldown--
-            moveHelper.setMoveTo(target.posX, target.posY, target.posZ, 1.2)
-        } else if (distance <= MELEE_RANGE_SQ && operator.getSynMeleeCoolDown() == 0L && entitySenses.canSee(target)) {
-            meleeCooldown = 15 + rng.nextInt(10)
-            gunGoal.attackDelay = (meleeCooldown * 1.3).toInt()
-            operator.melee()
         }
     }
 
@@ -312,7 +277,6 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
 
         /** 原版生物装备的掉落几率 */
         private const val DEFAULT_ITEM_DROP_CHANCE: Float = 0.085f
-        private const val MELEE_RANGE_SQ: Double = 4.5
         private const val ALERT_INTERVAL: Int = 20
     }
 }

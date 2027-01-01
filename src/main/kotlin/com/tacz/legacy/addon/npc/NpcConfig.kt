@@ -2,13 +2,14 @@ package com.tacz.legacy.addon.npc
 
 import com.tacz.legacy.addon.AddonConfigValues
 import com.tacz.legacy.addon.AddonDefinition
+import com.tacz.legacy.addon.mobgun.GunnerSettings
 import com.tacz.legacy.common.config.BooleanOption
 import com.tacz.legacy.common.config.FloatOption
 import com.tacz.legacy.common.config.IntOption
 import com.tacz.legacy.common.config.StringOption
 
 /** 총을 쓰는 NPC 에드온의 설정. 장비·편·구조물은 config/tacz/npcs의 JSON 파일에 있다([NpcData]) */
-internal class NpcConfig {
+internal class NpcConfig : GunnerSettings {
     var enabled: Boolean = true
     var replaceInStructures: Boolean = true
     var structureChanceMultiplier: Double = 1.0
@@ -18,10 +19,10 @@ internal class NpcConfig {
     var naturalSpawnLoadout: String = "illagers"
     var maxHealth: Double = 20.0
     var followRange: Double = 48.0
-    var attackRange: Double = 8.0
+    override var attackRange: Double = 8.0
     var damageMultiplier: Double = 1.0
-    var extraInaccuracy: Double = 0.0
-    var fireDelayMultiplier: Double = 1.0
+    override var extraInaccuracy: Double = 0.0
+    override var fireDelayMultiplier: Double = 1.0
     var friendlyFire: Boolean = true
     var pickUpItems: Boolean = true
 
