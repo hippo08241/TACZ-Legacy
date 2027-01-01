@@ -25,8 +25,7 @@ internal object TACZBloomBridge {
     @Volatile
     private var initialized: Boolean = false
 
-    val isEnabled: Boolean
-        get() = Loader.isModLoaded(MODID_GREGTECH) || Loader.isModLoaded(MODID_LUMENIZED)
+    val isEnabled: Boolean by lazy { Loader.isModLoaded(MODID_GREGTECH) || Loader.isModLoaded(MODID_LUMENIZED) }
 
     fun initIfPresent() {
         if (!isEnabled || initialized) {
