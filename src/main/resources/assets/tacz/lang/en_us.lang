@@ -479,3 +479,9 @@ config.tacz.compat.pretend_melee_entities=Entities Shot as Melee
 config.tacz.compat.pretend_melee_entities.desc=Entities that treat bullets as a direct attack by the shooter instead of a projectile.
 config.tacz.compat.void_damage_entities=Entities Shot With Void Damage
 config.tacz.compat.void_damage_entities.desc=Entities that take void-like bullet damage, which ignores invulnerability, creative mode and totems.
+config.tacz.compat.multi_part_hit_once=Hit Multi-Part Mobs Once
+config.tacz.compat.multi_part_hit_once.desc=Mobs with several hitboxes, like the ender dragon or the beckons of Scape and Run: Parasites, are hit once by one bullet, explosion or melee attack. The damage is that of the first hitbox hit, and passing through the other ones does not use up pierce count.\nWhen disabled, every hitbox takes damage and uses up pierce count, like the original TACZ.
+config.tacz.compat.multi_part_excluded_entities=Mobs Hit on Every Part
+config.tacz.compat.multi_part_excluded_entities.desc=IDs of mobs whose hitboxes are all hit separately, like in the original TACZ, even when the option above is enabled.
+config.tacz.compat.linked_part_entities=Mobs Made of Linked Segments
+config.tacz.compat.linked_part_entities.desc=Worms and similar mobs in which every segment is a mob of its own. Listed ones count as one mob.\nFormat: entity ID=name\nThe name is that of the field or method which gives the segment in front. Normal hitboxes are found automatically and do not need to be listed.

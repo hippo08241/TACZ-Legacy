@@ -478,3 +478,9 @@ config.tacz.compat.pretend_melee_entities=총알을 직접 공격으로 받는 �
 config.tacz.compat.pretend_melee_entities.desc=총알을 투사체가 아니라 쏜 사람의 직접 공격으로 받는 엔티티입니다.
 config.tacz.compat.void_damage_entities=총알을 공허 피해로 받는 엔티티
 config.tacz.compat.void_damage_entities.desc=무적 상태, 크리에이티브 모드, 불사의 토템을 무시하는 총알 피해를 받는 엔티티입니다.
+config.tacz.compat.multi_part_hit_once=여러 부위로 된 몹을 한 번만 맞히기
+config.tacz.compat.multi_part_hit_once.desc=엔더 드래곤이나 기생충의 비콘처럼 히트박스가 여러 개인 몹은 총알 한 발, 폭발 한 번, 근접 공격 한 번에 한 번만 맞습니다. 피해는 처음 맞은 히트박스를 기준으로 계산하고, 나머지 히트박스를 지나갈 때는 관통 수가 줄지 않습니다.\n끄면 원작처럼 히트박스마다 피해를 주고 관통 수도 히트박스마다 줄어듭니다.
+config.tacz.compat.multi_part_excluded_entities=부위마다 따로 맞는 몹
+config.tacz.compat.multi_part_excluded_entities.desc=위의 설정을 켜도 원작처럼 히트박스마다 따로 맞을 몹의 ID입니다.
+config.tacz.compat.linked_part_entities=마디가 이어진 몹
+config.tacz.compat.linked_part_entities.desc=벌레처럼 마디 하나하나가 따로 된 몹이 이어져 한 마리인 경우입니다. 여기에 적으면 한 마리로 봅니다.\n형식: 엔티티 ID=이름\n이름에는 앞 마디를 알려 주는 필드나 메서드의 이름을 적습니다. 마디가 아닌 일반 히트박스는 자동으로 찾으므로 적지 않아도 됩니다.

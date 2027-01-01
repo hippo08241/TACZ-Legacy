@@ -125,11 +125,11 @@ internal class LegacyProjectileExplosion(
         ForgeEventFactory.onExplosionDetonate(world, this, nearbyEntities, doubledRadius)
 
         // 多部件实体（末影龙等）的各部件都会出现在列表中且会把伤害转发给本体；
-        // 按距离从近到远处理，每个本体只结算一次（取离爆心最近的部件）。
+        // 按距离从近到远处理，每只生物只结算一次（取离爆心最近的部件），关闭 MultiPartHitOnce 时与上游一样逐个结算。
         // 有部件在范围内时本体自身不直接结算（末影龙本体会忽略非荆棘伤害，伤害必须经由部件）
         val rootByEntity = nearbyEntities.associateWith { MultiPartTargets.rootOf(it, nearbyEntities) }
         val ownersWithPartsInRange = rootByEntity.filter { (entity, root) -> entity !== root }.values.mapTo(HashSet()) { it.entityId }
-        val affectedRoots = HashSet<Int>()
+        val affectedCreatures = HashSet<Int>()
         val ordered = nearbyEntities.sortedBy { it.getDistanceSq(centerX, centerY, centerZ) }
         val knockbackScale = damagePower * doubledRadius / 500.0
         for (entity in ordered) {
@@ -137,13 +137,15 @@ internal class LegacyProjectileExplosion(
                 continue
             }
             val root = rootByEntity.getValue(entity)
-            if (root === entity && entity.entityId in ownersWithPartsInRange) {
+            if (root === entity && entity.entityId in ownersWithPartsInRange && MultiPartTargets.isHitOnce(root)) {
                 continue
             }
-            if (!affectedRoots.add(root.entityId)) {
+            val creature = MultiPartTargets.creatureOf(entity, root).entityId
+            if (creature in affectedCreatures) {
                 continue
             }
             val hit = measure(entity, doubledRadius) ?: continue
+            affectedCreatures += creature
             var impact = 1.0 - hit.strength
             val source = DamageSource.causeExplosionDamage(this)
             ParasiteAdaptationCompat.attack(root, source, adaptationName) {

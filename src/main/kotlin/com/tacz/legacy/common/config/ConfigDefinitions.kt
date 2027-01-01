@@ -62,6 +62,21 @@ internal object ConfigDefinitions {
         StringListOption("TeleportDodgeEntityIds", "entity_damage", "Entities that ignore projectile (indirect) attacks. Bullets hit listed entities as direct damage from the shooter so they still take damage. Vanilla endermen and their subclasses are always included.", CompatConfigValues::teleportDodgeEntityIds),
         StringListOption("VoidDamageEntityIds", "entity_damage", "Entities that take void-like bullet damage, which ignores invulnerability, creative mode and totems. Replaces the entity tag tacz:use_void_damage_on.", CompatConfigValues::voidDamageEntityIds),
         StringListOption("PretendMeleeDamageEntityIds", "entity_damage", "Entities that treat bullets as a direct attack by the shooter instead of a projectile. Replaces the entity tag tacz:pretend_melee_damage_on.", CompatConfigValues::pretendMeleeDamageEntityIds),
+        BooleanOption(
+            "MultiPartHitOnce", "multi_part",
+            "Creatures made of several hitboxes (ender dragon, beckons, ...) are hit once by one bullet, explosion or melee attack.\n" +
+                "The damage is that of the first hitbox hit, and passing through the other ones does not use up pierce count.\n" +
+                "When disabled, every hitbox takes the damage and uses up pierce count, like TACZ for 1.20.1.",
+            CompatConfigValues::multiPartHitOnce,
+        ),
+        StringListOption("MultiPartHitOnceExcludedIds", "multi_part", "Entities whose hitboxes are all hit separately even when MultiPartHitOnce is enabled.", CompatConfigValues::multiPartHitOnceExcludedIds),
+        StringListOption(
+            "LinkedPartEntityIds", "multi_part",
+            "Creatures made of several entities in a row, such as worms with one entity per segment. They count as one creature for MultiPartHitOnce.\n" +
+                "Format: entity=member. The member is a field or a method without parameters of that entity which gives the entity in front of it, as an entity, a UUID or an entity ID.\n" +
+                "Hitboxes that are not creatures themselves are found automatically and do not need to be listed.",
+            CompatConfigValues::linkedPartEntityIds,
+        ),
     )
 
     /** 파일을 나누기 전에 [COMPAT]의 항목이 있던 tacz-common.cfg의 분류 */

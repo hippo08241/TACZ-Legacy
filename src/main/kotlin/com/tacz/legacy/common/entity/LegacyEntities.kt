@@ -138,8 +138,10 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
     private var bulletGravity: Float = 0.0f
     private var friction: Float = 0.01f
     private var pierce: Int = 1
-    /** 已被本子弹结算过伤害的实体（多部件实体按本体记录），保证一发子弹对同一目标只造成一次伤害 */
+    /** 已被本子弹结算过伤害的实体（多部件实体按整只生物记录，见 [isFirstHit]），保证一发子弹对同一目标只造成一次伤害 */
     private val damagedTargetIds: MutableSet<Int> = HashSet()
+    /** 本子弹命中过多部件实体的部件 */
+    private var brokeThroughPart: Boolean = false
     /** 当前正在结算的命中所对应的本体（由 onUpdate 解析后交给 onImpact） */
     private var pendingHitRoot: Entity? = null
     private var lifespan: Int = 200
@@ -735,7 +737,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         // 方块碰撞（跳过 PassThroughBlocks，上游 BlockRayTrace）
         val blockResult = BulletBlockRayTrace.rayTraceBlocks(world, startVec, endVec)?.takeIf { it.typeOfHit == RayTraceResult.Type.BLOCK }
         for (hit in entityHits(startVec, blockResult?.hitVec ?: endVec)) {
-            if (!damagedTargetIds.add(hit.root.entityId)) continue
+            if (!isFirstHit(hit)) continue
             strike(hit)
             if (isDead) return
             if (pierce < 1) {
@@ -759,7 +761,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             val distance = startVec.squareDistanceTo(limit)
             while (next < hits.size && startVec.squareDistanceTo(hits[next].position) <= distance) {
                 val hit = hits[next++]
-                if (!damagedTargetIds.add(hit.root.entityId)) continue
+                if (!isFirstHit(hit)) continue
                 state.position = hit.position
                 (hit.root as? EntityPlayerMP)?.let(state.hitPlayers::add)
                 val rule = BulletInteractions.entityRule(this, hit.position, hit.entity)
@@ -793,8 +795,17 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         }
     }
 
-    /** 路径碰到的一个实体。[entity] 可能是多部件实体的部件，[root] 是本体 */
-    private class EntityHit(val entity: Entity, val root: Entity, val position: Vec3d)
+    /** 路径碰到的一个实体。[entity] 可能是多部件实体的部件，[root] 是本体，[creatureId] 相同的算同一只生物 */
+    private class EntityHit(val entity: Entity, val root: Entity, val creatureId: Int, val position: Vec3d)
+
+    /** 同一只生物只结算最先命中的那个部件，其余的直接穿过，不消耗穿透数 */
+    private fun isFirstHit(hit: EntityHit): Boolean {
+        val first = hit.creatureId !in damagedTargetIds && hit.entity.entityId !in damagedTargetIds
+        // 一节死掉后连接会断开，所以连同命中的那一节一起记下
+        damagedTargetIds += hit.creatureId
+        damagedTargetIds += hit.entity.entityId
+        return first
+    }
 
     /** 两点之间碰到的实体，由近到远 */
     private fun entityHits(startVec: Vec3d, endVec: Vec3d): List<EntityHit> {
@@ -802,7 +813,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             this,
             entityBoundingBox.expand(motionX, motionY, motionZ).grow(1.0),
         )
-        val hits = ArrayList<Pair<Entity, Vec3d>>()
+        val hits = ArrayList<EntityHit>()
         val owner = thrower
         for (entity in candidates) {
             // 上游 PROJECTILE_TARGETS + EntityUtil：可被选中、非旁观者、仍然活着（倒地动画中的生物不再挡子弹）
@@ -810,18 +821,23 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             // 不打自己、自己的坐骑与同乘的乘客
             if (entity === owner || BulletHitRules.isOwnerVehicleOrPassenger(owner, entity)) continue
             if (BulletHitRules.isDamageIgnored(entity) || BulletHitRules.isFriendlyFirePassThrough(owner, entity)) continue
+            // 被这发子弹打断的部件会变成新的生物留在原处（寄生虫模组的触手），仍算作已经命中过
+            if (brokeThroughPart && entity.entityId > entityId) continue
             // 上游命中箱：实际大小，按位移修正并做延迟补偿（原来四周各放大 0.3）
             val intercept = BulletHitboxHelper.fixedBoundingBox(entity, owner).calculateIntercept(startVec, endVec)
             if (intercept != null) {
-                hits += entity to intercept.hitVec
+                val root = MultiPartTargets.rootOf(entity, candidates)
+                if (root !== owner) {
+                    hits += EntityHit(entity, root, MultiPartTargets.creatureOf(entity, root).entityId, intercept.hitVec)
+                }
             }
         }
-        hits.sortBy { (_, position) -> startVec.squareDistanceTo(position) }
-        // 多部件实体：同一发子弹只结算最先命中的那个部件（由 damagedTargetIds 保证）
-        return hits.map { (entity, position) -> EntityHit(entity, MultiPartTargets.rootOf(entity, candidates), position) }.filter { it.root !== owner }
+        hits.sortBy { startVec.squareDistanceTo(it.position) }
+        return hits
     }
 
     private fun strike(hit: EntityHit) {
+        brokeThroughPart = brokeThroughPart || (hit.entity !== hit.root && MultiPartTargets.isHitOnce(hit.root))
         val result = RayTraceResult(hit.entity, hit.position)
         if (ForgeEventFactory.onProjectileImpact(this, result)) {
             return

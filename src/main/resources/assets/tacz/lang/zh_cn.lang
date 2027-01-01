@@ -479,3 +479,9 @@ config.tacz.compat.pretend_melee_entities=把子弹当作直接攻击的实体
 config.tacz.compat.pretend_melee_entities.desc=这些实体受到的子弹伤害算作射手的直接攻击，而不是弹射物。
 config.tacz.compat.void_damage_entities=受到虚空伤害的实体
 config.tacz.compat.void_damage_entities.desc=这些实体受到的子弹伤害会无视无敌状态、创造模式和不死图腾。
+config.tacz.compat.multi_part_hit_once=多部件生物只命中一次
+config.tacz.compat.multi_part_hit_once.desc=像末影龙或寄生体的信标那样有多个碰撞箱的生物，一发子弹、一次爆炸、一次近战只会命中一次。伤害按最先命中的碰撞箱计算，穿过其余的碰撞箱不消耗穿透数。\n关闭后与原作相同，每个碰撞箱都受到伤害并消耗穿透数。
+config.tacz.compat.multi_part_excluded_entities=每个部件分别命中的生物
+config.tacz.compat.multi_part_excluded_entities.desc=即使开启上面的选项，这些 ID 的生物仍像原作一样每个碰撞箱分别命中。
+config.tacz.compat.linked_part_entities=由多节连成的生物
+config.tacz.compat.linked_part_entities.desc=像蠕虫那样每一节都是独立生物、连在一起才是一只的生物。写在这里的会当作一只生物。\n格式：实体 ID=名称\n名称是能给出前面一节的字段或方法名。普通的碰撞箱会自动识别，不需要写在这里。

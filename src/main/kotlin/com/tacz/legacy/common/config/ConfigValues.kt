@@ -63,6 +63,19 @@ internal data class CompatConfigValues(
     /** 원작 엔티티 태그 tacz:use_void_damage_on, tacz:pretend_melee_damage_on */
     var voidDamageEntityIds: List<String> = emptyList(),
     var pretendMeleeDamageEntityIds: List<String> = emptyList(),
+    /** 여러 부위로 된 몹은 총알 한 발, 폭발 한 번에 한 번만 맞는다. 끄면 원작처럼 부위마다 따로 맞고 관통 수도 부위마다 준다 */
+    var multiPartHitOnce: Boolean = true,
+    /** [multiPartHitOnce]를 켜도 부위마다 따로 맞을 몹 */
+    var multiPartHitOnceExcludedIds: List<String> = emptyList(),
+    /** 엔티티 여러 개가 이어져 한 마리인 몹. [LinkedPartConfigRead] */
+    var linkedPartEntityIds: List<String> = listOf(
+        // Scape and Run: Parasites 1.10.x의 벌레. 마디마다 따로 된 생물이다
+        "srparasites:pri_tozoon=getFollowing",
+        "srparasites:pri_burrower=getFollowing",
+        "srparasites:ada_tozoon=getFollowing",
+        "srparasites:ada_burrower=getFollowing",
+        "srparasites:carrier_worm=getFollowing",
+    ),
 )
 
 internal data class ClientConfigValues(

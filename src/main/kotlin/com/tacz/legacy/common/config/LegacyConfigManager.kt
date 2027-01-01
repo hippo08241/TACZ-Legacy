@@ -342,6 +342,7 @@ internal object LegacyConfigManager {
         )
         GunPegboardItemConfigRead.reload(server.gunPegboardWhitelistItems, server.gunPegboardBlacklistItems)
         MaterialSubstituteConfigRead.reload(server.materialSubstitutes)
+        LinkedPartConfigRead.reload(compat.linkedPartEntityIds)
         ThermalImagingConfigRead.reload(client.scopeThermalBlacklist, client.scopeThermalWhitelist)
         Addons.ALL.forEach { it.onChanged() }
     }

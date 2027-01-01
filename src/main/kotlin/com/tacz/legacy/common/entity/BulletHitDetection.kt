@@ -156,7 +156,7 @@ internal object BulletHitRules {
     /** 上游 tacz:use_void_damage_on 标签：子弹无视无敌状态 */
     internal fun takesVoidDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.compat.voidDamageEntityIds)
 
-    private fun isListed(entity: Entity, ids: List<String>): Boolean {
+    internal fun isListed(entity: Entity, ids: List<String>): Boolean {
         if (ids.isEmpty()) {
             return false
         }

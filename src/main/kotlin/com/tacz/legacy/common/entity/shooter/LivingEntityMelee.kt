@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.addon.tweaks.bullet.BulletInteractions
+import com.tacz.legacy.common.entity.MultiPartTargets
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.api.event.GunMeleeEvent
@@ -117,11 +118,15 @@ public class LivingEntityMelee(
         )
         val realDamage by lazy(LazyThreadSafetyMode.NONE) { resolveDamage(source.damage) }
         var hitAny = false
-        for (living in candidates) {
+        // 一节一节连成的生物只打中最近的一节
+        val struck = HashSet<Int>()
+        for (living in candidates.sortedBy(shooter::getDistanceSq)) {
             val targetEye = Vec3d(living.posX, living.posY + living.eyeHeight, living.posZ)
             if (isInMeleeCone(eyePos, look, distance, targetEye, source.rangeAngle) && shooter.canEntityBeSeen(living)) {
                 hitAny = hitAny || living !== shooter
-                hurt(living, source, realDamage)
+                if (struck.add(MultiPartTargets.creatureOf(living, living).entityId)) {
+                    hurt(living, source, realDamage)
+                }
             }
         }
         if (!hitAny && shooter is EntityPlayerMP) {
