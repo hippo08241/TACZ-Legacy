@@ -22,24 +22,28 @@ import kotlin.math.sin
 public object ThirdPersonGunPose {
     private const val MINIGUN = "minigun"
 
-    /** 在 ModelBiped.setRotationAngles 计算完原版姿势之后调用 */
+    /**
+     * 在 ModelBiped.setRotationAngles 计算完原版姿势之后调用。
+     *
+     * @return 是否改成了持枪姿势
+     */
     @JvmStatic
-    public fun apply(model: ModelBiped, entity: EntityLivingBase) {
+    public fun apply(model: ModelBiped, entity: EntityLivingBase): Boolean {
         val stack = entity.heldItemMainhand
-        val iGun = stack.item as? IGun ?: return
+        val iGun = stack.item as? IGun ?: return false
         if (!PlayerPoses.allowsGunPose(entity)) {
-            return
+            return false
         }
         // 有第三人称动作的枪由动作决定全身姿势（上游 InnerThirdPersonManager）
         if (PlayerAnimationRenderer.isRendering(entity) && PlayerAnimationManager.hasAnimation(stack)) {
-            return
+            return false
         }
         val animation = LegacyRuntimeTooltipSupport.resolveGunDisplayId(stack, iGun)
             ?.let(TACZClientAssetManager::getGunDisplay)
             ?.thirdPersonAnimation
         if (animation == MINIGUN) {
             animateMinigun(model)
-            return
+            return true
         }
         val aimingProgress = IGunOperator.fromLivingEntity(entity).getSynAimingProgress()
         if (aimingProgress <= 0f) {
@@ -47,6 +51,7 @@ public object ThirdPersonGunPose {
         } else {
             animateDefaultAim(model, aimingProgress)
         }
+        return true
     }
 
     private fun animateDefaultHold(model: ModelBiped) {

@@ -2,6 +2,7 @@ package com.tacz.legacy.addon
 
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaublesConfig
 import com.tacz.legacy.addon.durability.DurabilityConfig
+import com.tacz.legacy.addon.mobgun.MobGunConfig
 import com.tacz.legacy.addon.npc.NpcConfig
 import com.tacz.legacy.addon.scope.ScopePipConfig
 import com.tacz.legacy.addon.tweaks.TweaksConfig
@@ -12,6 +13,7 @@ internal object Addons {
     val ALL: List<AddonDefinition<*>> = listOf(
         ScopePipConfig.DEFINITION,
         AmmoBoxBaublesConfig.DEFINITION,
+        MobGunConfig.DEFINITION,
         NpcConfig.DEFINITION,
         DurabilityConfig.DEFINITION,
         TweaksConfig.DEFINITION,

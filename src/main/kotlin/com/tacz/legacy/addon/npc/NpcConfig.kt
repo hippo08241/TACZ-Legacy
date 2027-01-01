@@ -10,7 +10,7 @@ import com.tacz.legacy.common.config.StringOption
 
 /** 총을 쓰는 NPC 에드온의 설정. 장비·편·구조물은 config/tacz/npcs의 JSON 파일에 있다([NpcData]) */
 internal class NpcConfig : GunnerSettings {
-    var enabled: Boolean = true
+    var enabled: Boolean = false
     var replaceInStructures: Boolean = true
     var structureChanceMultiplier: Double = 1.0
 

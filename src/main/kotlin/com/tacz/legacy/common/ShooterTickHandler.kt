@@ -1,10 +1,12 @@
 package com.tacz.legacy.common
 
+import com.tacz.legacy.addon.mobgun.MobGuns
 import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.network.BaseTimestampSync
 import com.tacz.legacy.common.network.TACZNetworkHandler
+import net.minecraft.entity.EntityLiving
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
@@ -72,6 +74,9 @@ internal object ShooterTickHandler {
         }
 
         operator.tick()
+        if (entity is EntityLiving) {
+            MobGuns.tick(entity, holder)
+        }
         syncAimingProgress(entity, holder)
     }
 

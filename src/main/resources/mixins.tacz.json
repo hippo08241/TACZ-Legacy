@@ -11,6 +11,7 @@
     "AdvancementManagerMixin",
     "ContainerRepairMixin",
     "EnchantmentProtectionMixin",
+    "EntityLivingMixin",
     "NetHandlerPlayServerMixin"
   ],
   "client": [

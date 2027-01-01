@@ -1,5 +1,6 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
+import com.tacz.legacy.client.animation.third.ArmPose;
 import com.tacz.legacy.client.animation.third.FirstPersonArm;
 import com.tacz.legacy.client.animation.third.GunPosedModel;
 import com.tacz.legacy.client.animation.third.ThirdPersonGunPose;
@@ -24,6 +25,13 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
     @Unique
     private boolean tacz$posed;
 
+    /** 用枪的生物的双臂角度；从来没有用过时为 null */
+    @Unique
+    private ArmPose tacz$arms;
+
+    @Unique
+    private boolean tacz$keepArms;
+
     @Inject(method = "setRotationAngles", at = @At("HEAD"))
     private void tacz$beginPose(
             float limbSwing, float limbSwingAmount, float ageInTicks,
@@ -31,6 +39,7 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
             Entity entityIn, CallbackInfo ci
     ) {
         tacz$posed = false;
+        tacz$keepArms = false;
         if (tacz$restPose != null) {
             tacz$restPose.restore();
         }
@@ -46,7 +55,10 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
         tacz$applyGunPose(entityIn);
     }
 
-    /** 盔甲模型：趴下时 Aqua Acrobatics 会提前结束 setRotationAngles，上面的注入不会执行 */
+    /**
+     * 子类也算完之后、画之前：
+     * 趴下时 Aqua Acrobatics 会提前结束 setRotationAngles，上面的注入不会执行（盔甲模型）；僵尸等会再改双臂（见 {@link ArmPose}）。
+     */
     @Inject(
             method = "render",
             at = @At(
@@ -60,6 +72,9 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
             float netHeadYaw, float headPitch, float scale, CallbackInfo ci
     ) {
         tacz$applyGunPose(entityIn);
+        if (tacz$keepArms) {
+            tacz$arms.restore((ModelBiped) (Object) this);
+        }
     }
 
     @Override
@@ -69,7 +84,13 @@ public abstract class ModelBipedGunPoseMixin implements GunPosedModel {
         }
         tacz$posed = true;
         ModelBiped model = (ModelBiped) (Object) this;
-        ThirdPersonGunPose.apply(model, (EntityLivingBase) entity);
+        if (ThirdPersonGunPose.apply(model, (EntityLivingBase) entity) && ArmPose.isNeeded(entity)) {
+            if (tacz$arms == null) {
+                tacz$arms = new ArmPose();
+            }
+            tacz$arms.save(model);
+            tacz$keepArms = true;
+        }
         if (PlayerAnimationRenderer.isAnimating(entity)) {
             if (tacz$restPose == null) {
                 tacz$restPose = new ModelRestPose(model);

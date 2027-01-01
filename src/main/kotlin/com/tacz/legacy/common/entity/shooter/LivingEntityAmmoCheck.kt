@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.mobgun.MobGuns
 import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.config.LegacyConfigManager
@@ -21,8 +22,8 @@ public class LivingEntityAmmoCheck(
         if (shooter is EntityPlayer) {
             return !shooter.isCreative
         }
-        // NPC 没有背包，弹药无限（上游 AutoGunOperator）
-        return shooter !is EntityGunnerNpc
+        // NPC 没有背包，弹药无限（上游 AutoGunOperator）；普通生物由设置决定
+        return shooter !is EntityGunnerNpc && !MobGuns.hasEndlessAmmo(shooter)
     }
 
     public fun consumesAmmoOrNot(): Boolean {

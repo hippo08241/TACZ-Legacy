@@ -1,5 +1,6 @@
 package com.tacz.legacy
 
+import com.tacz.legacy.addon.mobgun.MobGuns
 import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.client.ClientProxy
 import com.tacz.legacy.command.TaczServerCommand
@@ -86,6 +87,7 @@ public object TACZLegacy {
         AmmoBoxBaubles.init()
         GunDurability.init()
         GunnerNpcs.init()
+        MobGuns.init()
         Tweaks.init()
     }
 

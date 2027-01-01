@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.mobgun.MobGunGoal
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.ReloadState
 import net.minecraft.item.ItemStack
@@ -37,6 +38,8 @@ public class ShooterDataHolder {
     /** 生物上次计算持枪移速时的物品与状态，见 LivingEntitySpeedModifier */
     @JvmField internal var speedStack: ItemStack? = null
     @JvmField internal var speedState: Int = -1
+    /** 拿过枪的普通生物用枪攻击的 AI 任务 */
+    @JvmField internal var mobGunGoal: MobGunGoal? = null
     @JvmField public var knockbackStrength: Double = -1.0
     @JvmField public var shootCount: Int = 0
     @JvmField public var isCrawling: Boolean = false
