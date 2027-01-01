@@ -27,7 +27,7 @@ class ServerConfigSyncTest {
             local.interactKeyWhitelistBlocks = listOf("minecraft:lever", "minecraft:stone_button")
             local.materialSubstitutes = listOf("minecraft:blue_ice=minecraft:ice, minecraft:packed_ice")
             local.headShotAabb = listOf("minecraft:zombie [0, 1, 2, 3, 4, 5]")
-            val decoded = LegacyConfigManager.decodeServerConfig(LegacyConfigManager.encodeServerConfig())
+            val decoded = LegacyConfigManager.decodeServerConfig(LegacyConfigManager.encodeServerConfig()).server
             assertEquals(local, decoded)
         } finally {
             restore(local, saved)
@@ -47,7 +47,7 @@ class ServerConfigSyncTest {
         ByteBufUtils.writeVarInt(out, 4, 5)
         out.writeInt(9)
         val bytes = ByteArray(out.readableBytes()).also { out.readBytes(it) }
-        assertEquals(9, LegacyConfigManager.decodeServerConfig(bytes).ammoBoxStackSize)
+        assertEquals(9, LegacyConfigManager.decodeServerConfig(bytes).server.ammoBoxStackSize)
     }
 
     @Test
