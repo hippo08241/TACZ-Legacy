@@ -156,7 +156,7 @@ internal object BulletHitRules {
     /** 上游 tacz:use_void_damage_on 标签：子弹无视无敌状态 */
     internal fun takesVoidDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.compat.voidDamageEntityIds)
 
-    internal fun isListed(entity: Entity, ids: List<String>): Boolean {
+    private fun isListed(entity: Entity, ids: List<String>): Boolean {
         if (ids.isEmpty()) {
             return false
         }
@@ -170,11 +170,11 @@ internal object BulletHitRules {
 
     /**
      * 上游爆头判定：命中点相对实体脚下的位置在配置的头部范围内；
-     * 没有配置时，高度在眼睛 ±0.25 之间即为爆头（不限水平位置）。
+     * 没有配置时，高度在眼睛 ±0.25 之间即为爆头（不限水平位置）。多部件实体的部件按部件自己的位置与高度判定，配置取本体的。
      */
     internal fun isHeadShot(entity: Entity, hitPos: Vec3d): Boolean {
         val relative = hitPos.subtract(entity.posX, entity.posY, entity.posZ)
-        val configured = EntityList.getKey(entity)?.let(HeadShotAabbConfigRead::getAabb)
+        val configured = EntityList.getKey(MultiPartTargets.rootOf(entity))?.let(HeadShotAabbConfigRead::getAabb)
         if (configured != null) {
             return configured.contains(relative)
         }

@@ -64,15 +64,15 @@ internal object ConfigDefinitions {
         StringListOption("PretendMeleeDamageEntityIds", "entity_damage", "Entities that treat bullets as a direct attack by the shooter instead of a projectile. Replaces the entity tag tacz:pretend_melee_damage_on.", CompatConfigValues::pretendMeleeDamageEntityIds),
         BooleanOption(
             "MultiPartHitOnce", "multi_part",
-            "Creatures made of several hitboxes (ender dragon, beckons, ...) are hit once by one bullet, explosion or melee attack.\n" +
+            "Creatures listed in MultiPartHitOnceEntityIds are hit once by one bullet, explosion or melee attack, even when they have several hitboxes.\n" +
                 "The damage is that of the first hitbox hit, and passing through the other ones does not use up pierce count.\n" +
-                "When disabled, every hitbox takes the damage and uses up pierce count, like TACZ for 1.20.1.",
+                "On all other creatures (ender dragon, ...) every hitbox takes the damage and uses up pierce count, like TACZ for 1.20.1.",
             CompatConfigValues::multiPartHitOnce,
         ),
-        StringListOption("MultiPartHitOnceExcludedIds", "multi_part", "Entities whose hitboxes are all hit separately even when MultiPartHitOnce is enabled.", CompatConfigValues::multiPartHitOnceExcludedIds),
+        StringListOption("MultiPartHitOnceEntityIds", "multi_part", "Entities MultiPartHitOnce applies to. modid:* means all entities of that mod.", CompatConfigValues::multiPartHitOnceEntityIds),
         StringListOption(
             "LinkedPartEntityIds", "multi_part",
-            "Creatures made of several entities in a row, such as worms with one entity per segment. They count as one creature for MultiPartHitOnce.\n" +
+            "Creatures made of several entities in a row, such as worms with one entity per segment. MultiPartHitOnce treats them as one creature when they are in MultiPartHitOnceEntityIds.\n" +
                 "Format: entity=member. The member is a field or a method without parameters of that entity which gives the entity in front of it, as an entity, a UUID or an entity ID.\n" +
                 "Hitboxes that are not creatures themselves are found automatically and do not need to be listed.",
             CompatConfigValues::linkedPartEntityIds,

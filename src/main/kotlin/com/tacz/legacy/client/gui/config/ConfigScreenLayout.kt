@@ -113,7 +113,7 @@ internal object ConfigScreenLayout {
                 Option("PretendMeleeDamageEntityIds", "pretend_melee_entities", fileCategory = "entity_damage"),
                 Option("VoidDamageEntityIds", "void_damage_entities", fileCategory = "entity_damage"),
                 Option("MultiPartHitOnce", "multi_part_hit_once", fileCategory = "multi_part"),
-                Option("MultiPartHitOnceExcludedIds", "multi_part_excluded_entities", fileCategory = "multi_part"),
+                Option("MultiPartHitOnceEntityIds", "multi_part_entities", fileCategory = "multi_part"),
                 Option("LinkedPartEntityIds", "linked_part_entities", fileCategory = "multi_part"),
             ),
         ),

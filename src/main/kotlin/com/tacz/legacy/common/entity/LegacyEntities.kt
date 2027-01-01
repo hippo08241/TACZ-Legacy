@@ -430,8 +430,9 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 val hitPos = result.hitVec ?: Vec3d(target.posX, target.posY + target.height * 0.5, target.posZ)
                 // 射手本身（包括射手的部件）不会被自己的子弹命中，也不应消耗穿透次数
                 if (target == thrower || root == thrower) return
-                // 部件命中不判定爆头：末影龙等实体已由部件自身区分弱点（头部部件全额伤害）
-                val headShot = target === root && target is EntityLivingBase && isHeadShot(target, hitPos)
+                // 上游对末影龙等的部件也判定爆头；适用 MultiPartHitOnce 的生物由部件自身区分弱点，不再叠加爆头
+                val mayBeHeadShot = if (target === root) target is EntityLivingBase else root is EntityLivingBase && !MultiPartTargets.isHitOnce(root)
+                val headShot = mayBeHeadShot && BulletHitRules.isHeadShot(target, hitPos)
                 onHitEntity(target, hitPos, headShot)
                 // 爆炸弹只结算一个实体（爆炸在 onHitEntity 里触发）
                 if (hasExplosion) {
@@ -1053,8 +1054,6 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         return (adjustedDamage * LegacyConfigManager.server.damageBaseMultiplier.toFloat() * damageModifier * shotDamageMultiplier)
             .coerceAtLeast(0.0f)
     }
-
-    private fun isHeadShot(target: EntityLivingBase, hitPosition: Vec3d): Boolean = BulletHitRules.isHeadShot(target, hitPosition)
 }
 
 internal class TargetMinecartEntity : EntityMinecartEmpty {

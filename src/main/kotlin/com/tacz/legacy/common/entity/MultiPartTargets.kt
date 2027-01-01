@@ -3,6 +3,7 @@ package com.tacz.legacy.common.entity
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.config.LinkedPartConfigRead
 import net.minecraft.entity.Entity
+import net.minecraft.entity.EntityList
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.MultiPartEntityPart
 import java.lang.reflect.Field
@@ -15,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * 这类实体由本体 + 多个部件实体组成，部件被攻击时会把伤害转发给本体。部件之间的碰撞箱互相重叠，
  * 一发子弹/一次爆炸很容易同时命中多个部件，如果逐个结算伤害，本体会受到数倍伤害。
- * 因此结算前先把部件映射回本体，同一本体只结算一次（上游对每个部件分别结算，可以用兼容设置 MultiPartHitOnce 切换）。
+ * 因此结算前先把部件映射回本体，适用兼容设置 MultiPartHitOnce 的生物只结算一次；其余的与上游一样，对每个部件分别结算。
  */
 internal object MultiPartTargets {
     private const val OWNER_SEARCH_RANGE: Double = 16.0
@@ -45,13 +46,18 @@ internal object MultiPartTargets {
     /**
      * 一次攻击（一发子弹、一次爆炸、一次近战）只结算一次的对象：命中 [hitEntity] 与命中返回值相同的其他实体算作命中同一只生物。
      * 与 [rootOf] 不同，返回的不一定是受到伤害的实体：一节一节连成的生物（[LinkedPartConfigRead]）每一节有自己的生命值。
-     * [root] 是 [hitEntity] 的本体。关闭 MultiPartHitOnce 时与上游一样，每个部件都单独结算。
+     * [root] 是 [hitEntity] 的本体。不适用 MultiPartHitOnce 的生物（[isHitOnce]）与上游一样，每个部件都单独结算。
      */
     fun creatureOf(hitEntity: Entity, root: Entity): Entity = if (isHitOnce(root)) LinkedPartConfigRead.headOf(root) else hitEntity
 
+    /** 是否适用兼容设置 MultiPartHitOnce。默认只有寄生虫模组的生物，原版末影龙等与上游一样处理 */
     fun isHitOnce(root: Entity): Boolean {
         val config = LegacyConfigManager.compat
-        return config.multiPartHitOnce && !BulletHitRules.isListed(root, config.multiPartHitOnceExcludedIds)
+        if (!config.multiPartHitOnce) {
+            return false
+        }
+        val id = EntityList.getKey(root) ?: return false
+        return config.multiPartHitOnceEntityIds.any { it.equals(id.toString(), ignoreCase = true) || it.equals("${id.namespace}:*", ignoreCase = true) }
     }
 
     private fun directParentOf(entity: Entity, candidates: Collection<Entity>): Entity? {
