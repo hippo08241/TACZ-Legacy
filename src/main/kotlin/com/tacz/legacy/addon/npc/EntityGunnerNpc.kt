@@ -26,6 +26,7 @@ import net.minecraft.nbt.NBTTagCompound
 import net.minecraft.network.datasync.DataParameter
 import net.minecraft.network.datasync.DataSerializers
 import net.minecraft.network.datasync.EntityDataManager
+import net.minecraft.pathfinding.PathNavigate
 import net.minecraft.pathfinding.PathNodeType
 import net.minecraft.util.DamageSource
 import net.minecraft.util.ResourceLocation
@@ -113,6 +114,8 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
         getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).baseValue = config.followRange
     }
 
+    override fun createNavigator(world: World): PathNavigate = NpcNavigator(this, world)
+
     override fun getEyeHeight(): Float = 1.62f
 
     override fun getMaxFallHeight(): Int = 3
@@ -160,10 +163,10 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
     /** 敌人走到身边时用枪近战，冷却期间继续贴上去 */
     private fun tickMelee() {
         val target = attackTarget ?: return
-        if (!hasMelee()) {
+        val distance = getDistanceSq(target)
+        if (meleeCooldown <= 0 && distance > MELEE_RANGE_SQ || !hasMelee()) {
             return
         }
-        val distance = getDistanceSq(target)
         if (distance <= MELEE_RANGE_SQ) {
             faceEntity(target, 15f, 15f)
         }
@@ -181,8 +184,12 @@ public class EntityGunnerNpc(world: World) : EntityCreature(world) {
     private fun alertEnemies() {
         world.getEntitiesWithinAABB(EntityCreature::class.java, entityBoundingBox.grow(24.0, 8.0, 24.0)) { it !== this && it != null && it.attackTarget == null }
             .forEach { mob ->
+                // 附近大多是同伴，先做最便宜的检查
+                if (!isOpposedTo(mob)) {
+                    return@forEach
+                }
                 val range = mob.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE)?.attributeValue ?: return@forEach
-                if (getDistanceSq(mob) < range * range && isOpposedTo(mob) && mob.entitySenses.canSee(this)) {
+                if (getDistanceSq(mob) < range * range && mob.entitySenses.canSee(this)) {
                     mob.attackTarget = this
                 }
             }

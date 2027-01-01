@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.crafting.ModernEntityNames
+import java.util.concurrent.ConcurrentHashMap
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.EnumCreatureType
@@ -61,6 +62,7 @@ internal object NpcData {
         "underground_water_creature" to EnumCreatureType.WATER_CREATURE,
         "axolotls" to EnumCreatureType.WATER_CREATURE,
     )
+    private val ALL_CATEGORIES: Set<EnumCreatureType> = CATEGORIES.values.toSet()
     private const val MISC: String = "misc"
 
     @Volatile
@@ -68,6 +70,9 @@ internal object NpcData {
 
     @Volatile
     private var factions: Map<String, Set<ResourceLocation>> = emptyMap()
+
+    /** 名字 → 解析好的一方；每 tick 都要判断敌我，所以不重复解析 */
+    private val groups = ConcurrentHashMap<String, NpcGroup>()
 
     @Volatile
     var replacements: List<NpcReplacement> = emptyList()
@@ -84,6 +89,7 @@ internal object NpcData {
         val directory = LegacyConfigManager.getModConfigDirectory()?.let { File(it, DIRECTORY) } ?: return
         loadouts = read(directory, "loadouts.json", ::parseLoadouts)
         factions = read(directory, "factions.json", ::parseFactions)
+        groups.clear()
         replacements = read(directory, "structures.json", ::parseReplacements)
     }
 
@@ -164,13 +170,16 @@ internal object NpcData {
     }
 
     /** [entity] 是否属于 [group]：生物类别，或 factions.json 里的一方 */
-    fun isMember(entity: Entity, group: String): Boolean {
+    fun isMember(entity: Entity, group: String): Boolean = groups.getOrPut(group) {
         val category = group.lowercase()
-        CATEGORIES[category]?.let { if (entity.isCreatureType(it, false)) return true }
-        if (category == MISC && entity is EntityLivingBase && entity !is EntityGunnerNpc && CATEGORIES.values.none { entity.isCreatureType(it, false) }) {
-            return true
-        }
-        val members = factions[group] ?: return false
-        return ModernEntityNames.idOf(entity) in members
+        NpcGroup(CATEGORIES[category], isMisc = category == MISC, members = factions[group].orEmpty())
+    }.contains(entity)
+
+    /** @param isMisc 不属于任何生物类别的（上游的 MISC 类别） */
+    private class NpcGroup(private val category: EnumCreatureType?, private val isMisc: Boolean, private val members: Set<ResourceLocation>) {
+        operator fun contains(entity: Entity): Boolean =
+            category != null && entity.isCreatureType(category, false) ||
+                isMisc && entity is EntityLivingBase && entity !is EntityGunnerNpc && ALL_CATEGORIES.none { entity.isCreatureType(it, false) } ||
+                members.isNotEmpty() && ModernEntityNames.idOf(entity) in members
     }
 }
