@@ -23,7 +23,7 @@ public abstract class ScopeThermalRendererMixin {
     }
 
     @Inject(method = "renderMask", at = @At("RETURN"))
-    private static void harness$logMask(float partialTicks, CallbackInfoReturnable<Boolean> cir) {
+    private static void harness$logMask(CallbackInfoReturnable<Boolean> cir) {
         HarnessLog.logOnce("THERMAL_MASK drawn=" + cir.getReturnValueZ() + " insideLens=" + harness$inside + "/" + harness$tested);
         harness$tested = 0;
         harness$inside = 0;
