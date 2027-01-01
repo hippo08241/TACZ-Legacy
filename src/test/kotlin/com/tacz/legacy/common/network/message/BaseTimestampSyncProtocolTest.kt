@@ -105,15 +105,13 @@ class BaseTimestampSyncProtocolTest {
         val clientBase = com.tacz.legacy.common.foundation.GunTime.nowMillis() - 3000
         val serverBase = clientBase + 500
         holder.baseTimestamp = serverBase
-        holder.shootTimestamp = -1L
-        holder.lastShootTimestamp = -1L
 
         val now = com.tacz.legacy.common.foundation.GunTime.nowMillis()
         val relativeTs = now - clientBase
         var alpha = now - holder.baseTimestamp - relativeTs
         assertTrue("Initial drift should exceed window", alpha < -300 || alpha > 600)
 
-        if (holder.shootTimestamp < 0L && holder.lastShootTimestamp < 0L) {
+        if (holder.hasNeverShot()) {
             holder.baseTimestamp = now - relativeTs
             alpha = now - holder.baseTimestamp - relativeTs
         }

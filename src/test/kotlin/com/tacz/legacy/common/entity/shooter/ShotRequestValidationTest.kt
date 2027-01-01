@@ -59,4 +59,43 @@ class ShooterRebaseTimestampTest {
         fresh.rebaseTimestamp(5L)
         assertEquals(-1L, fresh.shootTimestamp)
     }
+
+    /** 连射途中重新同步：新基准晚于最近两次射击，它们的相对时间都变成负数 */
+    @Test
+    fun shotsBeforeTheNewBaseStillCount() {
+        val data = ShooterDataHolder()
+        assertTrue(data.hasNeverShot())
+        data.baseTimestamp = 0L
+        data.shootTimestamp = 10_566L
+        data.lastShootTimestamp = 10_466L
+        data.rebaseTimestamp(10_700L)
+        assertFalse(data.hasNeverShot())
+        assertEquals(-134L, data.shootTimestamp)
+        // 紧接着再同步一次（往返太久时会重试），实际时刻仍然不变
+        data.rebaseTimestamp(10_900L)
+        assertEquals(10_566L, data.baseTimestamp + data.shootTimestamp)
+        assertEquals(10_466L, data.baseTimestamp + data.lastShootTimestamp)
+    }
+
+    @Test
+    fun shiftedTimeNeverBecomesNotShot() {
+        val data = ShooterDataHolder()
+        data.baseTimestamp = 0L
+        data.shootTimestamp = 99L
+        data.lastShootTimestamp = 99L
+        data.rebaseTimestamp(100L)
+        assertFalse(data.hasNeverShot())
+        assertEquals(-2L, data.shootTimestamp)
+    }
+
+    /** 切枪只清掉最近一次射击的时间 */
+    @Test
+    fun switchingGunsDoesNotLookLikeJoining() {
+        val data = ShooterDataHolder()
+        data.shootTimestamp = 200L
+        data.lastShootTimestamp = 100L
+        data.initialData()
+        assertEquals(ShooterDataHolder.NOT_SHOT, data.shootTimestamp)
+        assertFalse(data.hasNeverShot())
+    }
 }
