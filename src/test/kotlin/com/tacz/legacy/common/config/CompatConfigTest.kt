@@ -41,6 +41,21 @@ class CompatConfigTest {
     }
 
     @Test
+    fun `multi part options are written with their defaults`() {
+        val file = file("parts.cfg")
+        val cfg = Configuration(file)
+        val values = load(cfg)
+        assertTrue(values.multiPartHitOnce)
+        assertEquals(emptyList<String>(), values.multiPartHitOnceExcludedIds)
+        assertEquals(5, values.linkedPartEntityIds.size)
+        cfg.save()
+        assertEquals(values, load(Configuration(file)))
+        val changed = load(Configuration(file("changed.cfg", "multi_part {\n    B:MultiPartHitOnce=false\n    S:LinkedPartEntityIds <\n        mymod:worm=getFront\n     >\n}\n")))
+        assertFalse(changed.multiPartHitOnce)
+        assertEquals(listOf("mymod:worm=getFront"), changed.linkedPartEntityIds)
+    }
+
+    @Test
     fun `values written in the old file are moved once`() {
         val oldFile = file(
             "tacz-common.cfg",

@@ -866,7 +866,8 @@ internal object FocusedSmokeRuntime {
                 val body = dragon.dragonPartBody
                 com.tacz.legacy.common.entity.LegacyProjectileExplosionHelper.createExplosion(
                     owner = player, exploder = player,
-                    x = body.posX, y = body.posY + body.height * 0.5, z = body.posZ,
+                    // 部件不是生物，距离按脚下位置计算：放在半高处正好落在半径边缘，伤害为 0
+                    x = body.posX, y = body.posY + 1.0, z = body.posZ,
                     damage = 20.0f, radius = 4.0f, knockback = false, destroyBlock = false, adaptationName = "multipart_test",
                 )
                 multipartStep = 3

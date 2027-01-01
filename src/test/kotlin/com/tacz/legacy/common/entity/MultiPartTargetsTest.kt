@@ -1,9 +1,29 @@
 package com.tacz.legacy.common.entity
 
+import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.config.LinkedPartConfigRead
+import com.tacz.legacy.testsupport.TestWorld
+import net.minecraft.entity.Entity
+import net.minecraft.entity.boss.EntityDragon
+import net.minecraft.entity.passive.EntityCow
+import net.minecraft.entity.passive.EntityPig
+import net.minecraft.init.Bootstrap
+import net.minecraft.nbt.NBTTagCompound
+import net.minecraft.world.World
+import org.junit.After
 import org.junit.Assert.*
+import org.junit.BeforeClass
 import org.junit.Test
 
 class MultiPartTargetsTest {
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun setup() {
+            Bootstrap.register()
+        }
+    }
+
     open class Base
     class Host : Base()
 
@@ -46,5 +66,84 @@ class MultiPartTargetsTest {
         assertNull(MultiPartTargets.findParentField(OwnedThing::class.java, Base::class.java))
         assertNull(MultiPartTargets.findParentField(ParentNotEntity::class.java, Base::class.java))
         assertNull(MultiPartTargets.findParentField(Host::class.java, Base::class.java))
+    }
+
+    /** 기생충 모드의 EntityBody처럼 월드에 등록하지 않고 parent로 본체를 가리키는 부위 */
+    private class Hitbox(world: World, @Suppress("unused") private val parent: Entity) : Entity(world) {
+        override fun entityInit(): Unit = Unit
+        override fun readEntityFromNBT(compound: NBTTagCompound): Unit = Unit
+        override fun writeEntityToNBT(compound: NBTTagCompound): Unit = Unit
+    }
+
+    private val config get() = LegacyConfigManager.compat
+
+    private fun dragonParts(dragon: EntityDragon): List<Entity> = dragon.parts!!.toList()
+
+    private fun creatureOf(entity: Entity): Entity = MultiPartTargets.creatureOf(entity, MultiPartTargets.rootOf(entity))
+
+    /** 마디가 이어진 몹 대신 돼지를 차례로 태운다. 맨 앞이 [0] */
+    private fun worm(world: World, length: Int): List<EntityPig> = List(length) { EntityPig(world) }.also { segments ->
+        segments.zipWithNext { front, back -> assertTrue(back.startRiding(front, true)) }
+    }
+
+    @After
+    fun resetConfig() {
+        config.multiPartHitOnce = true
+        config.multiPartHitOnceExcludedIds = emptyList()
+        LinkedPartConfigRead.reload(config.linkedPartEntityIds)
+    }
+
+    @Test
+    fun `all hitboxes of one mob are one creature`() {
+        val world = TestWorld()
+        val dragon = EntityDragon(world)
+        assertEquals(setOf<Entity>(dragon), dragonParts(dragon).map(::creatureOf).toSet())
+        val pig = EntityPig(world)
+        assertEquals(listOf<Entity>(pig, pig, pig), listOf(pig, Hitbox(world, pig), Hitbox(world, pig)).map(::creatureOf))
+        assertNotSame(creatureOf(pig), creatureOf(EntityPig(world)))
+    }
+
+    @Test
+    fun `every hitbox is hit separately when disabled or excluded`() {
+        val world = TestWorld()
+        val dragon = EntityDragon(world)
+        val pig = EntityPig(world)
+        val hitbox = Hitbox(world, pig)
+        config.multiPartHitOnceExcludedIds = listOf("Minecraft:Pig")
+        assertSame(hitbox, creatureOf(hitbox))
+        assertSame(dragon, creatureOf(dragonParts(dragon)[0]))
+        config.multiPartHitOnceExcludedIds = emptyList()
+        config.multiPartHitOnce = false
+        assertEquals(dragonParts(dragon).size, dragonParts(dragon).map(::creatureOf).toSet().size)
+        // 피해를 받는 본체는 설정과 상관없이 같다
+        assertSame(dragon, MultiPartTargets.rootOf(dragonParts(dragon)[0]))
+    }
+
+    @Test
+    fun `linked segments count as one creature but keep their own health`() {
+        val world = TestWorld()
+        val worm = worm(world, 5)
+        assertEquals("not listed", 5, worm.map(::creatureOf).toSet().size)
+        LinkedPartConfigRead.reload(listOf("broken entry", " Minecraft:Pig = getRidingEntity "))
+        assertEquals(setOf<Entity>(worm.first()), worm.map(::creatureOf).toSet())
+        assertEquals(worm, worm.map { MultiPartTargets.rootOf(it) })
+        // 끊어지면 뒤쪽은 다른 한 마리다
+        worm[2].dismountRidingEntity()
+        assertEquals(listOf(worm[0], worm[0], worm[2], worm[2], worm[2]), worm.map(::creatureOf))
+        config.multiPartHitOnce = false
+        assertEquals(worm, worm.map(::creatureOf))
+    }
+
+    @Test
+    fun `linked segments may point to each other or to a missing member`() {
+        val world = TestWorld()
+        val pig = EntityPig(world)
+        LinkedPartConfigRead.reload(listOf("minecraft:pig=noSuchMember", "minecraft:cow=getHealth"))
+        assertSame(pig, creatureOf(pig))
+        val cow = EntityCow(world)
+        assertSame(cow, creatureOf(cow))
+        assertNull("only members that can give an entity", LinkedPartConfigRead.findReader(EntityPig::class.java, "setDead"))
+        LinkedPartConfigRead.reload(listOf("minecraft:pig=getEntityId"))
+        assertSame(pig, creatureOf(pig))
     }
 }
