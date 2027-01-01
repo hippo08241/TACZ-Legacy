@@ -27,6 +27,8 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 internal object TACZGunPropertyResolver {
+    private val ATTACHABLE: List<AttachmentType> = AttachmentType.values().filter { it != AttachmentType.NONE }
+
     internal data class FireModeAdjust(
         val damage: Float = 0f,
         val rpm: Int = 0,
@@ -51,12 +53,7 @@ internal object TACZGunPropertyResolver {
      * 内置配件（builtin_attachments 的 display_attachment）只有外观效果，数据不生效（上游 AttachmentDataUtils）。
      */
     internal fun collectAttachmentIds(stack: ItemStack, iGun: IGun): List<ResourceLocation> {
-        return AttachmentType.values().mapNotNull { type ->
-            if (type == AttachmentType.NONE) {
-                return@mapNotNull null
-            }
-            iGun.getAttachmentId(stack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID }
-        }
+        return ATTACHABLE.mapNotNull { type -> iGun.getAttachmentId(stack, type).takeIf { it != DefaultAssets.EMPTY_ATTACHMENT_ID } }
     }
 
     /** 物品提示里显示的数值（上游 AttachmentDataUtils 的 *WithAttachment 系列，含开火模式调整、配件、基础倍率配置）。 */

@@ -9,6 +9,7 @@ import com.tacz.legacy.common.resource.GunDataAccessor
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.item.ItemStack
+import net.minecraft.util.ResourceLocation
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
 import java.util.function.Supplier
@@ -89,11 +90,8 @@ public class LivingEntityDrawGun(
          * 会导致服务端继续引用旧枪（已打空），出现只播放开火动画却不发射子弹的问题。
          */
         @JvmStatic
-        public fun gunSignature(shooter: EntityLivingBase, stack: ItemStack): String {
-            val slot = (shooter as? EntityPlayer)?.inventory?.currentItem ?: -1
-            val gunId = (stack.item as? IGun)?.getGunId(stack)
-            return "$slot|$gunId"
-        }
+        public fun gunSignature(shooter: EntityLivingBase, stack: ItemStack): DrawnGun =
+            DrawnGun((shooter as? EntityPlayer)?.inventory?.currentItem ?: -1, (stack.item as? IGun)?.getGunId(stack))
     }
 
     private fun updatePutAwayTime() {
@@ -112,3 +110,6 @@ public class LivingEntityDrawGun(
         }
     }
 }
+
+/** 拿出的是哪个快捷栏槽位（玩家以外为 -1）里的哪把枪 */
+public data class DrawnGun(private val slot: Int, private val gunId: ResourceLocation?)

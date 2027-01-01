@@ -267,6 +267,8 @@ internal data class TACZGunDataDefinition(
      * 重载枪包会生成新的定义对象，缓存随旧快照一起丢弃。
      */
     internal val combatData: GunCombatData by lazy { GunCombatData.fromRawJson(raw, this) }
+
+    internal val allowedAttachments: Set<AttachmentType> by lazy { allowAttachmentTypes.mapTo(HashSet(), AttachmentType::fromSerializedName) }
 }
 
 internal data class TACZAttachmentDataDefinition(

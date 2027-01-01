@@ -114,7 +114,16 @@ internal data class GunPropertyCache(
             val gunId: ResourceLocation,
             val fireMode: FireMode,
             val attachmentIds: List<ResourceLocation>,
-            val configStamp: List<Double>,
+            val config: ConfigStamp,
+        )
+
+        /** 会影响结果的设置 */
+        private data class ConfigStamp(
+            val damage: Double,
+            val armorIgnore: Double,
+            val headShot: Double,
+            val soundDistance: Int,
+            val tweaks: Int,
         )
 
         private val cache = SnapshotScopedCache<Key, GunPropertyCache>()
@@ -145,9 +154,9 @@ internal data class GunPropertyCache(
             val fireMode = iGun.getFireMode(stack)
             val attachmentIds = TACZGunPropertyResolver.collectAttachmentIds(stack, iGun)
             val config = LegacyConfigManager.server
-            val configStamp = listOf(
+            val configStamp = ConfigStamp(
                 config.damageBaseMultiplier, config.armorIgnoreBaseMultiplier, config.headShotBaseMultiplier,
-                LegacyConfigManager.common.defaultGunFireSoundDistance.toDouble(), Tweaks.revision.toDouble(),
+                LegacyConfigManager.common.defaultGunFireSoundDistance, Tweaks.revision,
             )
             val props = cache.get(snapshot, Key(gunId, fireMode, attachmentIds, configStamp)) {
                 compute(snapshot, raw, gunId, gunData, fireMode, attachmentIds)

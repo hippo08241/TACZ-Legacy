@@ -62,6 +62,10 @@ public class LivingEntityAim(
         if (data.isAiming && shouldBlockAim(held.gunData)) {
             data.isAiming = false
         }
+        // 已经到头时不需要开镜时间；生物和不瞄准的玩家绝大多数时间都在这里返回
+        if (if (data.isAiming) data.aimingProgress >= 1f else data.aimingProgress <= 0f) {
+            return
+        }
 
         // 开镜时间经配件修正（上游 AdsModifier）
         val aimTimeS = GunPropertyCache.of(held.stack, held.iGun, held.gunId, held.gunData)?.aimTimeS ?: held.gunData.aimTimeS

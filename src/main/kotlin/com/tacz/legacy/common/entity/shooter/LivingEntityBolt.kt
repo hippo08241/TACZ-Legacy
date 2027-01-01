@@ -28,6 +28,8 @@ public class LivingEntityBolt(
         val iGun = held.iGun
         val gunData = held.gunData
 
+        // 只有手动拉栓的枪需要拉栓。NPC 每 tick 都会调用，所以先做便宜的检查
+        if (gunData.boltType != BoltType.MANUAL_ACTION) return
         // 射击冷却中不能拉栓（上游 bolt 的第一个检查）。服务端与切枪相同给出 SYNC_GRACE_MS 的宽限，
         // 避免客户端按本地计时开始拉栓、服务端因时间基准误差拒绝而导致客户端一直停在拉栓状态
         val grace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
@@ -38,8 +40,6 @@ public class LivingEntityBolt(
         if (draw.getDrawCoolDown() > grace) return
         // 已在拉栓
         if (data.isBolting) return
-        // 只有手动拉栓的枪需要拉栓
-        if (gunData.boltType != BoltType.MANUAL_ACTION) return
         // 已有膛内弹
         if (iGun.hasBulletInBarrel(currentGunItem)) return
         // 没弹药可上：背包直读看背包，否则看弹匣

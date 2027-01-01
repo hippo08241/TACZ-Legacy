@@ -29,11 +29,14 @@ public class ShooterDataHolder {
     @JvmField public var reloadTimestamp: Long = -1L
     @JvmField public var reloadStateType: ReloadState.StateType = ReloadState.StateType.NOT_RELOADING
     @JvmField public var currentGunItem: Supplier<ItemStack>? = null
-    /** 最近一次 draw 时的“快捷栏槽位|枪械 ID”签名，用于服务端检测切枪 */
-    @JvmField public var drawnGunSignature: String? = null
+    /** 最近一次 draw 时的快捷栏槽位与枪械 ID，用于服务端检测切枪 */
+    @JvmField public var drawnGunSignature: DrawnGun? = null
     @JvmField public var currentPutAwayTimeS: Float = 0f
     @JvmField public var sprintTimeS: Float = 0f
     @JvmField public var sprintTimestamp: Long = -1L
+    /** 生物上次计算持枪移速时的物品与状态，见 LivingEntitySpeedModifier */
+    @JvmField internal var speedStack: ItemStack? = null
+    @JvmField internal var speedState: Int = -1
     @JvmField public var knockbackStrength: Double = -1.0
     @JvmField public var shootCount: Int = 0
     @JvmField public var isCrawling: Boolean = false

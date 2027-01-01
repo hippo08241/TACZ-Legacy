@@ -15,6 +15,7 @@ import com.tacz.legacy.common.block.LegacyBlocks
 import com.tacz.legacy.common.block.LegacyGunSmithTableBlock
 import com.tacz.legacy.common.block.entity.GunSmithTableTileEntity
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.foundation.ResourceIds
 import com.tacz.legacy.common.resource.BoltType
 import com.tacz.legacy.common.resource.GunDataAccessor
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
@@ -264,7 +265,7 @@ internal class AttachmentItem : DurableItem(), IAttachment {
 
     override fun getAttachmentId(stack: ItemStack): ResourceLocation {
         val value = stack.tagCompound?.getString(ATTACHMENT_ID_TAG).orEmpty()
-        return value.takeIf(String::isNotBlank)?.let(::ResourceLocation) ?: DefaultAssets.EMPTY_ATTACHMENT_ID
+        return value.takeIf(String::isNotBlank)?.let(ResourceIds::of) ?: DefaultAssets.EMPTY_ATTACHMENT_ID
     }
 
     override fun setAttachmentId(stack: ItemStack, attachmentId: ResourceLocation?) {
@@ -542,7 +543,7 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
         val explicitGunId = stack.tagCompound
             ?.getString(IGun.GUN_ID_TAG)
             ?.takeIf { it.isNotBlank() }
-            ?.let(::ResourceLocation)
+            ?.let(ResourceIds::of)
         return explicitGunId
             ?: TACZGunPackRuntimeRegistry.getSnapshot().resolveDefaultGunId(TYPE_NAME)
             ?: DefaultAssets.DEFAULT_GUN_ID
@@ -584,20 +585,7 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
     override fun getFireMode(stack: ItemStack): FireMode {
         val gunId = getGunId(stack)
         val configuredModes = GunDataAccessor.getGunData(gunId)?.fireModesSet.orEmpty()
-        val configuredFallback = configuredModes.firstOrNull()
-            ?.let(::parseFireMode)
-            ?.takeIf { it != FireMode.UNKNOWN }
-
-        val tag = stack.tagCompound
-        val storedMode = tag?.getString(IGun.FIRE_MODE_TAG)
-            ?.takeIf(String::isNotBlank)
-            ?.let {
-                try {
-                    FireMode.valueOf(it)
-                } catch (_: IllegalArgumentException) {
-                    null
-                }
-            }
+        val storedMode = stack.tagCompound?.getString(IGun.FIRE_MODE_TAG)?.let(FIRE_MODES::get)
 
         if (storedMode != null && storedMode != FireMode.UNKNOWN) {
             if (configuredModes.isEmpty() || configuredModes.any { mode -> mode.equals(storedMode.name, ignoreCase = true) }) {
@@ -605,6 +593,7 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
             }
         }
 
+        val configuredFallback = configuredModes.firstOrNull()?.let(::parseFireMode)?.takeIf { it != FireMode.UNKNOWN }
         return configuredFallback ?: storedMode ?: FireMode.UNKNOWN
     }
 
@@ -737,12 +726,10 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
     }
 
     override fun getAttachmentTag(stack: ItemStack, type: AttachmentType): NBTTagCompound? {
-        if (!allowAttachmentType(stack, type)) {
-            return null
-        }
+        // 大多数类型都没有装配件，先查 NBT
         val root = stack.tagCompound ?: return null
         val key = attachmentKey(type)
-        if (!root.hasKey(key, NbtType.COMPOUND)) {
+        if (!root.hasKey(key, NbtType.COMPOUND) || !allowAttachmentType(stack, type)) {
             return null
         }
         val attachmentStackTag = root.getCompoundTag(key)
@@ -750,12 +737,9 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
     }
 
     override fun getAttachment(stack: ItemStack, type: AttachmentType): ItemStack {
-        if (!allowAttachmentType(stack, type)) {
-            return ItemStack.EMPTY
-        }
         val root = stack.tagCompound ?: return ItemStack.EMPTY
         val key = attachmentKey(type)
-        if (!root.hasKey(key, NbtType.COMPOUND)) {
+        if (!root.hasKey(key, NbtType.COMPOUND) || !allowAttachmentType(stack, type)) {
             return ItemStack.EMPTY
         }
         return ItemStack(root.getCompoundTag(key))
@@ -774,7 +758,7 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
     override fun getAttachmentId(stack: ItemStack, type: AttachmentType): ResourceLocation {
         val tag = getAttachmentTag(stack, type) ?: return DefaultAssets.EMPTY_ATTACHMENT_ID
         val value = tag.getString(AttachmentItem.ATTACHMENT_ID_TAG)
-        return value.takeIf(String::isNotBlank)?.let(::ResourceLocation) ?: DefaultAssets.EMPTY_ATTACHMENT_ID
+        return value.takeIf(String::isNotBlank)?.let(ResourceIds::of) ?: DefaultAssets.EMPTY_ATTACHMENT_ID
     }
 
     override fun getBuiltInAttachmentId(stack: ItemStack, type: AttachmentType): ResourceLocation {
@@ -813,7 +797,7 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
         }
         val gunId = getGunId(gun)
         val gunEntry = TACZGunPackRuntimeRegistry.getSnapshot().guns[gunId] ?: return false
-        return gunEntry.data.allowAttachmentTypes.any { AttachmentType.fromSerializedName(it) == type }
+        return type in gunEntry.data.allowedAttachments
     }
 
     override fun hasCustomLaserColor(stack: ItemStack): Boolean {
@@ -909,7 +893,7 @@ internal class LegacyBlockItem(block: net.minecraft.block.Block) : ItemBlock(blo
         val explicitBlockId = stack.tagCompound
             ?.getString(BLOCK_ID_TAG)
             ?.takeIf { it.isNotBlank() }
-            ?.let(::ResourceLocation)
+            ?.let(ResourceIds::of)
         if (explicitBlockId != null) {
             return explicitBlockId
         }
@@ -1004,10 +988,14 @@ private fun ensureTag(stack: ItemStack): NBTTagCompound {
     return created
 }
 
-private fun parseFireMode(rawValue: String): FireMode =
-    runCatching { FireMode.valueOf(rawValue.uppercase()) }.getOrDefault(FireMode.UNKNOWN)
+private val FIRE_MODES: Map<String, FireMode> = FireMode.values().associateBy(FireMode::name)
 
-private fun attachmentKey(type: AttachmentType): String = "${IGun.ATTACHMENT_BASE_TAG}${type.name}"
+/** 每 tick 都会调用，而写法几乎总是大写，所以先按原文查找 */
+private fun parseFireMode(rawValue: String): FireMode = FIRE_MODES[rawValue] ?: FIRE_MODES[rawValue.uppercase()] ?: FireMode.UNKNOWN
+
+private val ATTACHMENT_KEYS: Array<String> = Array(AttachmentType.values().size) { "${IGun.ATTACHMENT_BASE_TAG}${AttachmentType.values()[it].name}" }
+
+private fun attachmentKey(type: AttachmentType): String = ATTACHMENT_KEYS[type.ordinal]
 
 private object NbtType {
     const val COMPOUND: Int = 10
