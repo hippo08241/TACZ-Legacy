@@ -88,7 +88,7 @@ class BulletHitDetectionTest {
     @Test
     fun `endermen and their subclasses get direct bullet damage without being listed`() {
         val world = TestWorld()
-        val config = LegacyConfigManager.common
+        val config = LegacyConfigManager.compat
         val previous = config.teleportDodgeEntityIds
         try {
             config.teleportDodgeEntityIds = emptyList()
@@ -107,7 +107,7 @@ class BulletHitDetectionTest {
     @Test
     fun `void and melee damage only apply to listed entities`() {
         val pig = EntityPig(TestWorld())
-        val config = LegacyConfigManager.common
+        val config = LegacyConfigManager.compat
         try {
             assertFalse(BulletHitRules.takesVoidDamage(pig) || BulletHitRules.takesMeleeDamage(pig))
             config.voidDamageEntityIds = listOf("minecraft:pig")

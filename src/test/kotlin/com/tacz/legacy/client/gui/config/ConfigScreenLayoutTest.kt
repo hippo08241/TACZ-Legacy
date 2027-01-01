@@ -8,6 +8,7 @@ class ConfigScreenLayoutTest {
     private val definitions = mapOf(
         "preload" to ConfigDefinitions.PRELOAD,
         "common" to ConfigDefinitions.COMMON,
+        "compat" to ConfigDefinitions.COMPAT,
         "client" to ConfigDefinitions.CLIENT,
     )
 

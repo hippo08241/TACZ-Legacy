@@ -2,6 +2,7 @@ package com.tacz.legacy.client.gui.config
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.renderer.crosshair.CrosshairType
+import com.tacz.legacy.common.config.AdaptationBasis
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
@@ -104,6 +105,24 @@ private class CrosshairSelectScreen(parent: GuiScreen, element: IConfigElement, 
             drawCrosshair(entry.value, x - 14, y - 1, 10)
             entry.drawEntry(slotIndex, x, y, listWidth, slotHeight, mouseX, mouseY, isSelected, partial)
         }
+    }
+}
+
+/** 寄生体适应的区分方式：按钮与选择列表显示译名，配置文件里仍是 id。由 GuiConfig 反射创建 */
+public class AdaptationBasisEntry(
+    owningScreen: GuiConfig,
+    owningEntryList: GuiConfigEntries,
+    configElement: IConfigElement,
+) : GuiConfigEntries.SelectValueEntry(
+    owningScreen, owningEntryList, configElement,
+    AdaptationBasis.values().associateTo(LinkedHashMap<Any, String>()) { it.id to name(it.id) },
+) {
+    override fun updateValueButtonText() {
+        btnValue.displayString = name(currentValue)
+    }
+
+    private companion object {
+        fun name(id: Any): String = I18n.format("config.tacz.compat.adaptation_basis.$id")
     }
 }
 

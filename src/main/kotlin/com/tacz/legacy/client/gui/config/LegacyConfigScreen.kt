@@ -65,7 +65,11 @@ public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
     /** 名称与说明取自上游语言键的选项 */
     private class TranslatedElement(property: Property, private val langKey: String) : ConfigElement(property) {
         private val entryClass: Class<out GuiConfigEntries.IConfigEntry>? =
-            if (property.name == "CrosshairType") CrosshairTypeEntry::class.java else null
+            when (property.name) {
+                "CrosshairType" -> CrosshairTypeEntry::class.java
+                "AdaptationBasis" -> AdaptationBasisEntry::class.java
+                else -> null
+            }
 
         override fun getLanguageKey(): String = langKey
 

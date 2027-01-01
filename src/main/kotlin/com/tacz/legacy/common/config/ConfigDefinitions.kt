@@ -27,9 +27,6 @@ internal object ConfigDefinitions {
         BooleanOption("ExplosiveAmmoFire", "ammo", "Warning: Ammo with explosive properties can set surroundings on fire.", CommonConfigValues::explosiveAmmoFire),
         BooleanOption("ExplosiveAmmoKnockBack", "ammo", "Ammo with explosive properties can add knockback effect.", CommonConfigValues::explosiveAmmoKnockBack),
         IntOption("ExplosiveAmmoVisibleDistance", "ammo", "The distance at which the explosion effect can be seen.", CommonConfigValues::explosiveAmmoVisibleDistance, 0, Int.MAX_VALUE),
-        StringListOption("TeleportDodgeEntityIds", "ammo", "Entities that ignore projectile (indirect) attacks. Bullets hit listed entities as direct damage from the shooter so they still take damage. Vanilla endermen and their subclasses are always included.", CommonConfigValues::teleportDodgeEntityIds),
-        StringListOption("VoidDamageEntityIds", "ammo", "Entities that take void-like bullet damage, which ignores invulnerability, creative mode and totems. Replaces the entity tag tacz:use_void_damage_on.", CommonConfigValues::voidDamageEntityIds),
-        StringListOption("PretendMeleeDamageEntityIds", "ammo", "Entities that treat bullets as a direct attack by the shooter instead of a projectile. Replaces the entity tag tacz:pretend_melee_damage_on.", CommonConfigValues::pretendMeleeDamageEntityIds),
         StringListOption("PassThroughBlocks", "ammo", "Blocks that bullets can pass through. Accepts block IDs and ore dictionary names prefixed with #, e.g. minecraft:glass or #blockGlass.", CommonConfigValues::passThroughBlocks),
         BooleanOption("DestroyGlass", "ammo", "Allow bullets to destroy blocks listed in DestroyBlocks without drops. The name is retained for compatibility; the list is not limited to glass.", CommonConfigValues::destroyGlass),
         StringListOption("DestroyBlocks", "ammo", "Blocks that bullets can destroy when DestroyGlass is enabled, subject to DestroyBlockHardnessThreshold. Accepts block IDs and ore dictionary names prefixed with #, e.g. minecraft:glass or #blockGlass.", CommonConfigValues::destroyBlocks),
@@ -50,6 +47,25 @@ internal object ConfigDefinitions {
             CommonConfigValues::serverHitboxLatencyMaxSaveMs, 250.0f, 60000.0f,
         ),
     )
+
+    /** 다른 모드와 함께 쓸 때의 설정(tacz-compat.cfg). 피해 계산은 서버에서만 하므로 클라이언트에 동기화하지 않는다 */
+    internal val COMPAT: List<ConfigOption<CompatConfigValues, *>> = listOf(
+        ChoiceOption(
+            "AdaptationBasis", "srparasites",
+            "What parasites from Scape and Run: Parasites adapt to when a player shoots them.\n" +
+                "ammo: each ammo type separately (9mm, 5.56x45, ...).\n" +
+                "gun_type: each gun category separately (pistol, rifle, sniper, ...).\n" +
+                "gun: each gun separately (AK-47, M4A1, ...).\n" +
+                "How many different things a parasite can adapt to is limited by the config of Scape and Run: Parasites.",
+            CompatConfigValues::adaptationBasis, AdaptationBasis.values().toList(), AdaptationBasis::id,
+        ),
+        StringListOption("TeleportDodgeEntityIds", "entity_damage", "Entities that ignore projectile (indirect) attacks. Bullets hit listed entities as direct damage from the shooter so they still take damage. Vanilla endermen and their subclasses are always included.", CompatConfigValues::teleportDodgeEntityIds),
+        StringListOption("VoidDamageEntityIds", "entity_damage", "Entities that take void-like bullet damage, which ignores invulnerability, creative mode and totems. Replaces the entity tag tacz:use_void_damage_on.", CompatConfigValues::voidDamageEntityIds),
+        StringListOption("PretendMeleeDamageEntityIds", "entity_damage", "Entities that treat bullets as a direct attack by the shooter instead of a projectile. Replaces the entity tag tacz:pretend_melee_damage_on.", CompatConfigValues::pretendMeleeDamageEntityIds),
+    )
+
+    /** 파일을 나누기 전에 [COMPAT]의 항목이 있던 tacz-common.cfg의 분류 */
+    internal const val COMPAT_OLD_CATEGORY: String = "ammo"
 
     internal val CLIENT: List<ConfigOption<ClientConfigValues, *>> = listOf(
         BooleanOption("HoldToAim", "key", "Hold right mouse button to aim.", ClientConfigValues::holdToAim),

@@ -867,7 +867,7 @@ internal object FocusedSmokeRuntime {
                 com.tacz.legacy.common.entity.LegacyProjectileExplosionHelper.createExplosion(
                     owner = player, exploder = player,
                     x = body.posX, y = body.posY + body.height * 0.5, z = body.posZ,
-                    damage = 20.0f, radius = 4.0f, knockback = false, destroyBlock = false,
+                    damage = 20.0f, radius = 4.0f, knockback = false, destroyBlock = false, adaptationName = "multipart_test",
                 )
                 multipartStep = 3
                 multipartTicks = 0

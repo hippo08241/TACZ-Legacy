@@ -111,6 +111,31 @@ internal class StringOption<V : Any>(
     }
 }
 
+/** 정해진 값 가운데 하나를 고르는 항목. 파일에는 [id]로 적고, 모르는 값이 적혀 있으면 기본값을 쓴다 */
+internal class ChoiceOption<V : Any, E : Any>(
+    key: String,
+    category: String,
+    comment: String,
+    property: KMutableProperty1<V, E>,
+    private val choices: List<E>,
+    private val id: (E) -> String,
+) : ConfigOption<V, E>(key, category, comment, property) {
+    override fun load(cfg: Configuration, target: V, defaults: V) {
+        val default = property.get(defaults)
+        val text = cfg.getString(key, category, id(default), comment, choices.map(id).toTypedArray())
+        property.set(target, choices.firstOrNull { id(it).equals(text.trim(), ignoreCase = true) } ?: default)
+    }
+
+    override fun write(buf: ByteBuf, source: V) {
+        ByteBufUtils.writeUTF8String(buf, id(property.get(source)))
+    }
+
+    override fun read(buf: ByteBuf, target: V) {
+        val text = ByteBufUtils.readUTF8String(buf)
+        choices.firstOrNull { id(it) == text }?.let { property.set(target, it) }
+    }
+}
+
 internal class StringListOption<V : Any>(
     key: String,
     category: String,

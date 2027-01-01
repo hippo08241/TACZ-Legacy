@@ -11,6 +11,7 @@ import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
 import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
 import com.tacz.legacy.integration.hybridserver.HybridServerCompat
+import com.tacz.legacy.integration.srparasites.ParasiteAdaptationCompat
 import net.minecraftforge.fml.common.Mod
 import net.minecraftforge.fml.common.SidedProxy
 import net.minecraftforge.fml.common.event.FMLInitializationEvent
@@ -74,6 +75,7 @@ public object TACZLegacy {
         proxy.init()
         CarryOnCompat.init()
         HybridServerCompat.init()
+        ParasiteAdaptationCompat.init()
     }
 
     @Mod.EventHandler

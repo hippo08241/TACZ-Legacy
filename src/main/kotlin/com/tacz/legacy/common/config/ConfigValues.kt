@@ -24,17 +24,6 @@ internal data class CommonConfigValues(
     /** 原版没有方块标签，用矿物词典代替上游的 #forge:glass / #forge:glass_panes */
     var destroyBlocks: List<String> = listOf("#blockGlass", "#paneGlass"),
     var destroyBlockHardnessThreshold: Double = 1.0,
-    var teleportDodgeEntityIds: List<String> = listOf(
-        "minecraft:enderman",
-        "srparasites:sim_enderman",
-        "srparasites:sim_endermanhead",
-        "srparasites:mar_enderman",
-        "srparasites:fer_enderman",
-        "mekanism:babyenderman"
-    ),
-    /** 원작 엔티티 태그 tacz:use_void_damage_on, tacz:pretend_melee_damage_on */
-    var voidDamageEntityIds: List<String> = emptyList(),
-    var pretendMeleeDamageEntityIds: List<String> = emptyList(),
     var igniteBlock: Boolean = true,
     var igniteEntity: Boolean = true,
     var globalBulletSpeedModifier: Double = 2.0,
@@ -46,6 +35,34 @@ internal data class CommonConfigValues(
     var serverHitboxOffset: Double = 3.0,
     var serverHitboxLatencyFix: Boolean = true,
     var serverHitboxLatencyMaxSaveMs: Double = 1000.0,
+)
+
+/** 기생충이 총에 적응할 때의 기준. 설정 파일에는 [id]로 적는다 */
+internal enum class AdaptationBasis(internal val id: String) {
+    /** 탄약 종류마다 따로 (9mm, 5.56x45 …) */
+    AMMO("ammo"),
+
+    /** 총의 분류마다 따로 (권총, 소총, 저격총 …) */
+    GUN_TYPE("gun_type"),
+
+    /** 총마다 따로 (AK-47, M4A1 …) */
+    GUN("gun"),
+}
+
+/** 다른 모드와 함께 쓸 때의 설정 */
+internal data class CompatConfigValues(
+    var adaptationBasis: AdaptationBasis = AdaptationBasis.AMMO,
+    var teleportDodgeEntityIds: List<String> = listOf(
+        "minecraft:enderman",
+        "srparasites:sim_enderman",
+        "srparasites:sim_endermanhead",
+        "srparasites:mar_enderman",
+        "srparasites:fer_enderman",
+        "mekanism:babyenderman"
+    ),
+    /** 원작 엔티티 태그 tacz:use_void_damage_on, tacz:pretend_melee_damage_on */
+    var voidDamageEntityIds: List<String> = emptyList(),
+    var pretendMeleeDamageEntityIds: List<String> = emptyList(),
 )
 
 internal data class ClientConfigValues(

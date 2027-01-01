@@ -7,7 +7,7 @@ package com.tacz.legacy.client.gui.config
  * 同一分类里没有列出的选项（本移植新增）排在最后，显示配置文件里的键与注释。
  */
 internal object ConfigScreenLayout {
-    /** @param file 所在的配置文件（client / common / preload） */
+    /** @param file 所在的配置文件（client / common / compat / preload） */
     data class Option(val key: String, val suffix: String, val file: String? = null, val fileCategory: String? = null)
 
     data class Category(val file: String, val fileCategory: String, val langKey: String, val options: List<Option>)
@@ -100,6 +100,16 @@ internal object ConfigScreenLayout {
             listOf(
                 Option("DefaultPackDebug", "default_pack_debug", file = "preload", fileCategory = "gunpack"),
                 Option("TargetSoundDistance", "target_sound_distance"),
+            ),
+        ),
+        // 本移植新增：与其他模组一起使用时的设置
+        Category(
+            "compat", "srparasites", "config.tacz.compat",
+            listOf(
+                Option("AdaptationBasis", "adaptation_basis"),
+                Option("TeleportDodgeEntityIds", "teleport_dodge_entities", fileCategory = "entity_damage"),
+                Option("PretendMeleeDamageEntityIds", "pretend_melee_entities", fileCategory = "entity_damage"),
+                Option("VoidDamageEntityIds", "void_damage_entities", fileCategory = "entity_damage"),
             ),
         ),
     )

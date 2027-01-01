@@ -22,11 +22,13 @@ internal object LegacyConfigManager {
     internal const val CONFIG_SUBDIR: String = "tacz"
     internal const val PRELOAD_FILE_NAME: String = "tacz-pre.cfg"
     internal const val COMMON_FILE_NAME: String = "tacz-common.cfg"
+    internal const val COMPAT_FILE_NAME: String = "tacz-compat.cfg"
     internal const val CLIENT_FILE_NAME: String = "tacz-client.cfg"
     internal const val SERVER_FILE_NAME: String = "tacz-server.cfg"
 
     internal val preload: PreloadConfigValues = PreloadConfigValues()
     internal val common: CommonConfigValues = CommonConfigValues()
+    internal val compat: CompatConfigValues = CompatConfigValues()
     internal val client: ClientConfigValues = ClientConfigValues()
 
     /** 이 쪽(서버 또는 싱글플레이)의 tacz-server.cfg에서 읽은 값 */
@@ -47,11 +49,13 @@ internal object LegacyConfigManager {
 
     private val DEFAULT_PRELOAD: PreloadConfigValues = PreloadConfigValues()
     private val DEFAULT_COMMON: CommonConfigValues = CommonConfigValues()
+    private val DEFAULT_COMPAT: CompatConfigValues = CompatConfigValues()
     private val DEFAULT_CLIENT: ClientConfigValues = ClientConfigValues()
     private val DEFAULT_SERVER: ServerConfigValues = ServerConfigValues()
 
     private var preloadConfig: Configuration? = null
     private var commonConfig: Configuration? = null
+    private var compatConfig: Configuration? = null
     private var clientConfig: Configuration? = null
     private var serverConfig: Configuration? = null
 
@@ -74,6 +78,7 @@ internal object LegacyConfigManager {
         lastLoadedSide = event.side
 
         loadCommonConfig(Configuration(File(configDir, COMMON_FILE_NAME)))
+        loadCompatConfig(Configuration(File(configDir, COMPAT_FILE_NAME)))
         loadClientConfig(Configuration(File(configDir, CLIENT_FILE_NAME)), event.side)
         loadServerConfig(Configuration(File(configDir, SERVER_FILE_NAME)))
         syncDerivedViews()
@@ -83,6 +88,7 @@ internal object LegacyConfigManager {
         val baseDir = baseConfigDirectory ?: return
         loadPreloadConfig(baseDir)
         loadCommonConfig(Configuration(File(requireNotNull(modConfigDirectory), COMMON_FILE_NAME)))
+        loadCompatConfig(Configuration(File(requireNotNull(modConfigDirectory), COMPAT_FILE_NAME)))
         loadClientConfig(Configuration(File(requireNotNull(modConfigDirectory), CLIENT_FILE_NAME)), lastLoadedSide)
         loadServerConfig(Configuration(File(requireNotNull(modConfigDirectory), SERVER_FILE_NAME)))
         syncDerivedViews()
@@ -93,6 +99,7 @@ internal object LegacyConfigManager {
     internal fun configsForGui(): List<Pair<String, Configuration>> = listOfNotNull(
         clientConfig?.let { "client" to it },
         commonConfig?.let { "common" to it },
+        compatConfig?.let { "compat" to it },
         serverConfig?.let { "server" to it },
         preloadConfig?.let { "preload" to it },
     )
@@ -103,6 +110,10 @@ internal object LegacyConfigManager {
         commonConfig?.let { cfg ->
             cfg.save()
             loadCommonConfig(cfg, fromDisk = false)
+        }
+        compatConfig?.let { cfg ->
+            cfg.save()
+            loadCompatConfig(cfg, fromDisk = false)
         }
         clientConfig?.let { cfg ->
             cfg.save()
@@ -216,6 +227,32 @@ internal object LegacyConfigManager {
     private fun loadCommonConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
         commonConfig = cfg
         loadFile(cfg, "common", fromDisk) { ConfigDefinitions.COMMON.forEach { it.load(cfg, common, DEFAULT_COMMON) } }
+    }
+
+    private fun loadCompatConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
+        compatConfig = cfg
+        loadFile(cfg, "compat", fromDisk) {
+            commonConfig?.let { old ->
+                moveOptions(old, ConfigDefinitions.COMPAT_OLD_CATEGORY, cfg, ConfigDefinitions.COMPAT)
+                if (old.hasChanged()) {
+                    old.save()
+                }
+            }
+            ConfigDefinitions.COMPAT.forEach { it.load(cfg, compat, DEFAULT_COMPAT) }
+        }
+    }
+
+    /** 다른 파일로 옮긴 항목: 새 파일에 아직 없으면 [from]에 적힌 값을 이어받고, 옛 항목은 지운다 */
+    internal fun moveOptions(from: Configuration, fromCategory: String, to: Configuration, options: List<ConfigOption<*, *>>): Unit {
+        if (!from.hasCategory(fromCategory)) return
+        val old = from.getCategory(fromCategory)
+        for (option in options) {
+            val property = old[option.key] ?: continue
+            if (!to.hasKey(option.category, option.key)) {
+                to.getCategory(option.category).put(option.key, property)
+            }
+            old.remove(option.key)
+        }
     }
 
     private fun loadClientConfig(cfg: Configuration, side: Side, fromDisk: Boolean = true): Unit {

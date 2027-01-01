@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity
 
+import com.tacz.legacy.common.config.AdaptationBasis
 import com.tacz.legacy.common.event.BulletKnockbackHandler
 import com.tacz.legacy.testsupport.TestPlayer
 import com.tacz.legacy.testsupport.TestWorld
@@ -28,6 +29,19 @@ class BulletDamageTest {
     }
 
     private val ammoId = ResourceLocation("tacz", "762x39")
+    private val gunId = ResourceLocation("my-pack", "gun/ak47")
+    private val type = BulletDamageSources.typeFor(ammoId, gunId, AdaptationBasis.AMMO)
+
+    @Test
+    fun `damage type name follows the adaptation basis`() {
+        fun name(basis: AdaptationBasis, gunType: String?) = BulletDamageSources.typeFor(ammoId, gunId, basis) { gunType }
+        assertEquals("tacz_bullet_tacz_762x39", name(AdaptationBasis.AMMO, "rifle"))
+        assertEquals("tacz_bullet_type_rifle", name(AdaptationBasis.GUN_TYPE, "rifle"))
+        assertEquals("tacz_bullet_gun_my_pack_gun_ak47", name(AdaptationBasis.GUN, "rifle"))
+        // 枪包里找不到分类时按枪区分
+        assertEquals("tacz_bullet_gun_my_pack_gun_ak47", name(AdaptationBasis.GUN_TYPE, null))
+        assertEquals("tacz_bullet_gun_my_pack_gun_ak47", name(AdaptationBasis.GUN_TYPE, ""))
+    }
 
     @Test
     fun `damage type stays per ammo for SRP adaptation but the death message is tacz bullet`() {
@@ -35,7 +49,7 @@ class BulletDamageTest {
         val owner = TestPlayer(world)
         val victim = TestPlayer(world)
         val bullet = EntityKineticBullet(world)
-        val source = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = false)
+        val source = BulletDamageSources.create(type, bullet, owner, ignoreArmor = false, directFromOwner = false)
 
         assertEquals("tacz_bullet_tacz_762x39", source.damageType)
         assertTrue(source is EntityDamageSourceIndirect)
@@ -56,12 +70,12 @@ class BulletDamageTest {
         val owner = TestPlayer(world)
         val bullet = EntityKineticBullet(world)
 
-        val piercing = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = true, directFromOwner = false)
+        val piercing = BulletDamageSources.create(type, bullet, owner, ignoreArmor = true, directFromOwner = false)
         assertTrue(piercing.isUnblockable)
         assertEquals(0.05f, piercing.hungerDamage, 0f)
 
         // 1.12 的末影人会躲开所有间接伤害，改用射手作为直接来源
-        val direct = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = true)
+        val direct = BulletDamageSources.create(type, bullet, owner, ignoreArmor = false, directFromOwner = true)
         assertFalse(direct is EntityDamageSourceIndirect)
         assertSame(owner, direct.immediateSource)
         assertEquals("tacz_bullet_tacz_762x39", direct.damageType)
@@ -74,10 +88,10 @@ class BulletDamageTest {
         val bullet = EntityKineticBullet(world)
         val victim = net.minecraft.entity.passive.EntityPig(world).apply { setEntityInvulnerable(true) }
         for (direct in listOf(false, true)) {
-            val normal = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = direct)
+            val normal = BulletDamageSources.create(type, bullet, owner, ignoreArmor = false, directFromOwner = direct)
             assertTrue(victim.isEntityInvulnerable(normal))
             assertFalse(normal.canHarmInCreative())
-            val void = BulletDamageSources.create(ammoId, bullet, owner, ignoreArmor = false, directFromOwner = direct, ignoreInvulnerability = true)
+            val void = BulletDamageSources.create(type, bullet, owner, ignoreArmor = false, directFromOwner = direct, ignoreInvulnerability = true)
             assertFalse(victim.isEntityInvulnerable(void))
             assertTrue(void.canHarmInCreative())
             assertEquals("tacz_bullet_tacz_762x39", void.damageType)

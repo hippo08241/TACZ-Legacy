@@ -24,6 +24,7 @@ import com.tacz.legacy.common.network.message.event.ServerMessageBulletHitBlock
 import com.tacz.legacy.common.network.message.event.ServerMessageGunHurt
 import com.tacz.legacy.common.network.message.event.ServerMessageGunKill
 import io.netty.buffer.ByteBuf
+import com.tacz.legacy.integration.srparasites.ParasiteAdaptationCompat
 import net.minecraft.block.state.IBlockState
 import net.minecraft.entity.Entity
 import net.minecraft.entity.EntityLivingBase
@@ -554,6 +555,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             radius = explosionRadius,
             knockback = explosionKnockback,
             destroyBlock = explosionDestroyBlock,
+            adaptationName = damageTypeName,
         )
     }
 
@@ -899,19 +901,24 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         val armorPercent = armorIgnore.coerceIn(0.0f, 1.0f)
         val normalDamage = damage * (1.0f - armorPercent)
         val piercingDamage = damage * armorPercent
+        val name = damageTypeName
         if (normalDamage > 0.0f) {
             root.hurtResistantTime = 0
-            hitPart.attackEntityFrom(normal, normalDamage)
+            ParasiteAdaptationCompat.attack(root, normal, name) { hitPart.attackEntityFrom(normal, normalDamage) }
         }
         if (piercingDamage > 0.0f) {
             root.hurtResistantTime = 0
-            hitPart.attackEntityFrom(piercing, piercingDamage)
+            ParasiteAdaptationCompat.attack(root, piercing, name) { hitPart.attackEntityFrom(piercing, piercingDamage) }
         }
     }
 
+    /** 这发子弹（包括它的爆炸）的伤害类型名，也是伤害适应的名称 */
+    private val damageTypeName: String
+        get() = BulletDamageSources.typeFor(ammoId, gunId)
+
     private fun createBulletDamageSource(ignoreArmor: Boolean, target: Entity): DamageSource =
         BulletDamageSources.create(
-            ammoId, this, thrower, ignoreArmor,
+            damageTypeName, this, thrower, ignoreArmor,
             directFromOwner = BulletHitRules.ignoresIndirectDamage(target) || BulletHitRules.takesMeleeDamage(target),
             ignoreInvulnerability = BulletHitRules.takesVoidDamage(target),
         )

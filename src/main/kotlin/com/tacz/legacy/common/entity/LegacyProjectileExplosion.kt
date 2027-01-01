@@ -2,6 +2,7 @@ package com.tacz.legacy.common.entity
 
 import com.google.common.collect.Sets
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.integration.srparasites.ParasiteAdaptationCompat
 import net.minecraft.block.material.Material
 import net.minecraft.enchantment.EnchantmentProtection
 import net.minecraft.entity.Entity
@@ -33,6 +34,7 @@ internal object LegacyProjectileExplosionHelper {
         radius: Float,
         knockback: Boolean,
         destroyBlock: Boolean,
+        adaptationName: String,
     ) {
         // 半径无效时跳过爆炸，避免伤害和击退计算出现 NaN
         if (!radius.isFinite() || radius <= 0.0f) {
@@ -53,6 +55,7 @@ internal object LegacyProjectileExplosionHelper {
             applyKnockback = knockback && config.explosiveAmmoKnockBack,
             causesFire = config.explosiveAmmoFire,
             damagesTerrain = damagesTerrain,
+            adaptationName = adaptationName,
         )
         if (ForgeEventFactory.onExplosionStart(worldServer, explosion)) {
             return
@@ -92,6 +95,8 @@ internal class LegacyProjectileExplosion(
     private val applyKnockback: Boolean,
     causesFire: Boolean,
     damagesTerrain: Boolean,
+    /** SRP 的寄生体用什么名称适应这次爆炸（与子弹相同） */
+    private val adaptationName: String,
 ) : Explosion(world, exploder, centerX, centerY, centerZ, radius, causesFire, damagesTerrain) {
     private val center: Vec3d = Vec3d(centerX, centerY, centerZ)
 
@@ -138,7 +143,8 @@ internal class LegacyProjectileExplosion(
             }
             val hit = measure(entity, doubledRadius) ?: continue
             var impact = 1.0 - hit.strength
-            entity.attackEntityFrom(DamageSource.causeExplosionDamage(this), (impact * damagePower).toFloat())
+            val source = DamageSource.causeExplosionDamage(this)
+            ParasiteAdaptationCompat.attack(root, source, adaptationName) { entity.attackEntityFrom(source, (impact * damagePower).toFloat()) }
             if (entity is EntityLivingBase) {
                 impact = EnchantmentProtection.getBlastDamageReduction(entity, impact)
             }

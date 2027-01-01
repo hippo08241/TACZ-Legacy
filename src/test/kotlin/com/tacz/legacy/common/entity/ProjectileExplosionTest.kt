@@ -25,7 +25,7 @@ class ProjectileExplosionTest {
 
     private fun explosion(radius: Float) = LegacyProjectileExplosion(
         world = world, owner = null, exploder = exploder, centerX = 0.0, centerY = 64.0, centerZ = 0.0,
-        damagePower = 120f, radius = radius, applyKnockback = true, causesFire = false, damagesTerrain = false,
+        damagePower = 120f, radius = radius, applyKnockback = true, causesFire = false, damagesTerrain = false, adaptationName = "test",
     )
 
     private fun pigAt(x: Double): EntityPig = EntityPig(world).also {

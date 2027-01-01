@@ -138,13 +138,13 @@ internal object BulletHitRules {
      * 原版末影人及其子类自动适用，其他模组实体写在 TeleportDodgeEntityIds 里。多部件实体按本体判断。
      */
     internal fun ignoresIndirectDamage(entity: Entity): Boolean =
-        MultiPartTargets.rootOf(entity) is EntityEnderman || isListed(entity, LegacyConfigManager.common.teleportDodgeEntityIds)
+        MultiPartTargets.rootOf(entity) is EntityEnderman || isListed(entity, LegacyConfigManager.compat.teleportDodgeEntityIds)
 
     /** 上游 tacz:pretend_melee_damage_on 标签：子弹算作射手直接攻击 */
-    internal fun takesMeleeDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.common.pretendMeleeDamageEntityIds)
+    internal fun takesMeleeDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.compat.pretendMeleeDamageEntityIds)
 
     /** 上游 tacz:use_void_damage_on 标签：子弹无视无敌状态 */
-    internal fun takesVoidDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.common.voidDamageEntityIds)
+    internal fun takesVoidDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.compat.voidDamageEntityIds)
 
     private fun isListed(entity: Entity, ids: List<String>): Boolean {
         if (ids.isEmpty()) {
