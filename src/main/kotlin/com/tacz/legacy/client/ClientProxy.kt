@@ -1,6 +1,9 @@
 package com.tacz.legacy.client
 
 import com.tacz.legacy.addon.durability.DurabilityClient
+import com.tacz.legacy.addon.npc.EntityGunnerNpc
+import com.tacz.legacy.addon.npc.client.NpcAvatars
+import com.tacz.legacy.addon.npc.client.RenderGunnerNpc
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
@@ -109,6 +112,8 @@ internal class ClientProxy : CommonProxy() {
             IRenderFactory { manager -> RenderKineticBullet(manager) },
         )
         RenderingRegistry.registerEntityRenderingHandler(TargetMinecartEntity::class.java, IRenderFactory { manager -> TargetMinecartRenderer(manager) })
+        RenderingRegistry.registerEntityRenderingHandler(EntityGunnerNpc::class.java, IRenderFactory { manager -> RenderGunnerNpc(manager) })
+        MinecraftForge.EVENT_BUS.register(NpcAvatars)
     }
 
     override fun init(): Unit {

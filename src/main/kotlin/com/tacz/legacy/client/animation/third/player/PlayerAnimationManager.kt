@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.animation.third.player
 
+import com.tacz.legacy.addon.npc.client.NpcAvatars
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.event.GunDrawEvent
 import com.tacz.legacy.api.event.GunMeleeEvent
@@ -106,10 +107,10 @@ internal object PlayerAnimationManager {
     }
 
     private fun playOnce(shooter: EntityLivingBase, stack: ItemStack, side: Side, name: (PlayerMotion) -> String) {
-        val player = shooter as? AbstractClientPlayer ?: return
         if (side != Side.CLIENT) {
             return
         }
+        val player = NpcAvatars.shown(shooter) as? AbstractClientPlayer ?: return
         val file = animationFileOf(stack) ?: return
         PlayerAnimationAssets.find(file, name(motionOf(player)))?.let((player as AnimatedPlayer).`tacz$getAnimations`().onceUpper::once)
     }
@@ -126,10 +127,10 @@ internal object PlayerAnimationManager {
 
     @SubscribeEvent
     fun onDraw(event: GunDrawEvent) {
-        val player = event.entity as? AbstractClientPlayer ?: return
         if (event.logicalSide != Side.CLIENT) {
             return
         }
+        val player = NpcAvatars.shown(event.entity) as? AbstractClientPlayer ?: return
         val animations = (player as AnimatedPlayer).`tacz$getAnimations`()
         animations.lastUpdateTick = -1
         if (event.currentGunItem.item is IGun || event.previousGunItem.item is IGun) {

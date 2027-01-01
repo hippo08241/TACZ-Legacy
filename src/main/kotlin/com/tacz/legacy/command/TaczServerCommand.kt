@@ -1,6 +1,8 @@
 package com.tacz.legacy.command
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.npc.GunnerNpcs
+import com.tacz.legacy.addon.npc.NpcData
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.advancement.GunPackAdvancements
 import com.tacz.legacy.common.config.LegacyConfigManager
@@ -38,7 +40,7 @@ internal object TaczServerCommand : CommandBase() {
     override fun getName(): String = "tacz"
 
     override fun getUsage(sender: ICommandSender): String =
-        "/tacz reload | packs | issues [namespace] [page] | convert | overwrite <true|false> | config <${toggleNameMap.keys.joinToString("|")}> <true|false> | debug <true|false> | debug pegboard <count> <same|different> [x y z] | attachment_lock [target] <true|false> | dummy [target] <amount> | hide_tooltip_part [target] <mask>"
+        "/tacz reload | packs | issues [namespace] [page] | convert | overwrite <true|false> | config <${toggleNameMap.keys.joinToString("|")}> <true|false> | debug <true|false> | debug pegboard <count> <same|different> [x y z] | attachment_lock [target] <true|false> | dummy [target] <amount> | hide_tooltip_part [target] <mask> | npc <loadout> [x y z]"
 
     override fun getRequiredPermissionLevel(): Int = 2
 
@@ -59,6 +61,7 @@ internal object TaczServerCommand : CommandBase() {
             "attachment_lock" -> handleAttachmentLock(server, sender, args)
             "dummy" -> handleDummyAmmo(server, sender, args)
             "hide_tooltip_part" -> handleHideTooltipPart(server, sender, args)
+            "npc" -> handleNpc(sender, args)
             else -> sender.sendMessage(TextComponentString(getUsage(sender)))
         }
     }
@@ -75,8 +78,11 @@ internal object TaczServerCommand : CommandBase() {
         if (args.size == 1) {
             return getListOfStringsMatchingLastWord(
                 args,
-                listOf("reload", "packs", "issues", "convert", "overwrite", "config", "debug", "attachment_lock", "dummy", "hide_tooltip_part")
+                listOf("reload", "packs", "issues", "convert", "overwrite", "config", "debug", "attachment_lock", "dummy", "hide_tooltip_part", "npc")
             )
+        }
+        if (args[0].equals("npc", true)) {
+            return if (args.size == 2) getListOfStringsMatchingLastWord(args, NpcData.loadoutNames) else getTabCompletionCoordinate(args, 2, targetPos)
         }
         if (args.size == 2 && args[0].equals("overwrite", true)) {
             return getListOfStringsMatchingLastWord(args, listOf("true", "false"))
@@ -120,6 +126,7 @@ internal object TaczServerCommand : CommandBase() {
         GunPackAdvancements.onPacksReloaded()
         TACZLegacy.proxy.onGunPacksReloaded()
         GunPackReport.warnMissingMaterials()
+        NpcData.reload()
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
         sender.sendMessage(TextComponentTranslation("commands.tacz.reload.success", String.format(Locale.ROOT, "%.3f", elapsedMs)))
     }
@@ -208,6 +215,24 @@ internal object TaczServerCommand : CommandBase() {
 
     private fun handleDummyAmmo(server: MinecraftServer, sender: ICommandSender, args: Array<String>): Unit =
         forEachHeldGun(server, sender, args, { parseInt(it, 0) }, "dummy ammo") { stack, gun, amount -> gun.setDummyAmmoAmount(stack, amount) }
+
+    /** 에드온 NPC를 하나 불러낸다. /summon tacz:npc ~ ~ ~ {template:"이름"}과 같다 */
+    private fun handleNpc(sender: ICommandSender, args: Array<String>) {
+        if (args.size != 2 && args.size != 5) {
+            sender.sendMessage(TextComponentString(getUsage(sender)))
+            return
+        }
+        if (!GunnerNpcs.enabled) throw CommandException("commands.tacz.npc.disabled")
+        if (args[1] !in NpcData.loadoutNames) throw CommandException("commands.tacz.npc.unknown", args[1])
+        val origin = sender.positionVector
+        val (x, y, z) = if (args.size == 2) {
+            Triple(origin.x, origin.y, origin.z)
+        } else {
+            Triple(parseDouble(origin.x, args[2], true), parseDouble(origin.y, args[3], false), parseDouble(origin.z, args[4], true))
+        }
+        GunnerNpcs.spawn(sender.entityWorld, x, y, z, sender.commandSenderEntity?.rotationYaw ?: 0f, args[1])
+        notifyCommandListener(sender, this, "commands.tacz.npc.success", args[1])
+    }
 
     private fun handleHideTooltipPart(server: MinecraftServer, sender: ICommandSender, args: Array<String>): Unit =
         forEachHeldGun(server, sender, args, { parseInt(it, 0) }, "tooltip mask") { stack, _, mask -> GunTooltipPart.setHideFlags(stack, mask) }

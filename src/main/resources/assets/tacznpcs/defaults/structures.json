@@ -1,0 +1,27 @@
+{
+  "Village": [
+    {
+      "entities": [
+        "minecraft:villager"
+      ],
+      "loadout": "villagers",
+      "chance": 0.05
+    },
+    {
+      "entities": [
+        "minecraft:villager_golem"
+      ],
+      "loadout": "villagers",
+      "chance": 0.5
+    }
+  ],
+  "Mansion": [
+    {
+      "entities": [
+        "minecraft:vindication_illager"
+      ],
+      "loadout": "illagers",
+      "chance": 0.25
+    }
+  ]
+}

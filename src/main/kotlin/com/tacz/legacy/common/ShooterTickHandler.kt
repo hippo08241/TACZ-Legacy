@@ -1,10 +1,12 @@
 package com.tacz.legacy.common
 
+import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.network.BaseTimestampSync
 import com.tacz.legacy.common.network.TACZNetworkHandler
 import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.player.EntityPlayer
 import net.minecraft.entity.player.EntityPlayerMP
 import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.entity.shooter.LivingEntityDrawGun
@@ -76,7 +78,7 @@ internal object ShooterTickHandler {
     /** 开始追踪某个玩家时补发当前瞄准进度（上游实体同步数据在开始追踪时会整体发送） */
     @SubscribeEvent
     fun onStartTracking(event: net.minecraftforge.event.entity.player.PlayerEvent.StartTracking) {
-        val target = event.target as? net.minecraft.entity.player.EntityPlayer ?: return
+        val target = (event.target as? EntityLivingBase)?.takeIf(::showsAiming) ?: return
         val tracker = event.entityPlayer as? net.minecraft.entity.player.EntityPlayerMP ?: return
         val holder = IGunOperator.fromLivingEntity(target).getDataHolder()
         if (holder.aimingProgress <= 0f) return
@@ -86,9 +88,12 @@ internal object ShooterTickHandler {
         )
     }
 
+    /** 用玩家模型画出来的实体才需要举枪姿势 */
+    private fun showsAiming(entity: EntityLivingBase): Boolean = entity is EntityPlayer || entity is EntityGunnerNpc
+
     /** 瞄准进度变化时同步给旁观者（上游实体同步数据），用于第三人称举枪姿势 */
     private fun syncAimingProgress(entity: EntityLivingBase, holder: com.tacz.legacy.common.entity.shooter.ShooterDataHolder) {
-        if (entity !is net.minecraft.entity.player.EntityPlayer) return
+        if (!showsAiming(entity)) return
         val progress = holder.aimingProgress
         if (progress == holder.lastSyncedAimingProgress) return
         holder.lastSyncedAimingProgress = progress

@@ -1,0 +1,15 @@
+{
+  "players": [
+    "minecraft:player"
+  ],
+  "villagers": [
+    "minecraft:villager",
+    "minecraft:villager_golem"
+  ],
+  "illagers": [
+    "minecraft:evocation_illager",
+    "minecraft:vindication_illager",
+    "minecraft:illusion_illager",
+    "minecraft:vex"
+  ]
+}

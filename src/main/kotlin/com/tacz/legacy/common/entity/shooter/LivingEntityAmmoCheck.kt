@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayer
@@ -19,7 +20,8 @@ public class LivingEntityAmmoCheck(
         if (shooter is EntityPlayer) {
             return !shooter.isCreative
         }
-        return true
+        // NPC 没有背包，弹药无限（上游 AutoGunOperator）
+        return shooter !is EntityGunnerNpc
     }
 
     public fun consumesAmmoOrNot(): Boolean {

@@ -2,6 +2,7 @@ package com.tacz.legacy.common.entity
 
 import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.npc.GunnerNpcs
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.KnockBackModifier
 import com.tacz.legacy.api.event.AmmoHitBlockEvent
@@ -84,6 +85,7 @@ internal object LegacyEntities {
     internal fun registerAll(registry: IForgeRegistry<EntityEntry>): Unit {
         registry.register(BULLET)
         registry.register(TARGET_MINECART)
+        registry.register(GunnerNpcs.ENTRY)
     }
 }
 

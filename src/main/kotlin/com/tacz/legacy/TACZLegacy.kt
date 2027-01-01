@@ -9,6 +9,8 @@ import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.addon.durability.GunDurability
+import com.tacz.legacy.addon.npc.GunnerNpcs
+import com.tacz.legacy.addon.npc.NpcData
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
 import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
@@ -20,6 +22,7 @@ import net.minecraftforge.fml.common.event.FMLInitializationEvent
 import net.minecraftforge.fml.common.event.FMLLoadCompleteEvent
 import net.minecraftforge.fml.common.event.FMLPostInitializationEvent
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent
+import net.minecraftforge.fml.common.event.FMLServerAboutToStartEvent
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent
 import net.minecraftforge.fml.common.event.FMLServerStoppedEvent
 import org.apache.logging.log4j.LogManager
@@ -81,6 +84,7 @@ public object TACZLegacy {
         ParasiteAdaptationCompat.init()
         AmmoBoxBaubles.init()
         GunDurability.init()
+        GunnerNpcs.init()
     }
 
     @Mod.EventHandler
@@ -93,6 +97,10 @@ public object TACZLegacy {
     public fun loadComplete(event: FMLLoadCompleteEvent): Unit {
         HurtTimerCompat.init()
     }
+
+    /** 读完之后才生成出生点附近的地形，所以要在世界加载之前 */
+    @Mod.EventHandler
+    public fun serverAboutToStart(@Suppress("UNUSED_PARAMETER") event: FMLServerAboutToStartEvent): Unit = NpcData.reload()
 
     @Mod.EventHandler
     public fun serverStarting(event: FMLServerStartingEvent): Unit {

@@ -1,0 +1,134 @@
+{
+  "pools": [
+    {
+      "name": "armor",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "loot_table",
+          "name": "tacznpcs:armor/vanilla/leather",
+          "weight": 30
+        },
+        {
+          "type": "loot_table",
+          "name": "tacznpcs:armor/vanilla/iron",
+          "weight": 20
+        }
+      ]
+    },
+    {
+      "name": "gun",
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 25,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:glock_17\"}"
+            }
+          ],
+          "entryName": "tacz:glock_17"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 15,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:rhino357\"}"
+            }
+          ],
+          "entryName": "tacz:rhino357"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 18,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:cz75\"}"
+            }
+          ],
+          "entryName": "tacz:cz75"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 12,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:type_81\"}"
+            }
+          ],
+          "entryName": "tacz:type_81"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 6,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:ak47\"}"
+            }
+          ],
+          "entryName": "tacz:ak47"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 20,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:db_short\"}"
+            }
+          ],
+          "entryName": "tacz:db_short"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 18,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:db_long\"}"
+            }
+          ],
+          "entryName": "tacz:db_long"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 8,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:m870\"}"
+            }
+          ],
+          "entryName": "tacz:m870"
+        },
+        {
+          "type": "item",
+          "name": "tacz:modern_kinetic_gun",
+          "weight": 4,
+          "functions": [
+            {
+              "function": "set_nbt",
+              "tag": "{GunId:\"tacz:kar98\"}"
+            }
+          ],
+          "entryName": "tacz:kar98"
+        }
+      ]
+    }
+  ]
+}
