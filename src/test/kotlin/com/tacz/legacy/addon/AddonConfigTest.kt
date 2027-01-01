@@ -103,6 +103,6 @@ class AddonConfigTest {
     }
 
     private companion object {
-        val ON_BY_DEFAULT: List<String> = emptyList()
+        val ON_BY_DEFAULT: List<String> = listOf("npc")
     }
 }
