@@ -63,9 +63,6 @@ class ServerConfigSyncTest {
     }
 
     private fun restore(target: ServerConfigValues, saved: ServerConfigValues) {
-        ConfigDefinitions.SERVER.forEach { option ->
-            @Suppress("UNCHECKED_CAST")
-            (option.property as kotlin.reflect.KMutableProperty1<ServerConfigValues, Any?>).set(target, option.property.get(saved))
-        }
+        ConfigDefinitions.SERVER.forEach { it.copy(saved, target) }
     }
 }

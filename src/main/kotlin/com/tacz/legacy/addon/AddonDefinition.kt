@@ -15,6 +15,8 @@ internal class AddonDefinition<V : Any>(
     val values: (AddonConfigValues) -> V,
     val synced: List<ConfigOption<V, *>>,
     val local: List<ConfigOption<V, *>> = emptyList(),
+    /** 적용되는 값이 바뀐 뒤(읽기, 설정 화면, 서버 접속과 접속 종료)에 부른다 */
+    val onChanged: () -> Unit = {},
 ) {
     val options: List<ConfigOption<V, *>> = synced + local
 

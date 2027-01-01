@@ -14,8 +14,10 @@ internal sealed class ConfigOption<V : Any, T>(
     internal val key: String,
     internal val category: String,
     internal val comment: String,
-    internal val property: KMutableProperty1<V, T>,
 ) {
+    /** 설정 화면의 번역 키에 쓰는 분류. 여러 분류가 같은 항목을 되풀이하면 번역을 함께 쓴다 */
+    internal open val translationCategory: String get() = category
+
     /** 파일에서 읽어 [target]에 넣는다. 파일에 없는 항목은 [defaults]의 값으로 추가된다. */
     internal abstract fun load(cfg: Configuration, target: V, defaults: V)
 
@@ -23,7 +25,32 @@ internal sealed class ConfigOption<V : Any, T>(
 
     internal abstract fun read(buf: ByteBuf, target: V)
 
-    internal fun copy(from: V, to: V): Unit = property.set(to, property.get(from))
+    internal abstract fun copy(from: V, to: V)
+}
+
+/** 값 객체의 속성 하나에 그대로 대응하는 항목 */
+internal sealed class PropertyOption<V : Any, T>(
+    key: String,
+    category: String,
+    comment: String,
+    internal val property: KMutableProperty1<V, T>,
+) : ConfigOption<V, T>(key, category, comment) {
+    override fun copy(from: V, to: V): Unit = property.set(to, property.get(from))
+}
+
+/** 값 객체 안에 들어 있는 또 다른 값 객체([select])의 항목 */
+internal class NestedOption<V : Any, P : Any, T>(
+    private val option: ConfigOption<P, T>,
+    override val translationCategory: String,
+    private val select: (V) -> P,
+) : ConfigOption<V, T>(option.key, option.category, option.comment) {
+    override fun load(cfg: Configuration, target: V, defaults: V): Unit = option.load(cfg, select(target), select(defaults))
+
+    override fun write(buf: ByteBuf, source: V): Unit = option.write(buf, select(source))
+
+    override fun read(buf: ByteBuf, target: V): Unit = option.read(buf, select(target))
+
+    override fun copy(from: V, to: V): Unit = option.copy(select(from), select(to))
 }
 
 internal class BooleanOption<V : Any>(
@@ -31,7 +58,7 @@ internal class BooleanOption<V : Any>(
     category: String,
     comment: String,
     property: KMutableProperty1<V, Boolean>,
-) : ConfigOption<V, Boolean>(key, category, comment, property) {
+) : PropertyOption<V, Boolean>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         property.set(target, cfg.getBoolean(key, category, property.get(defaults), comment))
     }
@@ -58,7 +85,7 @@ internal class IntOption<V : Any>(
     property: KMutableProperty1<V, Int>,
     private val min: Int,
     private val max: Int,
-) : ConfigOption<V, Int>(key, category, comment, property) {
+) : PropertyOption<V, Int>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         property.set(target, cfg.getInt(key, category, property.get(defaults), min, max, comment))
     }
@@ -80,7 +107,7 @@ internal class FloatOption<V : Any>(
     property: KMutableProperty1<V, Double>,
     private val min: Float,
     private val max: Float,
-) : ConfigOption<V, Double>(key, category, comment, property) {
+) : PropertyOption<V, Double>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         property.set(target, cfg.getFloat(key, category, property.get(defaults).toFloat(), min, max, comment).toDouble())
     }
@@ -99,7 +126,7 @@ internal class StringOption<V : Any>(
     category: String,
     comment: String,
     property: KMutableProperty1<V, String>,
-) : ConfigOption<V, String>(key, category, comment, property) {
+) : PropertyOption<V, String>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         property.set(target, cfg.getString(key, category, property.get(defaults), comment))
     }
@@ -121,7 +148,7 @@ internal class ChoiceOption<V : Any, E : Any>(
     property: KMutableProperty1<V, E>,
     private val choices: List<E>,
     private val id: (E) -> String,
-) : ConfigOption<V, E>(key, category, comment, property) {
+) : PropertyOption<V, E>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         val default = property.get(defaults)
         val text = cfg.getString(key, category, id(default), comment, choices.map(id).toTypedArray())
@@ -143,7 +170,7 @@ internal class StringListOption<V : Any>(
     category: String,
     comment: String,
     property: KMutableProperty1<V, List<String>>,
-) : ConfigOption<V, List<String>>(key, category, comment, property) {
+) : PropertyOption<V, List<String>>(key, category, comment, property) {
     override fun load(cfg: Configuration, target: V, defaults: V) {
         property.set(target, cfg.getStringList(key, category, property.get(defaults).toTypedArray(), comment).toList())
     }

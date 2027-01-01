@@ -124,7 +124,7 @@ internal object ConfigScreenLayout {
 
     /** `ExtraSlots` → `config.tacz.addon.<分类>.extra_slots` */
     fun addonOptionKey(option: ConfigOption<*, *>): String =
-        "${addonKey(option.category)}.${option.key.replace(CAMEL_BOUNDARY, "_").lowercase()}"
+        "${addonKey(option.translationCategory)}.${option.key.replace(CAMEL_BOUNDARY, "_").lowercase()}"
 
     private val CAMEL_BOUNDARY: Regex = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
