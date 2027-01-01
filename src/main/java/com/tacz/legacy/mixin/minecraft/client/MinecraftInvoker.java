@@ -1,6 +1,7 @@
 package com.tacz.legacy.mixin.minecraft.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.client.resources.IResourcePack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -18,6 +19,10 @@ public interface MinecraftInvoker {
 
     @Accessor("leftClickCounter")
     void tacz$setLeftClickCounter(int value);
+
+    /** 画瞄具镜片里的世界时临时换成镜片的帧缓冲 */
+    @Accessor("framebuffer")
+    void tacz$setFramebuffer(Framebuffer framebuffer);
 
     @Invoker("clickMouse")
     void tacz$invokeClickMouse();

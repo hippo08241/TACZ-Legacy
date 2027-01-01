@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.addon.scope.client.ScopePip
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
@@ -43,7 +44,7 @@ public object AimSensitivityHooks {
     private fun resolveMultiplier(player: EntityPlayerSP): Double? {
         val stack = player.heldItemMainhand
         val iGun = IGun.getIGunOrNull(stack) ?: return null
-        val zoom = iGun.getAimingZoom(stack)
+        val zoom = ScopePip.aimingZoom(stack, iGun.getAimingZoom(stack))
         val progress = IGunOperator.fromLivingEntity(player).getSynAimingProgress()
         val client = LegacyConfigManager.client
         return sensitivityMultiplier(

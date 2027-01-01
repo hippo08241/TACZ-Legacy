@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.renderer.scope;
 
 import com.tacz.legacy.TACZLegacy;
+import com.tacz.legacy.addon.scope.client.ScopePipRenderer;
 import com.tacz.legacy.api.item.IAttachment;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.item.attachment.AttachmentType;
@@ -36,6 +37,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 /**
  * 热成像瞄具的目标遮罩（上游 1.2.0 ScopeThermalRenderer 的 1.12 版）。
@@ -55,10 +57,11 @@ public final class ScopeThermalRenderer {
     private static int program = -1;
     private static boolean failed;
     private static int uSampler0;
-    private static int framebuffer = -1;
-    private static int maskTexture = -1;
-    private static int maskWidth;
-    private static int maskHeight;
+    /** 整个屏幕大小的遮罩，镜片后处理按屏幕坐标读取它 */
+    private static final MaskTarget SCREEN = new MaskTarget();
+    /** 附加内容“只放大镜片”的镜片画面的遮罩，画瞄具时放到 SCREEN 里镜片的位置 */
+    private static final MaskTarget LENS = new MaskTarget();
+    private static boolean lensReady;
     private static final FloatBuffer MATRIX_BUFFER = BufferUtils.createFloatBuffer(16);
     private static boolean ready;
     /** 本帧手部渲染中热成像镜片的屏幕范围（并集）；下一帧生成遮罩时用于剔除。 */
@@ -70,11 +73,11 @@ public final class ScopeThermalRenderer {
 
     /** 本帧遮罩是否可用；只在世界渲染后、本帧手部渲染期间有效。 */
     public static boolean isReady() {
-        return ready && maskTexture >= 0;
+        return ready && SCREEN.texture >= 0;
     }
 
     public static int getMaskTexture() {
-        return maskTexture;
+        return SCREEN.texture;
     }
 
     /** 由镜片渲染记录热成像镜片的屏幕范围 {minU, minV, maxU, maxV}。 */
@@ -86,6 +89,7 @@ public final class ScopeThermalRenderer {
     public static void onRenderTick(TickEvent.RenderTickEvent event) {
         if (event.phase == TickEvent.Phase.START) {
             ready = false;
+            lensReady = lensReady && ScopePipRenderer.isReady();
             previousLensRect = currentLensRect;
             currentLensRect = null;
         }
@@ -94,14 +98,50 @@ public final class ScopeThermalRenderer {
     @SubscribeEvent
     public static void onRenderWorldLast(RenderWorldLastEvent event) {
         ready = false;
-        if (!enabled(event.getPartialTicks())) {
+        // 只放大镜片时，遮罩在画镜片里的世界时生成（renderLensMask）
+        if (!enabled(event.getPartialTicks()) || ScopePipRenderer.isReady()) {
             return;
         }
+        Minecraft mc = Minecraft.getMinecraft();
+        ready = tryRenderMask(event.getPartialTicks(), SCREEN, mc.getFramebuffer().framebufferWidth, mc.getFramebuffer().framebufferHeight);
+    }
+
+    /** 镜片里的世界画完、它的帧缓冲和投影仍然有效时调用（ScopePipRenderer） */
+    public static void renderLensMask(float partialTicks, int size) {
+        lensReady = enabled(partialTicks) && tryRenderMask(partialTicks, LENS, size, size);
+    }
+
+    /**
+     * 画瞄具时把镜片画面的遮罩放到屏幕遮罩里镜片的位置，之后与平常一样处理。
+     *
+     * @param draw 用与镜片画面相同的位置画出给定的纹理
+     */
+    public static void placeLensMask(IntConsumer draw) {
+        if (!lensReady) {
+            return;
+        }
+        Framebuffer main = Minecraft.getMinecraft().getFramebuffer();
+        int scene = SceneFramebuffer.bound();
+        boolean stencil = GL11.glIsEnabled(GL11.GL_STENCIL_TEST);
+        SCREEN.ensure(main.framebufferWidth, main.framebufferHeight);
+        OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, SCREEN.framebuffer);
+        GL11.glDisable(GL11.GL_STENCIL_TEST);
         try {
-            ready = renderMask(event.getPartialTicks());
+            draw.accept(LENS.texture);
+            ready = true;
+        } finally {
+            if (stencil) GL11.glEnable(GL11.GL_STENCIL_TEST);
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, scene);
+        }
+    }
+
+    private static boolean tryRenderMask(float partialTicks, MaskTarget target, int width, int height) {
+        try {
+            return renderMask(partialTicks, target, width, height);
         } catch (RuntimeException e) {
             failed = true;
             TACZLegacy.logger.error("Scope thermal mask failed; thermal scopes will use the normal lens", e);
+            return false;
         }
     }
 
@@ -167,15 +207,12 @@ public final class ScopeThermalRenderer {
         return ThermalImagingConfigRead.isHeatSource(entity);
     }
 
-    private static boolean renderMask(float partialTicks) {
+    private static boolean renderMask(float partialTicks, MaskTarget target, int width, int height) {
         Minecraft mc = Minecraft.getMinecraft();
-        Framebuffer main = mc.getFramebuffer();
         SceneFramebuffer.Depth sceneDepth = SceneFramebuffer.depth();
-        if (main == null || !sceneDepth.isPresent()) {
+        if (!sceneDepth.isPresent()) {
             return false;
         }
-        int width = main.framebufferWidth;
-        int height = main.framebufferHeight;
         VIEWPORT.clear();
         GL11.glGetInteger(GL11.GL_VIEWPORT, VIEWPORT);
         if (VIEWPORT.get(0) != 0 || VIEWPORT.get(1) != 0 || VIEWPORT.get(2) != width || VIEWPORT.get(3) != height) {
@@ -184,7 +221,7 @@ public final class ScopeThermalRenderer {
         if (!ensureProgram()) {
             return false;
         }
-        ensureTarget(width, height);
+        target.ensure(width, height);
 
         Entity camera = mc.getRenderViewEntity();
         List<Entity> heatSources = new ArrayList<>();
@@ -194,8 +231,8 @@ public final class ScopeThermalRenderer {
         double camY = renderManager.viewerPosY;
         double camZ = renderManager.viewerPosZ;
         frustum.setPosition(camX, camY, camZ);
-        // 镜片区域剔除：上一帧没有热成像镜片（刚开始瞄准）时不剔除
-        float[] lens = previousLensRect == null ? null : ThermalLensCulling.expand(previousLensRect);
+        // 镜片区域剔除：上一帧没有热成像镜片（刚开始瞄准）时不剔除；镜片画面本身就只有镜片的范围
+        float[] lens = previousLensRect == null || target == LENS ? null : ThermalLensCulling.expand(previousLensRect);
         Matrix4f viewProjection = lens == null ? null : currentViewProjection();
         Vector4f point = new Vector4f();
         for (Entity entity : mc.world.loadedEntityList) {
@@ -220,7 +257,7 @@ public final class ScopeThermalRenderer {
         GL11.glGetFloat(GL11.GL_COLOR_CLEAR_VALUE, CLEAR_COLOR);
 
         int sceneFramebuffer = SceneFramebuffer.bound();
-        OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
+        OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, target.framebuffer);
         // 借用场景深度：只做深度测试，不写入
         sceneDepth.attach(false);
         try {
@@ -293,33 +330,6 @@ public final class ScopeThermalRenderer {
                 lens, point);
     }
 
-    private static void ensureTarget(int width, int height) {
-        if (framebuffer < 0) {
-            framebuffer = OpenGlHelper.glGenFramebuffers();
-        }
-        if (maskTexture >= 0 && maskWidth == width && maskHeight == height) {
-            return;
-        }
-        int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        if (maskTexture < 0) {
-            maskTexture = GL11.glGenTextures();
-        }
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTexture);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
-        int previousFramebuffer = GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
-        OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
-        OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_COLOR_ATTACHMENT0,
-                GL11.GL_TEXTURE_2D, maskTexture, 0);
-        OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, previousFramebuffer);
-        maskWidth = width;
-        maskHeight = height;
-    }
-
     private static boolean ensureProgram() {
         if (program >= 0) {
             return true;
@@ -338,6 +348,41 @@ public final class ScopeThermalRenderer {
             program = -1;
             TACZLegacy.logger.error("Could not load scope thermal mask shader; thermal scopes will use the normal lens", e);
             return false;
+        }
+    }
+
+    /** 一张遮罩纹理和它的帧缓冲 */
+    private static final class MaskTarget {
+        private int framebuffer = -1;
+        private int texture = -1;
+        private int width;
+        private int height;
+
+        private void ensure(int newWidth, int newHeight) {
+            if (framebuffer < 0) {
+                framebuffer = OpenGlHelper.glGenFramebuffers();
+            }
+            if (texture >= 0 && width == newWidth && height == newHeight) {
+                return;
+            }
+            int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            if (texture < 0) {
+                texture = GL11.glGenTextures();
+            }
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, newWidth, newHeight, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
+            int previousFramebuffer = GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, framebuffer);
+            OpenGlHelper.glFramebufferTexture2D(OpenGlHelper.GL_FRAMEBUFFER, OpenGlHelper.GL_COLOR_ATTACHMENT0,
+                    GL11.GL_TEXTURE_2D, texture, 0);
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, previousFramebuffer);
+            width = newWidth;
+            height = newHeight;
         }
     }
 }

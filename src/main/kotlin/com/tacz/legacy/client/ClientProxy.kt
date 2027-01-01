@@ -4,6 +4,8 @@ import com.tacz.legacy.addon.durability.DurabilityClient
 import com.tacz.legacy.addon.npc.EntityGunnerNpc
 import com.tacz.legacy.addon.npc.client.NpcAvatars
 import com.tacz.legacy.addon.npc.client.RenderGunnerNpc
+import com.tacz.legacy.addon.scope.client.ScopePip
+import com.tacz.legacy.addon.scope.client.ScopePipRenderer
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
@@ -121,6 +123,8 @@ internal class ClientProxy : CommonProxy() {
         LegacyKeyBindings.registerAll()
         ControllableCompat.init()
         DurabilityClient.init()
+        ScopePip.init()
+        MinecraftForge.EVENT_BUS.register(ScopePipRenderer)
         LegacyParticleFactoryRegistry.register()
         // 本地玩家的换弹被取消（服务端拒绝、其他模组调用 cancelReload 等）时停止换弹动画
         ReloadCancelNotifier.clientListener = { entity ->

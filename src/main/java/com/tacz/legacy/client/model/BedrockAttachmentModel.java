@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.model;
 
+import com.tacz.legacy.addon.scope.client.ScopePipRenderer;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent;
 import com.tacz.legacy.client.model.bedrock.BedrockCube;
@@ -438,8 +439,13 @@ public class BedrockAttachmentModel extends BedrockAnimatedModel {
             int invertedMask = ~(i + 1) & 0xFF;
             GL11.glStencilFunc(GL11.GL_EQUAL, invertedMask, 0xFF);
             // 镜片后处理（上游 1.2.0）：只处理已透视的区域，分划随后照常绘制，不受畸变/着色影响
+            boolean magnified = ScopePipRenderer.isReady();
+            float[] lensBounds = radius > 0.001f && (scopeLens != null || magnified) ? computeLensBounds(ocularNodePaths.get(i)) : null;
+            if (magnified) {
+                // 附加内容：只放大镜片里的画面
+                ScopePipRenderer.drawLens(lensBounds);
+            }
             if (radius > 0.001f && scopeLens != null) {
-                float[] lensBounds = computeLensBounds(ocularNodePaths.get(i));
                 List<BedrockPart> division = divisionNodePaths.get(i);
                 if (DeferredScopeLens.capture(scopeLens, lensBounds, i + 1, () -> renderDivision(division))) {
                     continue;

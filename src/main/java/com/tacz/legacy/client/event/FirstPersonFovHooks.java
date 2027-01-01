@@ -2,6 +2,7 @@ package com.tacz.legacy.client.event;
 
 import com.tacz.legacy.api.client.other.KeepingItemRenderer;
 import com.tacz.legacy.api.entity.IGunOperator;
+import com.tacz.legacy.addon.scope.client.ScopePip;
 import com.tacz.legacy.api.item.IAttachment;
 import com.tacz.legacy.api.item.IGun;
 import com.tacz.legacy.api.item.attachment.AttachmentType;
@@ -98,7 +99,7 @@ public final class FirstPersonFovHooks {
         if (iGun == null) {
             return WORLD_FOV_DYNAMICS.update(originalFov);
         }
-        float zoom = iGun.getAimingZoom(stack);
+        float zoom = ScopePip.worldZoom(stack, iGun.getAimingZoom(stack));
         GunDisplayInstance display = resolveDisplay(iGun, stack);
         AdsFov adsFov = display == null ? null : display.getAdsFov();
         AdsFov.Channel curve = adsFov == null ? null : adsFov.getWorld();
@@ -121,7 +122,7 @@ public final class FirstPersonFovHooks {
         GunDisplayInstance display = resolveDisplay(iGun, stack);
         // 常驻状态使用枪械本身 model_fov；开镜状态优先使用配件 fov，若无则使用枪械本身 zoom_model_fov。
         float modelFov = display == null ? originalFov : display.getModelFov();
-        float modifiedFov = resolveGunItemModelFovTarget(iGun, stack, display, modelFov);
+        float modifiedFov = ScopePip.modelFov(stack, resolveGunItemModelFovTarget(iGun, stack, display, modelFov));
         AdsFov adsFov = display == null ? null : display.getAdsFov();
         AdsFov.Channel curve = adsFov == null ? null : adsFov.getModel();
         float fovProgress = computeFovProgress(resolveAimingProgress(living, partialTicks), curve);

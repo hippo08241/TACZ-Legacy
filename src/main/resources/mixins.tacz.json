@@ -14,7 +14,11 @@
   ],
   "client": [
     "client.AbstractClientPlayerMixin",
+    "client.EntityRendererAccessor",
     "client.EntityRendererMixin",
+    "client.RenderGlobalAccessor",
+    "client.RenderGlobalMixin",
+    "client.RenderInformationAccessor",
     "client.MinecraftInvoker",
     "client.MinecraftMixin",
     "client.ItemRendererMixin",
