@@ -36,7 +36,7 @@ public class ServerMessageSyncConfig() : IMessage {
             mc.addScheduledTask {
                 // 싱글플레이·LAN 호스트는 통합 서버와 같은 설정 객체를 쓰므로 덮어쓰지 않는다
                 if (!mc.isIntegratedServerRunning) {
-                    LegacyConfigManager.applyRemoteServerConfig(values)
+                    LegacyConfigManager.applyRemoteServerConfig(values.server, values.addons)
                 }
             }
             return null

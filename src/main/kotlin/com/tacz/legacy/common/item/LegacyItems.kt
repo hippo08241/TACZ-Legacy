@@ -4,6 +4,7 @@ import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IAmmo
+import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -655,7 +656,7 @@ internal class ModernKineticGunItem : Item(), IGun {
                 val box = checkStack.item as? IAmmoBox
                 if (box != null && box.isAmmoBoxOfGun(stack, checkStack)) return true
             }
-            return false
+            return AmmoBoxBaubles.wornBoxes(shooter).any { (it.item as IAmmoBox).isAmmoBoxOfGun(stack, it) }
         }
 
         val handler = shooter.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)
@@ -688,19 +689,32 @@ internal class ModernKineticGunItem : Item(), IGun {
                 remaining -= extracted.count
                 continue
             }
-            val box = checkStack.item as? IAmmoBox
-            if (box != null && box.isAmmoBoxOfGun(gunItem, checkStack)) {
-                val boxCount = box.getAmmoCount(checkStack)
-                val extract = minOf(boxCount, remaining)
-                val leftover = boxCount - extract
-                box.setAmmoCount(checkStack, leftover)
-                if (leftover <= 0) {
-                    box.setAmmoId(checkStack, DefaultAssets.EMPTY_AMMO_ID)
-                }
-                remaining -= extract
-            }
+            remaining -= extractFromBox(checkStack, gunItem, remaining)
         }
         return needAmmoCount - remaining
+    }
+
+    /** 从射击者身上查找并消耗弹药：先是背包，不够时再用戴在饰品栏里的弹药盒 */
+    internal fun extractCarriedAmmo(shooter: EntityLivingBase, gunItem: ItemStack, needAmmoCount: Int): Int {
+        val handler = shooter.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null)
+        var extracted = if (handler == null) 0 else findAndExtractInventoryAmmo(handler, gunItem, needAmmoCount)
+        if (extracted < needAmmoCount && shooter is net.minecraft.entity.player.EntityPlayer) {
+            AmmoBoxBaubles.useWornBoxes(shooter) { box -> extracted += extractFromBox(box, gunItem, needAmmoCount - extracted) }
+        }
+        return extracted
+    }
+
+    private fun extractFromBox(stack: ItemStack, gunItem: ItemStack, needAmmoCount: Int): Int {
+        val box = stack.item as? IAmmoBox ?: return 0
+        if (needAmmoCount <= 0 || !box.isAmmoBoxOfGun(gunItem, stack)) return 0
+        val boxCount = box.getAmmoCount(stack)
+        val extract = minOf(boxCount, needAmmoCount)
+        val leftover = boxCount - extract
+        box.setAmmoCount(stack, leftover)
+        if (leftover <= 0) {
+            box.setAmmoId(stack, DefaultAssets.EMPTY_AMMO_ID)
+        }
+        return extract
     }
 
     override fun useDummyAmmo(stack: ItemStack): Boolean {

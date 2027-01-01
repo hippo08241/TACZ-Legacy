@@ -1,6 +1,10 @@
 package com.tacz.legacy.common.config
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.AddonConfigValues
+import com.tacz.legacy.addon.AddonDefinition
+import com.tacz.legacy.addon.Addons
+import io.netty.buffer.ByteBuf
 import io.netty.buffer.Unpooled
 import net.minecraftforge.fml.common.network.ByteBufUtils
 import net.minecraftforge.common.config.Configuration
@@ -23,6 +27,7 @@ internal object LegacyConfigManager {
     internal const val PRELOAD_FILE_NAME: String = "tacz-pre.cfg"
     internal const val COMMON_FILE_NAME: String = "tacz-common.cfg"
     internal const val COMPAT_FILE_NAME: String = "tacz-compat.cfg"
+    internal const val ADDONS_FILE_NAME: String = "tacz-addons.cfg"
     internal const val CLIENT_FILE_NAME: String = "tacz-client.cfg"
     internal const val SERVER_FILE_NAME: String = "tacz-server.cfg"
 
@@ -38,6 +43,15 @@ internal object LegacyConfigManager {
     @Volatile
     private var remoteServer: ServerConfigValues? = null
 
+    private val localAddons: AddonConfigValues = AddonConfigValues()
+
+    @Volatile
+    private var remoteAddons: AddonConfigValues? = null
+
+    /** 실제로 적용되는 에드온 설정: 게임 규칙에 영향을 주는 항목은 [server]처럼 접속한 서버의 값을 따른다 */
+    internal val addons: AddonConfigValues
+        get() = remoteAddons ?: localAddons
+
     /** 실제로 적용되는 서버 설정: 원격 서버에 접속해 있으면 서버가 보낸 값, 아니면 로컬 파일의 값 */
     internal val server: ServerConfigValues
         get() = remoteServer ?: localServer
@@ -50,12 +64,14 @@ internal object LegacyConfigManager {
     private val DEFAULT_PRELOAD: PreloadConfigValues = PreloadConfigValues()
     private val DEFAULT_COMMON: CommonConfigValues = CommonConfigValues()
     private val DEFAULT_COMPAT: CompatConfigValues = CompatConfigValues()
+    private val DEFAULT_ADDONS: AddonConfigValues = AddonConfigValues()
     private val DEFAULT_CLIENT: ClientConfigValues = ClientConfigValues()
     private val DEFAULT_SERVER: ServerConfigValues = ServerConfigValues()
 
     private var preloadConfig: Configuration? = null
     private var commonConfig: Configuration? = null
     private var compatConfig: Configuration? = null
+    private var addonConfig: Configuration? = null
     private var clientConfig: Configuration? = null
     private var serverConfig: Configuration? = null
 
@@ -79,6 +95,7 @@ internal object LegacyConfigManager {
 
         loadCommonConfig(Configuration(File(configDir, COMMON_FILE_NAME)))
         loadCompatConfig(Configuration(File(configDir, COMPAT_FILE_NAME)))
+        loadAddonConfig(Configuration(File(configDir, ADDONS_FILE_NAME)))
         loadClientConfig(Configuration(File(configDir, CLIENT_FILE_NAME)), event.side)
         loadServerConfig(Configuration(File(configDir, SERVER_FILE_NAME)))
         syncDerivedViews()
@@ -89,6 +106,7 @@ internal object LegacyConfigManager {
         loadPreloadConfig(baseDir)
         loadCommonConfig(Configuration(File(requireNotNull(modConfigDirectory), COMMON_FILE_NAME)))
         loadCompatConfig(Configuration(File(requireNotNull(modConfigDirectory), COMPAT_FILE_NAME)))
+        loadAddonConfig(Configuration(File(requireNotNull(modConfigDirectory), ADDONS_FILE_NAME)))
         loadClientConfig(Configuration(File(requireNotNull(modConfigDirectory), CLIENT_FILE_NAME)), lastLoadedSide)
         loadServerConfig(Configuration(File(requireNotNull(modConfigDirectory), SERVER_FILE_NAME)))
         syncDerivedViews()
@@ -100,6 +118,7 @@ internal object LegacyConfigManager {
         clientConfig?.let { "client" to it },
         commonConfig?.let { "common" to it },
         compatConfig?.let { "compat" to it },
+        addonConfig?.let { "addons" to it },
         serverConfig?.let { "server" to it },
         preloadConfig?.let { "preload" to it },
     )
@@ -114,6 +133,10 @@ internal object LegacyConfigManager {
         compatConfig?.let { cfg ->
             cfg.save()
             loadCompatConfig(cfg, fromDisk = false)
+        }
+        addonConfig?.let { cfg ->
+            cfg.save()
+            loadAddonConfig(cfg, fromDisk = false)
         }
         clientConfig?.let { cfg ->
             cfg.save()
@@ -152,15 +175,18 @@ internal object LegacyConfigManager {
         ServerConfigSync.broadcast()
     }
 
+    /** 원격 서버가 보낸 값: 서버 설정과, 에드온 설정 가운데 게임 규칙에 영향을 주는 항목 */
+    internal class RemoteConfig(val server: ServerConfigValues, val addons: AddonConfigValues)
+
     /** 서버 설정을 동기화 메시지로 보낼 바이트로 만든다(항목마다 키·길이·값, 모르는 키는 받는 쪽에서 건너뛸 수 있음) */
     internal fun encodeServerConfig(): ByteArray {
         val out = Unpooled.buffer()
-        val values = localServer
-        ByteBufUtils.writeVarInt(out, ConfigDefinitions.SERVER.size, 5)
-        ConfigDefinitions.SERVER.forEach { option ->
+        val entries = syncedOptions(localServer, localAddons)
+        ByteBufUtils.writeVarInt(out, entries.size, 5)
+        entries.forEach { (key, option) ->
             val value = Unpooled.buffer()
-            option.write(value, values)
-            ByteBufUtils.writeUTF8String(out, option.key)
+            option.write(value)
+            ByteBufUtils.writeUTF8String(out, key)
             ByteBufUtils.writeVarInt(out, value.readableBytes(), 5)
             out.writeBytes(value)
         }
@@ -168,22 +194,39 @@ internal object LegacyConfigManager {
     }
 
     /** 받은 동기화 바이트를 값 객체로 푼다. 받지 못한 항목은 기본값 */
-    internal fun decodeServerConfig(bytes: ByteArray): ServerConfigValues {
-        val values = ServerConfigValues()
+    internal fun decodeServerConfig(bytes: ByteArray): RemoteConfig {
+        val result = RemoteConfig(ServerConfigValues(), AddonConfigValues())
         val buf = Unpooled.wrappedBuffer(bytes)
-        val byKey = ConfigDefinitions.SERVER.associateBy { it.key }
+        val byKey = syncedOptions(result.server, result.addons)
         repeat(ByteBufUtils.readVarInt(buf, 5)) {
             val key = ByteBufUtils.readUTF8String(buf)
             val length = ByteBufUtils.readVarInt(buf, 5)
             val slice = buf.readSlice(length)
-            byKey[key]?.read(slice, values)
+            byKey[key]?.read(slice)
         }
-        return values
+        return result
     }
 
+    /** 동기화하는 항목과 그 값을 담는 객체를 묶은 것 */
+    private class BoundOption<V : Any>(private val option: ConfigOption<V, *>, private val values: V) {
+        fun write(buf: ByteBuf): Unit = option.write(buf, values)
+
+        fun read(buf: ByteBuf): Unit = option.read(buf, values)
+    }
+
+    private fun syncedOptions(server: ServerConfigValues, addons: AddonConfigValues): Map<String, BoundOption<*>> = buildMap {
+        ConfigDefinitions.SERVER.forEach { put(it.key, BoundOption(it, server)) }
+        Addons.ALL.forEach { putAddon(it, addons) }
+    }
+
+    private fun <V : Any> MutableMap<String, BoundOption<*>>.putAddon(addon: AddonDefinition<V>, values: AddonConfigValues): Unit =
+        addon.synced.forEach { put(addon.syncKey(it), BoundOption(it, addon.values(values))) }
+
     /** 원격 서버가 보낸 서버 설정을 적용한다(클라이언트 메인 스레드에서 호출) */
-    internal fun applyRemoteServerConfig(values: ServerConfigValues): Unit {
+    internal fun applyRemoteServerConfig(values: ServerConfigValues, addons: AddonConfigValues = AddonConfigValues()): Unit {
         remoteServer = values
+        Addons.ALL.forEach { it.copyLocal(localAddons, addons) }
+        remoteAddons = addons
         syncDerivedViews()
         TACZLegacy.logger.info("Applied server config from the remote server: {}", values)
     }
@@ -192,6 +235,7 @@ internal object LegacyConfigManager {
     internal fun clearRemoteServerConfig(): Unit {
         if (remoteServer != null) {
             remoteServer = null
+            remoteAddons = null
             syncDerivedViews()
         }
     }
@@ -240,6 +284,13 @@ internal object LegacyConfigManager {
             }
             ConfigDefinitions.COMPAT.forEach { it.load(cfg, compat, DEFAULT_COMPAT) }
         }
+    }
+
+    private fun loadAddonConfig(cfg: Configuration, fromDisk: Boolean = true): Unit {
+        addonConfig = cfg
+        loadFile(cfg, "add-ons", fromDisk) { Addons.ALL.forEach { it.load(cfg, localAddons, DEFAULT_ADDONS) } }
+        // 서버에 접속한 채로 설정 화면에서 바꾼 경우
+        remoteAddons?.let { remote -> Addons.ALL.forEach { it.copyLocal(localAddons, remote) } }
     }
 
     /** 다른 파일로 옮긴 항목: 새 파일에 아직 없으면 [from]에 적힌 값을 이어받고, 옛 항목은 지운다 */

@@ -2,7 +2,6 @@ package com.tacz.legacy.client.gui.config
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.renderer.crosshair.CrosshairType
-import com.tacz.legacy.common.config.AdaptationBasis
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Gui
@@ -108,21 +107,21 @@ private class CrosshairSelectScreen(parent: GuiScreen, element: IConfigElement, 
     }
 }
 
-/** 寄生体适应的区分方式：按钮与选择列表显示译名，配置文件里仍是 id。由 GuiConfig 反射创建 */
-public class AdaptationBasisEntry(
+/** 从固定的几个值中选一个：按钮与选择列表显示译名（`<选项的语言键>.<值>`），配置文件里仍是原来的值。由 GuiConfig 反射创建 */
+public class TranslatedChoiceEntry(
     owningScreen: GuiConfig,
     owningEntryList: GuiConfigEntries,
     configElement: IConfigElement,
 ) : GuiConfigEntries.SelectValueEntry(
     owningScreen, owningEntryList, configElement,
-    AdaptationBasis.values().associateTo(LinkedHashMap<Any, String>()) { it.id to name(it.id) },
+    configElement.validValues.associateTo(LinkedHashMap<Any, String>()) { it to name(configElement, it) },
 ) {
     override fun updateValueButtonText() {
-        btnValue.displayString = name(currentValue)
+        btnValue.displayString = name(configElement, currentValue)
     }
 
     private companion object {
-        fun name(id: Any): String = I18n.format("config.tacz.compat.adaptation_basis.$id")
+        fun name(element: IConfigElement, value: Any): String = I18n.format("${element.languageKey}.$value")
     }
 }
 

@@ -22,6 +22,8 @@ internal sealed class ConfigOption<V : Any, T>(
     internal abstract fun write(buf: ByteBuf, source: V)
 
     internal abstract fun read(buf: ByteBuf, target: V)
+
+    internal fun copy(from: V, to: V): Unit = property.set(to, property.get(from))
 }
 
 internal class BooleanOption<V : Any>(

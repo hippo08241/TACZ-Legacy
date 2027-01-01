@@ -1,5 +1,7 @@
 package com.tacz.legacy.client.gui.config
 
+import com.tacz.legacy.common.config.ConfigOption
+
 /**
  * 配置界面的分类与选项顺序，与上游 compat/cloth 各 *ClothConfig 相同。
  *
@@ -113,6 +115,18 @@ internal object ConfigScreenLayout {
             ),
         ),
     )
+
+    /** 附加内容的分类（tacz-addons.cfg）。分类与选项来自 AddonDefinition，这里只规定语言键 */
+    const val ADDONS_KEY: String = "config.tacz.addon"
+
+    /** @param category 配置文件里的分类，子分类用 `.` 隔开 */
+    fun addonKey(category: String): String = "$ADDONS_KEY.$category"
+
+    /** `ExtraSlots` → `config.tacz.addon.<分类>.extra_slots` */
+    fun addonOptionKey(option: ConfigOption<*, *>): String =
+        "${addonKey(option.category)}.${option.key.replace(CAMEL_BOUNDARY, "_").lowercase()}"
+
+    private val CAMEL_BOUNDARY: Regex = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
     private fun category(file: String, fileCategory: String, langKey: String, vararg options: Pair<String, String>): Category =
         Category(file, fileCategory, "config.tacz.$langKey", options.map { (key, suffix) -> Option(key, suffix) })

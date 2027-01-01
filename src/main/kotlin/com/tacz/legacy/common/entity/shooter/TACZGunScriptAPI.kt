@@ -26,7 +26,6 @@ import net.minecraft.util.ResourceLocation
 import net.minecraft.util.math.Vec3d
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.items.CapabilityItemHandler
 import org.luaj.vm2.LuaError
 import org.luaj.vm2.LuaFunction
 import org.luaj.vm2.LuaTable
@@ -270,8 +269,7 @@ internal class TACZGunScriptAPI {
             gunItem.setDummyAmmoAmount(itemStack, dummy - consume)
             return consume
         }
-        val handler = shooter.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null) ?: return 0
-        return gunItem.findAndExtractInventoryAmmo(handler, itemStack, neededAmount)
+        return gunItem.extractCarriedAmmo(shooter, itemStack, neededAmount)
     }
 
     fun isShootingNeedConsumeAmmo(): Boolean {

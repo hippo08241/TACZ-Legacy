@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.api.entity.IGunOperator
+import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
@@ -153,24 +154,31 @@ public class LivingEntityUnload(
                 if (remaining <= 0) {
                     break
                 }
-                val boxStack = inventory.getStackInSlot(slot)
-                val box = boxStack.item as? IAmmoBox ?: continue
-                if (box.isCreative(boxStack) || box.isAllTypeCreative(boxStack) || ammoId != box.getAmmoId(boxStack)) {
-                    continue
-                }
-                val current = box.getAmmoCount(boxStack)
-                if (current < 0) {
-                    continue
-                }
-                val capacity = stackSize.toLong() * LegacyConfigManager.server.ammoBoxStackSize * (box.getAmmoLevel(boxStack) + 1L)
-                val space = (minOf(capacity, Int.MAX_VALUE.toLong()) - current).coerceAtLeast(0L)
-                val accepted = minOf(space, remaining.toLong()).toInt()
-                if (accepted > 0) {
-                    box.setAmmoCount(boxStack, current + accepted)
-                    remaining -= accepted
-                }
+                remaining -= returnToAmmoBox(inventory.getStackInSlot(slot), ammoId, stackSize, remaining)
+            }
+            if (remaining > 0) {
+                AmmoBoxBaubles.useWornBoxes(player) { remaining -= returnToAmmoBox(it, ammoId, stackSize, remaining) }
             }
             return remaining
+        }
+
+        /** @return 放进这个弹药盒的数量 */
+        private fun returnToAmmoBox(boxStack: ItemStack, ammoId: ResourceLocation, stackSize: Int, amount: Int): Int {
+            val box = boxStack.item as? IAmmoBox ?: return 0
+            if (box.isCreative(boxStack) || box.isAllTypeCreative(boxStack) || ammoId != box.getAmmoId(boxStack)) {
+                return 0
+            }
+            val current = box.getAmmoCount(boxStack)
+            if (current < 0) {
+                return 0
+            }
+            val capacity = stackSize.toLong() * LegacyConfigManager.server.ammoBoxStackSize * (box.getAmmoLevel(boxStack) + 1L)
+            val space = (minOf(capacity, Int.MAX_VALUE.toLong()) - current).coerceAtLeast(0L)
+            val accepted = minOf(space, amount.toLong()).toInt()
+            if (accepted > 0) {
+                box.setAmmoCount(boxStack, current + accepted)
+            }
+            return accepted
         }
     }
 }

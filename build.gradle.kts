@@ -235,6 +235,8 @@ dependencies {
     compileOnly(rfg.deobf("curse.maven:controllable-317269:3222475"))
     // 무적시간을 피해 이름별로 계산하는 모드 (선택 의존성)
     compileOnly(rfg.deobf("curse.maven:worse-hurt-timer-1079060:6496071"))
+    // 탄약 상자를 장신구 칸에 넣는 에드온 (선택 의존성). BaublesEX도 같은 API를 제공한다
+    compileOnly(rfg.deobf("curse.maven:baubles-227083:2518667"))
     // 시험용 모드에서 들기 금지 목록을 확인하는 데만 쓴다
     "harnessCompileOnly"(rfg.deobf("curse.maven:carry-on-274259:4507139"))
     // 기어가기 자세 제공 (선택 의존성): 설치되어 있으면 TACZ 기어가기 키가 Aqua Acrobatics의 강제 기어가기를 사용한다

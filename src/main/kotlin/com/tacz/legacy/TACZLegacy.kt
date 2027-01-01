@@ -7,6 +7,7 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.common.resource.GunPackReport
+import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
 import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
@@ -68,6 +69,7 @@ public object TACZLegacy {
         )
 
         proxy.preInit()
+        AmmoBoxBaubles.preInit()
     }
 
     @Mod.EventHandler
@@ -76,6 +78,7 @@ public object TACZLegacy {
         CarryOnCompat.init()
         HybridServerCompat.init()
         ParasiteAdaptationCompat.init()
+        AmmoBoxBaubles.init()
     }
 
     @Mod.EventHandler

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAmmo
+import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
@@ -132,15 +133,20 @@ internal object LegacyRuntimeTooltipSupport {
                 total += inventoryStack.count
                 continue
             }
-            val ammoBox = inventoryStack.item as? IAmmoBox
-            if (ammoBox != null && ammoBox.isAmmoBoxOfGun(gunStack, inventoryStack)) {
-                if (ammoBox.isAllTypeCreative(inventoryStack) || ammoBox.isCreative(inventoryStack)) {
-                    return MAX_DISPLAY_AMMO
-                }
-                total += ammoBox.getAmmoCount(inventoryStack)
-            }
+            total += countBoxAmmo(inventoryStack, gunStack)
         }
+        AmmoBoxBaubles.wornBoxes(player).forEach { total += countBoxAmmo(it, gunStack) }
         return total.coerceAtMost(MAX_DISPLAY_AMMO)
+    }
+
+    /** 创造模式弹药盒按 [MAX_DISPLAY_AMMO] 计算 */
+    private fun countBoxAmmo(stack: ItemStack, gunStack: ItemStack): Int {
+        val box = stack.item as? IAmmoBox ?: return 0
+        return when {
+            !box.isAmmoBoxOfGun(gunStack, stack) -> 0
+            box.isAllTypeCreative(stack) || box.isCreative(stack) -> MAX_DISPLAY_AMMO
+            else -> box.getAmmoCount(stack).coerceAtMost(MAX_DISPLAY_AMMO)
+        }
     }
 
     internal fun resolveHeatInfo(stack: ItemStack, gunId: ResourceLocation, iGun: IGun): HeatInfo? {

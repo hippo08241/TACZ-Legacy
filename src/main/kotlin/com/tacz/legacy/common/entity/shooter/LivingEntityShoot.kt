@@ -21,7 +21,6 @@ import net.minecraft.item.ItemStack
 import net.minecraftforge.common.MinecraftForge
 import com.tacz.legacy.api.entity.IGunOperator
 import net.minecraftforge.fml.relauncher.Side
-import net.minecraftforge.items.CapabilityItemHandler
 import java.util.function.Supplier
 import kotlin.math.abs
 import kotlin.math.max
@@ -220,8 +219,7 @@ public class LivingEntityShoot(
             gunItemObj.setDummyAmmoAmount(gunItem, dummy - consume)
             return consume
         }
-        val handler = shooter.getCapability(CapabilityItemHandler.ITEM_HANDLER_CAPABILITY, null) ?: return 0
-        return gunItemObj.findAndExtractInventoryAmmo(handler, gunItem, neededAmount)
+        return gunItemObj.extractCarriedAmmo(shooter, gunItem, neededAmount)
     }
 
     /**
