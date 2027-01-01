@@ -379,7 +379,7 @@ internal class TACZGunScriptAPI {
 
     /** 上次射击的时间；切枪后为 -1（上游：未射击过时不加 baseTimestamp）。 */
     fun getLastShootTimestamp(): Long {
-        if (dataHolder.lastShootTimestamp < 0) return -1L
+        if (dataHolder.lastShootTimestamp == ShooterDataHolder.NOT_SHOT) return -1L
         return dataHolder.lastShootTimestamp + dataHolder.baseTimestamp
     }
 

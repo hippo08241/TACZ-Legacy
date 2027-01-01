@@ -70,8 +70,7 @@ public class LivingEntityShoot(
             val server = shooter.server
             // 最近一个已完成 tick 的耗时（tickTimeArray 在 tick 结束时写入，当前下标还是 100 tick 前的值）
             val lastTickMs = if (server != null) server.tickTimeArray[(server.tickCounter + 99) % 100] * 1.0E-6 else 50.0
-            val isFirstTimedShoot = data.shootTimestamp < 0L && data.lastShootTimestamp < 0L
-            if (isFirstTimedShoot && !ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
+            if (data.hasNeverShot() && !ShotRequestValidation.isTimestampAcceptable(alpha, lastTickMs)) {
                 data.rebaseTimestamp(now - timestamp)
                 alpha = now - data.baseTimestamp - timestamp
             }
@@ -184,7 +183,7 @@ public class LivingEntityShoot(
     }
 
     private fun getChargeProgressAfterLastFire(chargeData: GunChargeData): Float {
-        if (data.shootTimestamp < 0) return 0f
+        if (data.shootTimestamp == ShooterDataHolder.NOT_SHOT) return 0f
         // delay 蓄力在客户端开火后总是清零
         if (chargeData.type == GunChargeType.DELAY) return 0f
         return max(0f, data.chargeProgress - chargeData.decreaseOnFire)
@@ -192,7 +191,7 @@ public class LivingEntityShoot(
 
     private fun getChargeElapsedMillis(): Long {
         val now = GunTime.nowMillis()
-        if (data.shootTimestamp >= 0) {
+        if (data.shootTimestamp != ShooterDataHolder.NOT_SHOT) {
             return now - (data.baseTimestamp + data.shootTimestamp)
         }
         if (data.drawTimestamp >= 0) {

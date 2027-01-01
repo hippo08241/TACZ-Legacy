@@ -11,8 +11,9 @@ import java.util.function.Supplier
  */
 public class ShooterDataHolder {
     @JvmField public var baseTimestamp: Long = GunTime.nowMillis()
-    @JvmField public var shootTimestamp: Long = -1L
-    @JvmField public var lastShootTimestamp: Long = -1L
+    /** 最近一次与再上一次射击的时间，以 [baseTimestamp] 为原点；没有射击过时为 [NOT_SHOT]，更换基准后可能是其他负数 */
+    @JvmField public var shootTimestamp: Long = NOT_SHOT
+    @JvmField public var lastShootTimestamp: Long = NOT_SHOT
     @JvmField public var meleeTimestamp: Long = -1L
     @JvmField public var meleePrepTickCount: Int = -1
     @JvmField public var drawTimestamp: Long = -1L
@@ -48,17 +49,27 @@ public class ShooterDataHolder {
      */
     public fun rebaseTimestamp(newBase: Long) {
         val shift = baseTimestamp - newBase
-        if (shootTimestamp >= 0L) shootTimestamp += shift
-        if (lastShootTimestamp >= 0L) lastShootTimestamp += shift
+        shootTimestamp = shifted(shootTimestamp, shift)
+        lastShootTimestamp = shifted(lastShootTimestamp, shift)
         baseTimestamp = newBase
     }
+
+    /** 平移后恰好等于 [NOT_SHOT] 时提前 1 毫秒，避免被当成没有射击过 */
+    private fun shifted(timestamp: Long, shift: Long): Long = when {
+        timestamp == NOT_SHOT -> NOT_SHOT
+        timestamp + shift == NOT_SHOT -> NOT_SHOT - 1L
+        else -> timestamp + shift
+    }
+
+    /** 进入世界后还没有射击过 */
+    internal fun hasNeverShot(): Boolean = shootTimestamp == NOT_SHOT && lastShootTimestamp == NOT_SHOT
 
     /**
      * 重置各个状态（与上游一致）。drawTimestamp / lastShootTimestamp / aimingTimestamp 不重置：
      * 切枪时要用上一次 drawTimestamp 计算上一把枪的收枪时间。
      */
     public fun initialData() {
-        shootTimestamp = -1L
+        shootTimestamp = NOT_SHOT
         meleeTimestamp = -1L
         meleePrepTickCount = -1
         boltTimestamp = -1L
@@ -74,5 +85,10 @@ public class ShooterDataHolder {
         heatTimestamp = -1L
         scriptData = null
         chargeProgress = 0f
+    }
+
+    public companion object {
+        /** 没有射击过。更换基准时间后，射击过的时间也会是负数，所以不能用 “< 0” 判断 */
+        public const val NOT_SHOT: Long = -1L
     }
 }

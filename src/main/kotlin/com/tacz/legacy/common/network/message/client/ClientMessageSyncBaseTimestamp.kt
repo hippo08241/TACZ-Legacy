@@ -10,7 +10,6 @@ import net.minecraftforge.fml.common.network.simpleimpl.MessageContext
 
 /**
  * C2S: 客户端确认已更新 baseTimestamp，服务端在收到此确认后再更新自己的 baseTimestamp。
- * 与上游 TACZ ClientMessageSyncBaseTimestamp 行为一致。
  */
 public class ClientMessageSyncBaseTimestamp() : IMessage, IMessageHandler<ClientMessageSyncBaseTimestamp, IMessage?> {
     private var id: Int = 0
