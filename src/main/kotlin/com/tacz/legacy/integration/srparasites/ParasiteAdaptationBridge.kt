@@ -7,7 +7,7 @@ import net.minecraft.entity.Entity
 internal object ParasiteAdaptationBridge {
     class Adaptation(val names: MutableList<String>, val points: MutableList<Int>)
 
-    private const val PACKAGE: String = "com.dhanantry.scapeandrunparasites.entity.ai"
+    private const val PARASITE: String = "com.dhanantry.scapeandrunparasites.entity.ai.misc.EntityPMalleable"
 
     private val parasite: Class<*>
     private val names: Method
@@ -15,7 +15,7 @@ internal object ParasiteAdaptationBridge {
 
     init {
         try {
-            parasite = load("$PACKAGE.misc.EntityPMalleable") ?: load("$PACKAGE.EntityPMalleable") ?: throw ClassNotFoundException("EntityPMalleable")
+            parasite = Class.forName(PARASITE)
             names = parasite.getMethod("getResistanceS")
             points = parasite.getMethod("getResistanceI")
         } catch (e: ReflectiveOperationException) {
@@ -30,11 +30,5 @@ internal object ParasiteAdaptationBridge {
             return null
         }
         return Adaptation(names.invoke(entity) as MutableList<String>, points.invoke(entity) as MutableList<Int>)
-    }
-
-    private fun load(name: String): Class<*>? = try {
-        Class.forName(name)
-    } catch (_: ClassNotFoundException) {
-        null
     }
 }

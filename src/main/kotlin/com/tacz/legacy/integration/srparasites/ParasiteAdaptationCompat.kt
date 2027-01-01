@@ -15,8 +15,11 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent
  * Scape and Run: Parasites：寄生体对受到的伤害逐渐适应，每个名称一份。
  *
  * 1.9.11 到 1.10.9 用玩家手里物品的 ID 作为名称，而所有的枪都是同一个物品，适应了一把枪就适应了所有的枪；
- * 1.9.1 以前与 1.10.10 则用伤害类型名。这里不判断版本：造成伤害时把我们的那一份同时放在它可能查找的几个名称下，
+ * 1.10.10 的子弹则用伤害类型名。这里不判断是哪一种：造成伤害时把我们的那一份同时放在它可能查找的几个名称下，
  * 它查完以后再合并回我们自己的名称（见 [BorrowedAdaptation]）。只使用它公开的列表，不修改它的代码。
+ *
+ * 以 1.9.21 与 1.10.9 为准。1.9.1 本来就按伤害类型名适应，而且名称数量达到上限后连已有的点数也不再增加，
+ * 多放一份会妨碍它学习，所以不支持（找不到它的类时自动停用，子弹仍按伤害类型名区分）。
  */
 internal object ParasiteAdaptationCompat {
     private const val MOD_ID: String = "srparasites"

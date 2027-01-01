@@ -87,7 +87,8 @@ class ParasiteAdaptationTest {
         parasite.adapt("minecraft:iron_sword")
         parasite.shot(NINE, GUN_ITEM)
         assertEquals(0, parasite.shot(RIFLE, GUN_ITEM))
-        assertEquals(mapOf("minecraft:iron_sword" to 1, NINE to 1), parasite.learned)
+        assertEquals("a known name still grows when the list is full", 2, parasite.shot(NINE, GUN_ITEM))
+        assertEquals(mapOf("minecraft:iron_sword" to 1, NINE to 2), parasite.learned)
     }
 
     @Test
