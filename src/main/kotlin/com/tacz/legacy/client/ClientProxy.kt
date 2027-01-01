@@ -1,5 +1,6 @@
 package com.tacz.legacy.client
 
+import com.tacz.legacy.addon.durability.DurabilityClient
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
@@ -114,6 +115,7 @@ internal class ClientProxy : CommonProxy() {
         super.init()
         LegacyKeyBindings.registerAll()
         ControllableCompat.init()
+        DurabilityClient.init()
         LegacyParticleFactoryRegistry.register()
         // 本地玩家的换弹被取消（服务端拒绝、其他模组调用 cancelReload 等）时停止换弹动画
         ReloadCancelNotifier.clientListener = { entity ->

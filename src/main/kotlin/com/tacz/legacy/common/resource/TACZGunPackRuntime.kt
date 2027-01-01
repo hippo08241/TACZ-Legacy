@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.Locale
 import java.util.Collections
+import java.util.EnumMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 import java.util.zip.ZipFile
@@ -352,6 +353,8 @@ internal data class TACZRuntimeSnapshot(
     val lootInjections: List<TACZLootInjectionDefinition> = emptyList(),
     /** 新版格式的进度，由 GunPackAdvancements 转换 */
     val advancements: Map<ResourceLocation, JsonObject> = emptyMap(),
+    /** 附加内容使用的数据文件，按类型分开 */
+    val addonData: Map<TACZPackEntryType, Map<ResourceLocation, JsonObject>> = emptyMap(),
     val translations: Map<String, Map<String, String>>,
     val dataScripts: Map<ResourceLocation, String>,
     val issues: List<String>,
@@ -493,6 +496,7 @@ internal object TACZGunPackRuntimeRegistry {
         allowAttachmentTags = remote.allowAttachmentTags,
         slotAdapters = remote.slotAdapters,
         attachmentVariants = remote.attachmentVariants,
+        addonData = remote.addonData,
         syncEntries = remote.syncEntries,
         issues = local.issues + remote.issues,
     )
@@ -558,6 +562,8 @@ internal enum class TACZPackEntryType(
     SLOT_ADAPTER_DISPLAY("^assets/([a-z0-9_.-]+)/display/slot_adapters/([\\w/.-]+)\\.json$", synced = false),
     ATTACHMENT_VARIANT_DISPLAY("^assets/([a-z0-9_.-]+)/display/attachment_variants/([\\w/.-]+)\\.json$", synced = false),
     DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$", synced = false),
+    // 附加内容的数据，由 com.tacz.legacy.addon 里对应的附加内容解释
+    ADDON_DURABILITY("^data/([a-z0-9_.-]+)/gundb/([\\w/.-]+)\\.json$", synced = true),
     ;
 
     private val pattern: Pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE)
@@ -616,6 +622,7 @@ internal class TACZPackAccumulator {
     val attachmentVariantDisplays = LinkedHashMap<ResourceLocation, TACZDisplayDefinition>()
     val lootInjections = ArrayList<TACZLootInjectionDefinition>()
     val advancements = LinkedHashMap<ResourceLocation, JsonObject>()
+    val addonData = EnumMap<TACZPackEntryType, LinkedHashMap<ResourceLocation, JsonObject>>(TACZPackEntryType::class.java)
     /** 上游的 SlotAdapterData / VariantData 目前没有字段，只检查索引引用的文件存在 */
     val slotAdapterData = LinkedHashSet<ResourceLocation>()
     val attachmentVariantData = LinkedHashSet<ResourceLocation>()
@@ -671,6 +678,7 @@ internal class TACZPackAccumulator {
             TACZPackEntryType.LOOT_INJECTION -> lootInjections += TACZLootInjectionDefinition.parse(id, TACZJson.parseObject(text))
             TACZPackEntryType.ADVANCEMENT -> advancements[id] = TACZJson.parseObject(text)
             TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
+            TACZPackEntryType.ADDON_DURABILITY -> addonData.getOrPut(type, ::LinkedHashMap)[id] = TACZJson.parseObject(text)
         }
     }
 
@@ -764,6 +772,7 @@ internal class TACZPackAccumulator {
             attachmentVariantDisplays = attachmentVariantDisplays.toMap(),
             lootInjections = lootInjections.toList(),
             advancements = advancements.toMap(),
+            addonData = addonData.mapValues { (_, values) -> values.toMap() },
             dataScripts = dataScripts.toMap(),
             translations = translations.mapValues { (_, values) -> values.toMap() },
             issues = issues.toList(),

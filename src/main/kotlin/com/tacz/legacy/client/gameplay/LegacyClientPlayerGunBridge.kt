@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.gameplay
 
 import com.tacz.legacy.common.foundation.GunTime
+import com.tacz.legacy.addon.durability.DurabilityClient
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.client.other.KeepingItemRenderer
@@ -424,6 +425,7 @@ internal object LegacyClientPlayerGunBridge {
             TACZClientGunSoundCoordinator.stopPlayGunSound()
             TACZClientGunSoundCoordinator.playInspectSound(player, LegacyClientGunAnimationDriver.resolveDisplayInstance(stack), noAmmo)
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
+            DurabilityClient.onInspect(player, stack)
         }
     }
 

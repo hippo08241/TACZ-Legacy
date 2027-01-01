@@ -9,6 +9,7 @@
     "LivingEntityMixin",
     "ContainerMixin",
     "AdvancementManagerMixin",
+    "ContainerRepairMixin",
     "NetHandlerPlayServerMixin"
   ],
   "client": [

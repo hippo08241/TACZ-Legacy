@@ -5,6 +5,7 @@ import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
+import com.tacz.legacy.addon.durability.GunDurability
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IGun
@@ -206,6 +207,7 @@ internal object LegacyRuntimeTooltipSupport {
         if (!isHidden(hideFlags, GunTooltipPart.AMMO_INFO)) {
             appendGunAmmoInfo(stack, iGun, gunData, displayRaw, tooltip)
         }
+        appendJamChance(stack, tooltip)
         val showBase = !isHidden(hideFlags, GunTooltipPart.BASE_INFO)
         val showExtra = !isHidden(hideFlags, GunTooltipPart.EXTRA_DAMAGE_INFO)
         if (showBase || showExtra) {
@@ -226,6 +228,14 @@ internal object LegacyRuntimeTooltipSupport {
             tooltip += TooltipMarkers.line(TooltipLineKind.FORMATTED, packInfoText(gunId), gap = 4)
         }
         appendIdLine(advanced, tooltip, IGun.GUN_ID_TAG, gunId)
+    }
+
+    /** 附加内容“耐久”：现在的卡弹几率 */
+    private fun appendJamChance(stack: ItemStack, tooltip: MutableList<String>) {
+        val profile = GunDurability.profile(stack)?.takeIf { it.jam } ?: return
+        val chance = String.format(Locale.ROOT, "%.2f%%", profile.jamChance(GunDurability.remaining(stack.tagCompound, profile)) * 100f)
+        val text = localizedFormattedLabel("tooltip.tacz.addon.durability.jam_chance", "Jam Chance: %s", "${TextFormatting.AQUA}$chance")
+        tooltip += TooltipMarkers.line(TooltipLineKind.GUN_STAT, text, gap = 4)
     }
 
     /**

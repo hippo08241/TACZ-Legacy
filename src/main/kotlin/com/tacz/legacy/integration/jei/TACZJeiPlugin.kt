@@ -1,5 +1,6 @@
 package com.tacz.legacy.integration.jei
 
+import com.tacz.legacy.addon.durability.DurabilityRecipes
 import com.tacz.legacy.client.gui.RecipeViewerHooks
 import com.tacz.legacy.common.application.gunsmith.LegacyGunSmithingRuntime
 import com.tacz.legacy.common.crafting.PackRecipes
@@ -13,7 +14,9 @@ import mezz.jei.api.IRecipeRegistry
 import mezz.jei.api.ISubtypeRegistry
 import mezz.jei.api.JEIPlugin
 import mezz.jei.api.recipe.IRecipeCategoryRegistration
+import mezz.jei.api.recipe.IRecipeWrapper
 import mezz.jei.api.recipe.IStackHelper
+import mezz.jei.api.recipe.IVanillaRecipeFactory
 import mezz.jei.api.recipe.VanillaRecipeCategoryUid
 import net.minecraft.item.ItemStack
 
@@ -55,6 +58,8 @@ public class TACZJeiPlugin : IModPlugin {
     private var categories: List<GunSmithTableCategory> = emptyList()
     private val shownRecipes = HashMap<String, List<GunSmithRecipeWrapper>>()
     private var shownCrafting: List<PackCraftingWrapper> = emptyList()
+    private var shownRepairs: List<IRecipeWrapper> = emptyList()
+    private lateinit var vanillaRecipes: IVanillaRecipeFactory
     private var queryCategories: List<QueryCategory> = emptyList()
 
     /** 各查询分类当前显示的页面；键是只含 ID 的查询数据 */
@@ -76,6 +81,7 @@ public class TACZJeiPlugin : IModPlugin {
 
     override fun register(registry: IModRegistry) {
         stackHelper = registry.jeiHelpers.stackHelper
+        vanillaRecipes = registry.jeiHelpers.vanillaRecipeFactory
         registry.addAdvancedGuiHandlers(*JeiGuiAreas.handlers)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         categories.forEach { category ->
@@ -87,6 +93,7 @@ public class TACZJeiPlugin : IModPlugin {
             )
         }
         shownCrafting = craftingWrappers().also { registry.addRecipes(it, VanillaRecipeCategoryUid.CRAFTING) }
+        shownRepairs = repairWrappers().also { registry.addRecipes(it, VanillaRecipeCategoryUid.ANVIL) }
         val queries = JeiQueryData.load(snapshot)
         queryCategories.forEach { category ->
             val wrappers = category.wrappers(queries)
@@ -107,6 +114,8 @@ public class TACZJeiPlugin : IModPlugin {
         }
         shownCrafting.forEach { registry.hideRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
         shownCrafting = craftingWrappers().onEach { registry.addRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
+        shownRepairs.forEach { registry.hideRecipe(it, VanillaRecipeCategoryUid.ANVIL) }
+        shownRepairs = repairWrappers().onEach { registry.addRecipe(it, VanillaRecipeCategoryUid.ANVIL) }
         refreshQueries(registry)
     }
 
@@ -129,6 +138,9 @@ public class TACZJeiPlugin : IModPlugin {
             .map { GunSmithRecipeWrapper(it, stackHelper) }
 
     private fun craftingWrappers(): List<PackCraftingWrapper> = PackRecipes.crafting().recipes.map { PackCraftingWrapper.of(it, stackHelper) }
+
+    /** 附加内容“耐久”：在铁砧上把用坏的枪和配件完全修好。没有启用时为空 */
+    private fun repairWrappers(): List<IRecipeWrapper> = DurabilityRecipes.all().map { vanillaRecipes.createAnvilRecipe(it.broken, it.materials, listOf(it.repaired)) }
 
     private fun ammoBoxSubtype(stack: ItemStack): String {
         val item = LegacyItems.AMMO_BOX

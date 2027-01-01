@@ -8,6 +8,7 @@ import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.common.resource.GunPackReport
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
+import com.tacz.legacy.addon.durability.GunDurability
 import com.tacz.legacy.integration.aquaacrobatics.AquaAcrobaticsCompat
 import com.tacz.legacy.integration.carryon.CarryOnCompat
 import com.tacz.legacy.integration.hurttimer.HurtTimerCompat
@@ -79,6 +80,7 @@ public object TACZLegacy {
         HybridServerCompat.init()
         ParasiteAdaptationCompat.init()
         AmmoBoxBaubles.init()
+        GunDurability.init()
     }
 
     @Mod.EventHandler

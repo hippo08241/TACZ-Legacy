@@ -41,6 +41,12 @@ public class AnimationController {
         return prototypes.containsKey(name);
     }
 
+    /** 动画的长度（秒），没有这个动画时为 0 */
+    public float getPrototypeLength(String name) {
+        ObjectAnimation prototype = prototypes.get(name);
+        return prototype == null ? 0f : prototype.getMaxEndTimeS();
+    }
+
     @Nullable
     public ObjectAnimationRunner getAnimation(int track) {
         if (track >= currentRunners.size()) {

@@ -5,6 +5,7 @@ import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.api.item.IAmmo
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
+import com.tacz.legacy.addon.durability.DurableItem
 import com.tacz.legacy.api.item.IAmmoBox
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -234,7 +235,7 @@ internal class AmmoItem : Item(), IAmmo {
     }
 }
 
-internal class AttachmentItem : Item(), IAttachment {
+internal class AttachmentItem : DurableItem(), IAttachment {
     init {
         maxStackSize = 1
     }
@@ -501,7 +502,7 @@ internal class AmmoBoxItem : Item(), IAmmoBox {
     }
 }
 
-internal class ModernKineticGunItem : Item(), IGun {
+internal class ModernKineticGunItem : DurableItem(), IGun {
     init {
         maxStackSize = 1
     }

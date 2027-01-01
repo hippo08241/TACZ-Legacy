@@ -3,6 +3,7 @@ package com.tacz.legacy.common.resource
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.tacz.legacy.addon.durability.GunDurability
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
@@ -185,9 +186,10 @@ internal object TACZGunPropertyResolver {
         if (isCrawling) {
             aimingRecoilModifier *= gunData.crawlRecoilMultiplier
         }
+        val wear = GunDurability.recoilMultiplier(stack, iGun)
 
-        val pitchModifier = recoilCache.left().eval(aimingRecoilModifier.toDouble()).toFloat()
-        val yawModifier = recoilCache.right().eval(aimingRecoilModifier.toDouble()).toFloat()
+        val pitchModifier = recoilCache.left().eval(aimingRecoilModifier.toDouble()).toFloat() * wear
+        val yawModifier = recoilCache.right().eval(aimingRecoilModifier.toDouble()).toFloat() * wear
         val pitchSpline = buildRecoilSpline(recoilObject.getAsJsonArray("pitch"), pitchModifier)
         val yawSpline = buildRecoilSpline(recoilObject.getAsJsonArray("yaw"), yawModifier)
         if (pitchSpline == null && yawSpline == null) {

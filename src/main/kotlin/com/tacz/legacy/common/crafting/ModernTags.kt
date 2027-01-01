@@ -62,14 +62,12 @@ internal object ModernTags {
     )
 
     /** 任何一个都可以用来制作；什么都找不到时为空 */
-    internal fun stacks(tagId: String): List<ItemStack> {
-        val ores = oreNames(tagId).firstNotNullOfOrNull { name -> OreDictionary.getOres(name, false).takeIf { it.isNotEmpty() } }
-        if (ores != null) {
-            return ores.map(ItemStack::copy)
-        }
-        val items = ITEMS[tagId].orEmpty().mapNotNull(::stack)
-        return items.ifEmpty { ModernMaterials.forTag(tagId) }
-    }
+    internal fun stacks(tagId: String): List<ItemStack> = existing(tagId).ifEmpty { ModernMaterials.forTag(tagId) }
+
+    /** 不算替代物品 */
+    internal fun existing(tagId: String): List<ItemStack> =
+        oreNames(tagId).firstNotNullOfOrNull { name -> OreDictionary.getOres(name, false).takeIf { it.isNotEmpty() } }?.map(ItemStack::copy)
+            ?: ITEMS[tagId].orEmpty().mapNotNull(::stack)
 
     /** 可能对应的矿物词典名，按优先顺序 */
     internal fun oreNames(tagId: String): List<String> {

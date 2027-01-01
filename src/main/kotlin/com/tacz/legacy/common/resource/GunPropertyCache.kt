@@ -2,6 +2,7 @@ package com.tacz.legacy.common.resource
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.tacz.legacy.addon.durability.GunDurability
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
@@ -146,9 +147,10 @@ internal data class GunPropertyCache(
                 config.damageBaseMultiplier, config.armorIgnoreBaseMultiplier, config.headShotBaseMultiplier,
                 LegacyConfigManager.common.defaultGunFireSoundDistance.toDouble(),
             )
-            return cache.get(snapshot, Key(gunId, fireMode, attachmentIds, configStamp)) {
+            val props = cache.get(snapshot, Key(gunId, fireMode, attachmentIds, configStamp)) {
                 compute(snapshot, raw, gunId, gunData, fireMode, attachmentIds)
             }
+            return GunDurability.applyWear(props, stack, iGun, gunId)
         }
 
         internal fun compute(
