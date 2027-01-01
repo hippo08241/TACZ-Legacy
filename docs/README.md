@@ -3,6 +3,7 @@
 | 문서 | 내용 | 언제 고치나 |
 |---|---|---|
 | [`DIFFERENCES.md`](DIFFERENCES.md) | 원작과 일부러 다르게 둔 것, 옮기지 않은 기능 | 원작과 다르게 동작하도록 정했을 때 |
+| [`ADDONS.md`](ADDONS.md) | 에드온의 내용과 설정, 원본 에드온과 다른 점 | 에드온을 바꿨을 때 |
 | [`COMPATIBILITY.md`](COMPATIBILITY.md) | 함께 확인한 모드와 버전, 알려진 한계, 다시 확인하는 방법 | 다른 모드의 처리를 바꾸거나 다시 확인했을 때 |
 | [`TEST_HARNESS.md`](TEST_HARNESS.md) | 자동 시험과 화면 캡처 실행 방법 | 시험 항목이나 환경 변수를 바꿨을 때 |
 | [`REFACTORING.md`](REFACTORING.md) | 파트별로 고친 내용과 확인 방법(P1~P13) | 큰 작업을 마쳤을 때 |
@@ -17,6 +18,7 @@
 | `…/api/` | 다른 모드와 총기 팩 스크립트가 쓰는 인터페이스와 이벤트 |
 | `…/common/` | 서버와 클라이언트가 함께 쓰는 코드: 사격자 상태와 총알(`entity`), 건팩 읽기(`resource`), 패킷(`network`), 아이템과 블록, 제작, 설정 |
 | `…/client/` | 입력과 사격 조율(`gameplay`), 1인칭과 카메라(`event`), 렌더러, 화면, 입자, 소리 |
+| `…/addon/<에드온>/` | 켜고 끌 수 있는 에드온. 목록은 `Addons.kt`, 번역과 그림은 `assets/tacz_addons`, `assets/tacznpcs` |
 | `…/integration/<모드>/` | 다른 모드와의 연동. 배치 규칙은 `COMPATIBILITY.md` |
 | `src/main/java/com/tacz/legacy/` | 원작의 자바 코드를 옮긴 모델과 애니메이션(`client/model`, `client/animation`, `api/client/animation`), 표시 파일 자료형, 믹스인 |
 | `src/main/resources/assets/tacz/` | 원작 에셋. 기본 총기 팩은 `custom/tacz_default_gun` |

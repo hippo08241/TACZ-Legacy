@@ -318,7 +318,7 @@ tasks.withType<ProcessResources> {
 
 tasks.withType<Jar> {
     // 배포 파일에도 코드와 에셋, 내장한 라이브러리의 라이선스를 함께 넣는다
-    from("LICENSE", "LICENSE-ASSETS.md", "LICENSE-PLAYERANIMATOR.txt")
+    from("LICENSE", "LICENSE-ASSETS.md", "LICENSE-PLAYERANIMATOR.txt", "LICENSE-TACZNPCS.txt")
     // 시험용 모드는 코어 모드가 아니며 자기 믹스인 설정을 스스로 등록한다
     if (name.contains("harness", ignoreCase = true)) return@withType
     manifest {

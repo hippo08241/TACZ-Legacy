@@ -98,6 +98,21 @@ S:MaterialSubstitutes <
 | `/tacz debug <true\|false>` | 근접 공격 범위를 불꽃으로 표시 |
 | `/tacz debug pegboard <수> <same\|different> [x y z]` | 총을 건 타공판을 한꺼번에 설치(그리기 성능 시험용) |
 
+## 에드온
+
+1.20.1용 에드온의 기능이 이 모드 안에 들어 있습니다. 설정 화면의 "에드온" 또는 `config/tacz/tacz-addons.cfg`에서 하나씩 켜고 끄고, 세부 설정을 바꿉니다.
+서버에서는 게임 규칙에 영향을 주는 항목에 서버의 값이 적용됩니다.
+
+| 에드온 | 기본값 | 내용 |
+|---|---|---|
+| NPC | 켜짐 | 마을과 삼림 대저택에 총을 쓰는 사람이 나타남. `/tacz npc villagers`로 불러냄 |
+| 탄약 상자 장신구 | 꺼짐 | 탄약 상자를 장신구 칸에 넣어 사용. Baubles 또는 BaublesEX 필요 |
+| 총 내구도 | 꺼짐 | 총과 부착물이 닳고, 걸리고, 망가짐. 모루에서 수리 |
+| 조준경 렌즈 확대 | 꺼짐 | 화면 전체 대신 렌즈 안만 확대. 조준하는 동안 FPS가 떨어짐 |
+| 트윅 | 꺼짐 | 달리면서 사격 같은 조작, 모든 총의 수치 보정, 총알이 블록을 부수고 뚫는 규칙 |
+
+자세한 내용과 원본 에드온과 다른 점은 [`docs/ADDONS.md`](docs/ADDONS.md)에 있습니다.
+
 ## 함께 쓰는 모드 (모두 선택)
 
 | 모드 | 연동 내용 |
@@ -115,6 +130,8 @@ S:MaterialSubstitutes <
 | Scape and Run: Parasites | 기생충이 총에 적응하는 기준 선택 (아래 설명) |
 | 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 대체 재료 대신 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
+| Baubles / BaublesEX | 탄약 상자를 장신구 칸에 넣기 (에드온) |
+| First Aid / Immersive Vehicles | 맞은 부위에 피해, 차체 모양대로 명중 (트윅 에드온) |
 | GregTech CEu / Lumenized | 발광 효과 |
 
 확인한 모드와 버전, 알려진 한계는 [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)에 있습니다.
@@ -165,6 +182,12 @@ Gradle 실행에는 자바 17이 필요합니다. 컴파일에 쓰는 자바 8�
   - 원작 TACZ: `286799714`, `TartaricAcid`, `F1zeiL`, `xjqsh`, `ClumsyAlien`
   - 1.12.2 포트: [KasumiNova/TACZ-Legacy](https://github.com/KasumiNova/TACZ-Legacy), Hippo0824
   - Spigot 계열 서버에서 손에 든 총을 보내는 방식은 [Timeless and Classics Zero Legacy](https://github.com/Vendetta1871/Timeless-and-Classics-Zero-Legacy)(GPL 3.0)를 참고
+- **에드온**
+  - 탄약 상자 장신구: [Curios For Ammo Box](https://www.curseforge.com/minecraft/mc-mods/curios-for-ammo-box)를 옮김, GPL 3.0, 저작자 nanaios
+  - 트윅: [TaCZ Tweaks](https://www.curseforge.com/minecraft/mc-mods/tacz-tweaks)를 옮김(무한 탄약 효과 그림 포함), GPL 3.0, Copyright (C) 2024-2025 MUKSC
+  - NPC: [TACZ: NPCs](https://www.curseforge.com/minecraft/mc-mods/tacz-npcs)를 옮김(NPC 그림 포함), [MIT](LICENSE-TACZNPCS.txt), Copyright (c) 2024 Corrinedev
+  - 총 내구도와 조준경 렌즈 확대: [TACZ: Durability](https://www.curseforge.com/minecraft/mc-mods/tacz-durability)와
+    [TaCZ Realistic Scopes Overhaul classic](https://www.curseforge.com/minecraft/mc-mods/tacz-realistic-scopes-overhaul-slassic)의 동작을 참고해 새로 작성. 코드와 그림은 가져오지 않음
 - **에셋**: [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.ko), 저작자 TACZ Dev Team (아트: `NekoCrane`, `Receke`, `Pos_2333`)
   - 비영리로만 쓸 수 있고, 고친 에셋은 배포할 수 없습니다. 자세한 내용은 [LICENSE-ASSETS.md](LICENSE-ASSETS.md)를 보세요.
 - **내장 라이브러리**: [PlayerAnimator](https://github.com/KosmX/minecraftPlayerAnimator)의 anim-core, [MIT](LICENSE-PLAYERANIMATOR.txt), 저작자 KosmX

@@ -3,7 +3,7 @@
 배포 jar를 실제 포지 1.12.2-14.23.5.2860(자바 8) 또는 Cleanroom(자바 25) 클라이언트에서 다른 모드와 함께 실행해 확인한 기록이다.
 **다른 모드의 파일은 고치지 않는다.** TACZ 쪽에서 할 수 있는 처리만 한다. 다른 모드 사이의 문제와 상대 모드의 사전(oreDict) 누락은 고치지 않는다.
 
-마지막 확인: 2027-01-01(SRP), 나머지는 2026-12-31. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
+마지막 확인: 2027-01-01(SRP, 에드온), 나머지는 2026-12-31. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
 2026-12-30에 총 모델 그리기를 디스플레이 리스트로 바꾸면서 VintageHorizons를 뺀 렌더링 모드 전부(셰이더 포함)와 아래의 "한꺼번에 설치한 상태"를 다시 확인했다.
 
 ## 확인한 버전
@@ -58,6 +58,26 @@
 | Sound Physics Remixin | 1.3.2-beta | 정상 (아래 "알려진 한계") | 없음 |
 | Scape and Run: Parasites | **1.9.21**(1.9.x 기준), **1.10.9**(1.10.x 기준), 1.9.11, 1.10.0, 1.10.10 | 정상 (아래 "기생충의 적응") | `integration/srparasites` |
 
+### 에드온
+
+에드온([`ADDONS.md`](ADDONS.md))을 켰을 때만 쓰는 처리다.
+
+| 모드 | 확인한 버전 | 에드온 | 결과 | 맞춤 처리 |
+|---|---|---|---|---|
+| Baubles | 1.5.2 | 탄약 상자 장신구 | 정상 | `addon/ammobox/BaublesBridge` |
+| BaublesEX | 2.3.7 | 탄약 상자 장신구 | 정상. 전용 칸은 게임을 다시 시작해야 생김 | `addon/ammobox/BaublesExBridge` |
+| Had Enough Items | 4.39.1 | 총 내구도(모루 수리 표시) | 정상 | `integration/jei` |
+| First Aid | 1.6.22 | 트윅 | 정상. 발, 다리, 몸통, 머리를 쏘면 그 부위가 다침 | `addon/tweaks/FirstAidCompat` |
+| Immersive Vehicles | 25.0.0 (공식 콘텐츠 팩 V30) | 트윅 | 정상. 차에 쏜 광선 400개의 결과가 차체 모양과 모두 같음(처리 전 113개) | `BulletHitboxHelper` |
+| Celeritas | 2.6.0-autobuild.be19e824 | 조준경 렌즈 확대 | 정상 | `integration/terrain` |
+| Nothirium + Naughthirium | 0.4.9-beta + 3.0.0 (RenderLib 1.4.5) | 조준경 렌즈 확대 | 정상 | `integration/terrain` |
+| OptiFine | HD_U_G6_pre1 | 조준경 렌즈 확대 | 셰이더 없이 정상. 셰이더팩을 쓰면 원작처럼 화면 전체를 확대 | 없음 |
+
+- Demonica에서는 조준경 렌즈 확대를 확인하지 않았다.
+- 에드온을 모두 켜고 아래의 "한꺼번에 설치한 상태"에 BaublesEX를 더한 것과, OptiFine·HEI·First Aid를 함께 넣은 것도 자동 점검을 통과했다.
+
+### 한꺼번에 설치한 상태
+
 Celeritas, Lumenized, JEI, Mouse Tweaks, VintageFix, StellarCore, Alfheim, Universal Tweaks, Fluidlogged API, Friendly Chests, Sound Physics Remixin,
 Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 같은 장면으로 확인했다.
 
@@ -65,7 +85,7 @@ Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 
 
 | 서버 | 확인한 버전 | 결과 | 맞춤 처리 |
 |---|---|---|---|
-| Mohist | 1.12.2 build 389 (Forge 14.23.5.2864) | 정상. 볼트액션 연사, 아래 총기 팩의 제작법 | `integration/hybridserver` |
+| Mohist | 1.12.2 build 389 (Forge 14.23.5.2864) | 정상. 볼트액션 연사, 아래 총기 팩의 제작법, 에드온을 모두 켠 상태 | `integration/hybridserver` |
 
 CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지지만 실행해 보지는 않았다.
 

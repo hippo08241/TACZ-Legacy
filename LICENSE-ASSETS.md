@@ -2,6 +2,7 @@
 
 이 저장소의 `src/main/resources/assets/tacz`에는 원작 **Timeless and Classics Guns Zero (TACZ)**의 에셋이 들어 있습니다.
 코드 라이선스(GNU GPL 3.0, [LICENSE](LICENSE))는 이 에셋에 적용되지 않습니다.
+에드온의 파일은 여기에 해당하지 않습니다. `assets/tacz_addons`는 GPL 3.0, `assets/tacznpcs`는 MIT([LICENSE-TACZNPCS.txt](LICENSE-TACZNPCS.txt))입니다.
 
 - **저작물**: TACZ의 그림, 모델, 애니메이션, 소리, 번역문, 기본 총기 팩(`custom/tacz_default_gun`)
 - **저작자**: TACZ Dev Team (Serene Wave Studio | Timeless Squad) — 아트: NekoCrane, Receke, Pos_2333
