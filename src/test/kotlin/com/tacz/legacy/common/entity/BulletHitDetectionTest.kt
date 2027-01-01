@@ -105,6 +105,17 @@ class BulletHitDetectionTest {
     }
 
     @Test
+    fun `every hitbox of a dragon has its own head height`() {
+        val dragon = net.minecraft.entity.boss.EntityDragon(TestWorld())
+        for (part in dragon.parts!!) {
+            part.setLocationAndAngles(10.0, 64.0, -5.0, 0.0f, 0.0f)
+            val eye = 64.0 + part.height * 0.85
+            assertTrue(BulletHitRules.isHeadShot(part, Vec3d(10.0, eye + 0.2, -5.0)))
+            assertFalse(BulletHitRules.isHeadShot(part, Vec3d(10.0, eye - 0.3, -5.0)))
+        }
+    }
+
+    @Test
     fun `void and melee damage only apply to listed entities`() {
         val pig = EntityPig(TestWorld())
         val config = LegacyConfigManager.compat

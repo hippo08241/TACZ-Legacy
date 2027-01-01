@@ -46,7 +46,7 @@ class CompatConfigTest {
         val cfg = Configuration(file)
         val values = load(cfg)
         assertTrue(values.multiPartHitOnce)
-        assertEquals(emptyList<String>(), values.multiPartHitOnceExcludedIds)
+        assertEquals(listOf("srparasites:*"), values.multiPartHitOnceEntityIds)
         assertEquals(5, values.linkedPartEntityIds.size)
         cfg.save()
         assertEquals(values, load(Configuration(file)))

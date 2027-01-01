@@ -89,12 +89,13 @@ class MultiPartTargetsTest {
     @After
     fun resetConfig() {
         config.multiPartHitOnce = true
-        config.multiPartHitOnceExcludedIds = emptyList()
+        config.multiPartHitOnceEntityIds = listOf("srparasites:*")
         LinkedPartConfigRead.reload(config.linkedPartEntityIds)
     }
 
     @Test
-    fun `all hitboxes of one mob are one creature`() {
+    fun `all hitboxes of a listed mob are one creature`() {
+        config.multiPartHitOnceEntityIds = listOf("minecraft:*")
         val world = TestWorld()
         val dragon = EntityDragon(world)
         assertEquals(setOf<Entity>(dragon), dragonParts(dragon).map(::creatureOf).toSet())
@@ -104,26 +105,29 @@ class MultiPartTargetsTest {
     }
 
     @Test
-    fun `every hitbox is hit separately when disabled or excluded`() {
+    fun `every hitbox of a mob which is not listed is hit separately`() {
         val world = TestWorld()
         val dragon = EntityDragon(world)
+        val parts = dragonParts(dragon)
+        // 기본값은 기생충 모드의 몹뿐이므로 엔더 드래곤은 원작처럼 부위마다 맞는다
+        assertEquals(parts, parts.map(::creatureOf))
         val pig = EntityPig(world)
         val hitbox = Hitbox(world, pig)
-        config.multiPartHitOnceExcludedIds = listOf("Minecraft:Pig")
-        assertSame(hitbox, creatureOf(hitbox))
-        assertSame(dragon, creatureOf(dragonParts(dragon)[0]))
-        config.multiPartHitOnceExcludedIds = emptyList()
+        config.multiPartHitOnceEntityIds = listOf("Minecraft:Pig")
+        assertSame(pig, creatureOf(hitbox))
+        assertEquals(parts, parts.map(::creatureOf))
         config.multiPartHitOnce = false
-        assertEquals(dragonParts(dragon).size, dragonParts(dragon).map(::creatureOf).toSet().size)
+        assertSame(hitbox, creatureOf(hitbox))
         // 피해를 받는 본체는 설정과 상관없이 같다
-        assertSame(dragon, MultiPartTargets.rootOf(dragonParts(dragon)[0]))
+        assertSame(dragon, MultiPartTargets.rootOf(parts[0]))
     }
 
     @Test
     fun `linked segments count as one creature but keep their own health`() {
         val world = TestWorld()
         val worm = worm(world, 5)
-        assertEquals("not listed", 5, worm.map(::creatureOf).toSet().size)
+        config.multiPartHitOnceEntityIds = listOf("minecraft:pig")
+        assertEquals("not linked", 5, worm.map(::creatureOf).toSet().size)
         LinkedPartConfigRead.reload(listOf("broken entry", " Minecraft:Pig = getRidingEntity "))
         assertEquals(setOf<Entity>(worm.first()), worm.map(::creatureOf).toSet())
         assertEquals(worm, worm.map { MultiPartTargets.rootOf(it) })
@@ -138,6 +142,7 @@ class MultiPartTargetsTest {
     fun `linked segments may point to each other or to a missing member`() {
         val world = TestWorld()
         val pig = EntityPig(world)
+        config.multiPartHitOnceEntityIds = listOf("minecraft:*")
         LinkedPartConfigRead.reload(listOf("minecraft:pig=noSuchMember", "minecraft:cow=getHealth"))
         assertSame(pig, creatureOf(pig))
         val cow = EntityCow(world)
