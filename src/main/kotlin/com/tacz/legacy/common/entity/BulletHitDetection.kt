@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.config.HeadShotAabbConfigRead
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.Entity
@@ -86,6 +87,10 @@ internal object BulletHitboxHelper {
     /** 上游 getFixedBoundingBox */
     internal fun fixedBoundingBox(entity: Entity, owner: Entity?): AxisAlignedBB {
         var box = entity.entityBoundingBox
+        // Immersive Vehicles 的载具用自己的子类表示由许多方块拼成的外形，expand 和 offset 会把它变成整个外接长方体
+        if (box.javaClass !== AxisAlignedBB::class.java && Tweaks.isOn { compat.immersiveVehicles }) {
+            return box
+        }
         var motion = Vec3d(entity.posX - entity.lastTickPosX, entity.posY - entity.lastTickPosY, entity.posZ - entity.lastTickPosZ)
         // 延迟补偿：只有射手和被击者都是玩家时
         if (LegacyConfigManager.common.serverHitboxLatencyFix && entity is EntityPlayerMP && owner is EntityPlayerMP) {
@@ -136,9 +141,14 @@ internal object BulletHitRules {
      * 会无视投射物（间接伤害）攻击的实体：子弹改用射手作为直接来源，让它们照常受到子弹伤害
      * （上游用 tacz:use_magic_damage_on 标签改成魔法伤害；1.12 的末影人连间接魔法伤害也会无视）。
      * 原版末影人及其子类自动适用，其他模组实体写在 TeleportDodgeEntityIds 里。多部件实体按本体判断。
+     * 附加内容可以让末影人照原版躲开子弹。
      */
     internal fun ignoresIndirectDamage(entity: Entity): Boolean =
-        MultiPartTargets.rootOf(entity) is EntityEnderman || isListed(entity, LegacyConfigManager.compat.teleportDodgeEntityIds)
+        if (MultiPartTargets.rootOf(entity) is EntityEnderman) {
+            !Tweaks.isOn { endermenEvadeBullets }
+        } else {
+            isListed(entity, LegacyConfigManager.compat.teleportDodgeEntityIds)
+        }
 
     /** 上游 tacz:pretend_melee_damage_on 标签：子弹算作射手直接攻击 */
     internal fun takesMeleeDamage(entity: Entity): Boolean = isListed(entity, LegacyConfigManager.compat.pretendMeleeDamageEntityIds)

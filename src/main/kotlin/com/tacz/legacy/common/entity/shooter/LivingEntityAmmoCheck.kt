@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.entity.shooter
 
 import com.tacz.legacy.addon.npc.EntityGunnerNpc
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.player.EntityPlayer
@@ -26,7 +27,7 @@ public class LivingEntityAmmoCheck(
 
     public fun consumesAmmoOrNot(): Boolean {
         if (shooter is EntityPlayer) {
-            return !shooter.isCreative || LegacyConfigManager.common.creativePlayerConsumeAmmo
+            return (!shooter.isCreative || LegacyConfigManager.common.creativePlayerConsumeAmmo) && !Tweaks.shootsForFree(shooter)
         }
         return true
     }

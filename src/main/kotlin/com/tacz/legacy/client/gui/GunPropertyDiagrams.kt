@@ -2,6 +2,8 @@ package com.tacz.legacy.client.gui
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.tacz.legacy.addon.tweaks.GunValue
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
@@ -53,9 +55,9 @@ internal object GunPropertyDiagrams {
         WEIGHT("weight", 20.0, false, "%.2fkg", "%.2f"),
         ;
 
-        val titleKey: String get() = titleKey(key)
+        val titleKey: String get() = if (this == RPM && perSecond) "gui.tacz.addon.tweaks.rps" else titleKey(key)
 
-        fun formatValue(value: Double): String = format(valueFormat, value)
+        fun formatValue(value: Double): String = format(if (this == RPM && perSecond) "%drps" else valueFormat, value)
 
         fun formatDelta(delta: Double): String = (if (delta > 0) "+" else "") + format(deltaFormat, delta)
 
@@ -84,8 +86,11 @@ internal object GunPropertyDiagrams {
                 return "$value $color(${property.formatDelta(delta)})"
             }
 
-        private fun reference(): Double =
-            if (property == Property.AMMO_SPEED) property.reference * globalSpeedModifier() else property.reference
+        private fun reference(): Double = when {
+            property == Property.AMMO_SPEED -> property.reference * globalSpeedModifier()
+            property == Property.RPM && perSecond -> property.reference / SECONDS_PER_MINUTE
+            else -> property.reference
+        }
     }
 
     /** 界面上的一行：白条比例、变化比例（负数为减少）、变化是否有利 */
@@ -158,7 +163,9 @@ internal object GunPropertyDiagrams {
         // 不带配件算一遍就是上游各修改器里的“基础值”（含开火模式调整与全局倍率）
         val base = GunPropertyCache.compute(snapshot, raw, gunId, gunData, fireMode, emptyList())
         val attachmentIds = TACZGunPropertyResolver.collectAttachmentIds(stack, iGun)
-        val (pitch, yaw) = TACZGunPropertyResolver.parseRecoilDefaults(raw)
+        val (pitch, yaw) = TACZGunPropertyResolver.parseRecoilDefaults(raw).let { (pitch, yaw) ->
+            Tweaks.eval(GunValue.VERTICAL_RECOIL, pitch) to Tweaks.eval(GunValue.HORIZONTAL_RECOIL, yaw)
+        }
         val recoil = TACZAttachmentModifierRegistry.evalRecoil(
             TACZGunPropertyResolver.collectRecoilModifiers(snapshot, gunId, attachmentIds), pitch, yaw,
         )
@@ -185,7 +192,7 @@ internal object GunPropertyDiagrams {
             row(Property.PIERCE) { it.pierce },
             Row(Property.RECOIL_PITCH, pitch.toDouble(), recoil.left().eval(pitch.toDouble())),
             Row(Property.RECOIL_YAW, yaw.toDouble(), recoil.right().eval(yaw.toDouble())),
-            row(Property.RPM) { burstBpm ?: it.rpm },
+            row(Property.RPM) { (burstBpm ?: it.rpm).let { rpm -> if (perSecond) rpm / SECONDS_PER_MINUTE else rpm } },
             row(Property.WEIGHT) { it.weight },
         )
     }
@@ -199,6 +206,10 @@ internal object GunPropertyDiagrams {
 
     private fun globalSpeedModifier(): Double = LegacyConfigManager.common.globalBulletSpeedModifier
 
+    /** 附加内容：射速按每秒显示 */
+    private val perSecond: Boolean get() = Tweaks.isOn { rps }
+
+    private const val SECONDS_PER_MINUTE: Int = 60
     private const val AMMO_TITLE_KEY: String = "gui.tacz.gun_refit.property_diagrams.ammo_capacity"
     private const val EPSILON: Double = 1.0e-4
     private const val MAX_RANGE: Float = 1024f

@@ -1,6 +1,8 @@
 package com.tacz.legacy.common.entity
 
 import com.google.common.collect.Sets
+import com.tacz.legacy.addon.tweaks.GunValue
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.integration.srparasites.ParasiteAdaptationCompat
 import net.minecraft.block.material.Material
@@ -144,7 +146,10 @@ internal class LegacyProjectileExplosion(
             val hit = measure(entity, doubledRadius) ?: continue
             var impact = 1.0 - hit.strength
             val source = DamageSource.causeExplosionDamage(this)
-            ParasiteAdaptationCompat.attack(root, source, adaptationName) { entity.attackEntityFrom(source, (impact * damagePower).toFloat()) }
+            ParasiteAdaptationCompat.attack(root, source, adaptationName) {
+                val damage = (impact * damagePower).toFloat()
+                entity.attackEntityFrom(source, if (entity is EntityPlayer) Tweaks.eval(GunValue.PLAYER_DAMAGE, damage) else damage)
+            }
             if (entity is EntityLivingBase) {
                 impact = EnchantmentProtection.getBlastDamageReduction(entity, impact)
             }

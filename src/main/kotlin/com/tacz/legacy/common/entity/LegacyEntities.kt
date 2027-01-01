@@ -1,5 +1,11 @@
 package com.tacz.legacy.common.entity
 
+import com.tacz.legacy.addon.tweaks.GunValue
+import com.tacz.legacy.addon.tweaks.Tweaks
+import com.tacz.legacy.addon.tweaks.bullet.BulletEffectPlayer
+import com.tacz.legacy.addon.tweaks.bullet.BulletInteractions
+import com.tacz.legacy.addon.tweaks.bullet.BulletRuleState
+import com.tacz.legacy.addon.tweaks.bullet.Shot
 import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.addon.npc.GunnerNpcs
@@ -50,7 +56,6 @@ import net.minecraft.world.World
 import net.minecraft.world.WorldServer
 import net.minecraftforge.common.MinecraftForge
 import net.minecraftforge.event.ForgeEventFactory
-import net.minecraftforge.event.world.BlockEvent
 import net.minecraftforge.fml.common.registry.EntityEntry
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder
 import net.minecraftforge.fml.common.registry.IEntityAdditionalSpawnData
@@ -152,6 +157,10 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
      * 命中时按上游 getDamage 取值；false 时是旧的原始数据（例如没有 [applyGunProperties] 的子弹）。
      */
     private var damageScaled: Boolean = false
+
+    /** 附加内容“操作调整”的状态；客户端，或没有启用时为 null */
+    internal var rules: BulletRuleState? = null
+        private set
     private var startPosX: Double = 0.0
     private var startPosY: Double = 0.0
     private var startPosZ: Double = 0.0
@@ -220,6 +229,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         this.startPosX = posX
         this.startPosY = posY
         this.startPosZ = posZ
+        this.rules = BulletRuleState.create(worldIn)
 
         val extraDamage = bulletData.extraDamageData
         this.armorIgnore = ((extraDamage?.armorIgnore ?: 0.0f) * LegacyConfigManager.server.armorIgnoreBaseMultiplier.toFloat())
@@ -248,8 +258,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         this.headShotMultiplier = max(modifyProperty(GunPropertyScripts.HEAD_SHOT, props.headShotMultiplier), 0.0f)
         this.knockback = max(modifyProperty(GunPropertyScripts.KNOCKBACK, props.knockback), 0.0f)
         this.lifespan = BulletCombatData.lifeTicks(modifyProperty(GunPropertyScripts.BULLET_LIFE, bulletData.lifeSecond))
-        this.bulletGravity = max(modifyProperty(GunPropertyScripts.BULLET_GRAVITY, bulletData.gravity), 0.0f)
-        this.friction = max(modifyProperty(GunPropertyScripts.BULLET_FRICTION, bulletData.friction), 0.0f)
+        this.bulletGravity = max(modifyProperty(GunPropertyScripts.BULLET_GRAVITY, Tweaks.eval(GunValue.GRAVITY, bulletData.gravity)), 0.0f)
+        this.friction = max(modifyProperty(GunPropertyScripts.BULLET_FRICTION, Tweaks.eval(GunValue.FRICTION, bulletData.friction)), 0.0f)
         this.igniteEntity = modifyProperty(GunPropertyScripts.IGNITE_ENTITY, props.igniteEntity)
         this.igniteEntityTime = modifyProperty(GunPropertyScripts.IGNITE_ENTITY_TIME, bulletData.igniteEntityTime).coerceAtLeast(0)
         this.igniteBlock = modifyProperty(GunPropertyScripts.IGNITE_BLOCK, props.igniteBlock)
@@ -332,6 +342,27 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         setPosition(interpolatedX, interpolatedY, interpolatedZ)
     }
 
+    // ---- 供附加内容的规则使用（addon.tweaks.bullet） ----
+
+    internal val armorIgnoreValue: Float get() = armorIgnore
+    internal val pierceLeft: Int get() = pierce
+
+    /** 用掉一次枪的穿透数，返回剩下的 */
+    internal fun consumePierce(): Int = --pierce
+
+    /** 飞到 [position] 时的伤害 */
+    internal fun damageAt(position: Vec3d): Float = resolveEffectiveDamageAt(position)
+
+    internal fun shotAt(position: Vec3d): Shot = Shot(this, gunId, damageAt(position))
+
+    internal fun sendBulletHole(hit: RayTraceResult): Unit = sendHitBlockEffect(
+        ServerMessageBulletHitBlock(
+            hit.blockPos, hit.sideHit, hit.hitVec.x, hit.hitVec.y, hit.hitVec.z,
+            ammoId.toString(), gunId.toString(), gunDisplayId.toString(), igniteEntity,
+        ),
+        hit.hitVec,
+    )
+
     /** 获取实际伤害（含霰弹分摊） */
     internal fun getEffectiveDamage(): Float = resolveEffectiveDamageAt(Vec3d(posX, posY, posZ))
 
@@ -405,8 +436,11 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                     setDead()
                     return
                 }
-                pierce--
-                if (pierce <= 0) setDead()
+                // 启用附加内容的规则时，由 strikeByRules 决定能否穿过
+                if (rules == null) {
+                    pierce--
+                    if (pierce <= 0) setDead()
+                }
             }
             RayTraceResult.Type.BLOCK -> {
                 val hitPos = result.hitVec ?: Vec3d(posX, posY, posZ)
@@ -427,13 +461,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 }
                 // 弹孔与点燃特效；方块已被击碎时客户端也不会显示，干脆不发
                 if (!destroyed) {
-                    sendHitBlockEffect(
-                        ServerMessageBulletHitBlock(
-                            blockPos, result.sideHit, hitPos.x, hitPos.y, hitPos.z,
-                            ammoId.toString(), gunId.toString(), gunDisplayId.toString(), igniteEntity,
-                        ),
-                        hitPos,
-                    )
+                    sendBulletHole(result)
                 }
                 val worldServer = world as? WorldServer
                 if (igniteBlock) {
@@ -458,8 +486,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
 
     /**
      * DestroyGlass：DestroyBlocks 里、硬度不超过 DestroyBlockHardnessThreshold 的方块被子弹直接击碎（不掉落），与上游一致。
-     * 与上游不同的是保留了领地保护检查：玩家射手会触发 BreakEvent（并检查出生点保护、冒险模式），
-     * 非玩家射手遵循 mobGriefing。
+     * 与上游不同的是保留了领地保护检查，见 [BulletBlockRules.mayBreak]。
      */
     private fun tryBreakFragileBlock(blockPos: BlockPos, state: IBlockState): Boolean {
         if (!LegacyConfigManager.common.destroyGlass) {
@@ -469,18 +496,7 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         if (hardness < 0.0f || hardness > LegacyConfigManager.common.destroyBlockHardnessThreshold) {
             return false
         }
-        if (!BulletBlockRules.canDestroy(state)) {
-            return false
-        }
-        val shooter = thrower
-        if (shooter is EntityPlayerMP) {
-            if (!world.isBlockModifiable(shooter, blockPos) || !shooter.capabilities.allowEdit) {
-                return false
-            }
-            if (MinecraftForge.EVENT_BUS.post(BlockEvent.BreakEvent(world, blockPos, state, shooter))) {
-                return false
-            }
-        } else if (!ForgeEventFactory.getMobGriefingEvent(world, shooter)) {
+        if (!BulletBlockRules.canDestroy(state) || !BulletBlockRules.mayBreak(world, blockPos, state, thrower)) {
             return false
         }
         return world.destroyBlock(blockPos, false)
@@ -656,66 +672,15 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             }
 
             val startVec = Vec3d(posX, posY, posZ)
-            var endVec = Vec3d(posX + motionX, posY + motionY, posZ + motionZ)
-
-            // 方块碰撞
-            // 方块碰撞（跳过 PassThroughBlocks，上游 BlockRayTrace）
-            val blockResult = BulletBlockRayTrace.rayTraceBlocks(world, startVec, endVec)
-            if (blockResult != null && blockResult.typeOfHit == RayTraceResult.Type.BLOCK) {
-                endVec = blockResult.hitVec
+            val endVec = Vec3d(posX + motionX, posY + motionY, posZ + motionZ)
+            val rules = rules
+            if (rules == null) {
+                traceHits(startVec, endVec)
+            } else {
+                traceByRules(rules, startVec, endVec)
+                BulletEffectPlayer.onFlight(world as WorldServer, this, rules, startVec)
             }
-
-            // 实体碰撞
-            val entitiesInRange = world.getEntitiesWithinAABBExcludingEntity(
-                this,
-                entityBoundingBox.expand(motionX, motionY, motionZ).grow(1.0),
-            )
-            val hitEntities = mutableListOf<Pair<Entity, Vec3d>>()
-            val candidates: List<Entity> = entitiesInRange
-            val owner = thrower
-            for (entity in entitiesInRange) {
-                // 上游 PROJECTILE_TARGETS + EntityUtil：可被选中、非旁观者、仍然活着（倒地动画中的生物不再挡子弹）
-                if (!entity.canBeCollidedWith() || (entity is EntityPlayer && entity.isSpectator) || !entity.isEntityAlive) continue
-                // 不打自己、自己的坐骑与同乘的乘客
-                if (entity === owner || BulletHitRules.isOwnerVehicleOrPassenger(owner, entity)) continue
-                if (BulletHitRules.isDamageIgnored(entity) || BulletHitRules.isFriendlyFirePassThrough(owner, entity)) continue
-                // 上游命中箱：实际大小，按位移修正并做延迟补偿（原来四周各放大 0.3）
-                val intercept = BulletHitboxHelper.fixedBoundingBox(entity, owner).calculateIntercept(startVec, endVec)
-                if (intercept != null) {
-                    hitEntities += entity to intercept.hitVec
-                }
-            }
-            // 按距离排序
-            hitEntities.sortBy { (_, hitVec) -> startVec.squareDistanceTo(hitVec) }
-
-            // 处理实体命中
-            for ((entity, hitVec) in hitEntities) {
-                // 多部件实体：同一发子弹只结算最先命中的那个部件；之前 tick 已命中的目标也不再重复结算
-                val root = MultiPartTargets.rootOf(entity, candidates)
-                if (root === thrower || !damagedTargetIds.add(root.entityId)) continue
-                val entityHitResult = RayTraceResult(entity, hitVec)
-                if (!net.minecraftforge.event.ForgeEventFactory.onProjectileImpact(this, entityHitResult)) {
-                    pendingHitRoot = root
-                    try {
-                        onImpact(entityHitResult)
-                    } finally {
-                        pendingHitRoot = null
-                    }
-                }
-                if (isDead) return
-                if (pierce < 1) {
-                    setDead()
-                    return
-                }
-            }
-
-            // 处理方块命中（在实体命中之后，与上游一致）
-            if (blockResult != null && blockResult.typeOfHit == RayTraceResult.Type.BLOCK) {
-                if (!net.minecraftforge.event.ForgeEventFactory.onProjectileImpact(this, blockResult)) {
-                    onImpact(blockResult)
-                }
-                if (isDead) return
-            }
+            if (isDead) return
         }
 
         // ---- 位置与旋转更新 (对齐上游 tick) ----
@@ -765,6 +730,110 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         if (lifespan <= 0 || (!world.isRemote && !canKeepUpdating(world, this))) setDead()
     }
 
+    /** 先找到第一个挡住子弹的方块，再按距离结算它之前的实体，最后结算方块 */
+    private fun traceHits(startVec: Vec3d, endVec: Vec3d) {
+        // 方块碰撞（跳过 PassThroughBlocks，上游 BlockRayTrace）
+        val blockResult = BulletBlockRayTrace.rayTraceBlocks(world, startVec, endVec)?.takeIf { it.typeOfHit == RayTraceResult.Type.BLOCK }
+        for (hit in entityHits(startVec, blockResult?.hitVec ?: endVec)) {
+            if (!damagedTargetIds.add(hit.root.entityId)) continue
+            strike(hit)
+            if (isDead) return
+            if (pierce < 1) {
+                setDead()
+                return
+            }
+        }
+        // 处理方块命中（在实体命中之后，与上游一致）
+        if (blockResult != null && !ForgeEventFactory.onProjectileImpact(this, blockResult)) {
+            onImpact(blockResult)
+        }
+    }
+
+    /** 附加内容的规则可以让子弹穿过方块，所以按路径上的顺序逐个结算实体与方块（上游 TaCZ Tweaks 的 BulletRayTracer） */
+    private fun traceByRules(state: BulletRuleState, startVec: Vec3d, endVec: Vec3d) {
+        val world = world as WorldServer
+        val hits = entityHits(startVec, endVec)
+        var next = 0
+        /** 结算 [limit] 之前的实体；返回子弹是否停在其中一个上 */
+        fun strikeUntil(limit: Vec3d): Boolean {
+            val distance = startVec.squareDistanceTo(limit)
+            while (next < hits.size && startVec.squareDistanceTo(hits[next].position) <= distance) {
+                val hit = hits[next++]
+                if (!damagedTargetIds.add(hit.root.entityId)) continue
+                state.position = hit.position
+                (hit.root as? EntityPlayerMP)?.let(state.hitPlayers::add)
+                val rule = BulletInteractions.entityRule(this, hit.position, hit.entity)
+                state.withDamageModifier(rule.damageModifier) { strike(hit) }
+                val result = BulletInteractions.afterEntity(this, state, rule, hit.position, killed = !hit.root.isEntityAlive)
+                BulletEffectPlayer.onEntity(result.outcome, world, this, hit.position, hit.entity)
+                if (!result.pierce) {
+                    setDead()
+                    return true
+                }
+            }
+            return false
+        }
+        val stopped = BulletBlockRayTrace.rayTraceBlocks(world, startVec, endVec) { hit, block ->
+            if (strikeUntil(hit.hitVec)) {
+                return@rayTraceBlocks true
+            }
+            state.position = hit.hitVec
+            if (ForgeEventFactory.onProjectileImpact(this, hit)) {
+                return@rayTraceBlocks false
+            }
+            val result = BulletInteractions.onBlock(world, this, state, hit, block)
+            BulletEffectPlayer.onBlock(result.outcome, world, this, hit.hitVec, hit.blockPos, block)
+            if (!result.pierce) {
+                onImpact(hit)
+            }
+            isDead
+        }
+        if (stopped == null && !strikeUntil(endVec)) {
+            state.position = endVec
+        }
+    }
+
+    /** 路径碰到的一个实体。[entity] 可能是多部件实体的部件，[root] 是本体 */
+    private class EntityHit(val entity: Entity, val root: Entity, val position: Vec3d)
+
+    /** 两点之间碰到的实体，由近到远 */
+    private fun entityHits(startVec: Vec3d, endVec: Vec3d): List<EntityHit> {
+        val candidates: List<Entity> = world.getEntitiesWithinAABBExcludingEntity(
+            this,
+            entityBoundingBox.expand(motionX, motionY, motionZ).grow(1.0),
+        )
+        val hits = ArrayList<Pair<Entity, Vec3d>>()
+        val owner = thrower
+        for (entity in candidates) {
+            // 上游 PROJECTILE_TARGETS + EntityUtil：可被选中、非旁观者、仍然活着（倒地动画中的生物不再挡子弹）
+            if (!entity.canBeCollidedWith() || (entity is EntityPlayer && entity.isSpectator) || !entity.isEntityAlive) continue
+            // 不打自己、自己的坐骑与同乘的乘客
+            if (entity === owner || BulletHitRules.isOwnerVehicleOrPassenger(owner, entity)) continue
+            if (BulletHitRules.isDamageIgnored(entity) || BulletHitRules.isFriendlyFirePassThrough(owner, entity)) continue
+            // 上游命中箱：实际大小，按位移修正并做延迟补偿（原来四周各放大 0.3）
+            val intercept = BulletHitboxHelper.fixedBoundingBox(entity, owner).calculateIntercept(startVec, endVec)
+            if (intercept != null) {
+                hits += entity to intercept.hitVec
+            }
+        }
+        hits.sortBy { (_, position) -> startVec.squareDistanceTo(position) }
+        // 多部件实体：同一发子弹只结算最先命中的那个部件（由 damagedTargetIds 保证）
+        return hits.map { (entity, position) -> EntityHit(entity, MultiPartTargets.rootOf(entity, candidates), position) }.filter { it.root !== owner }
+    }
+
+    private fun strike(hit: EntityHit) {
+        val result = RayTraceResult(hit.entity, hit.position)
+        if (ForgeEventFactory.onProjectileImpact(this, result)) {
+            return
+        }
+        pendingHitRoot = hit.root
+        try {
+            onImpact(result)
+        } finally {
+            pendingHitRoot = null
+        }
+    }
+
     private fun lerpRotation(previous: Float, current: Float): Float {
         var delta = MathHelper.wrapDegrees(current - previous)
         delta = delta.coerceIn(-180.0f, 180.0f)
@@ -784,17 +853,18 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
             hitRoot.onBulletHit(this, resolveEffectiveDamageAt(hitPos))
             return
         }
+        val toPlayer = hitEntity is EntityPlayer
         val pre = EntityHurtByGunEvent.Pre(
             bullet = this,
             hurtEntity = hitEntity,
             attacker = thrower,
             gunId = gunId,
             gunDisplayId = gunDisplayId,
-            baseAmount = resolveEffectiveDamageAt(hitPos),
+            baseAmount = resolveEffectiveDamageAt(hitPos).let { if (toPlayer) Tweaks.eval(GunValue.PLAYER_DAMAGE, it) else it },
             normalDamageSource = createBulletDamageSource(ignoreArmor = false, target = hitEntity),
             armorPiercingDamageSource = createBulletDamageSource(ignoreArmor = true, target = hitEntity),
             isHeadShot = headShotHit,
-            headShotMultiplier = max(headShotMultiplier, 0.0f),
+            headShotMultiplier = max(if (toPlayer) Tweaks.eval(GunValue.PLAYER_HEADSHOT, headShotMultiplier) else headShotMultiplier, 0.0f),
             logicalSide = Side.SERVER,
         )
         if (MinecraftForge.EVENT_BUS.post(pre)) {
@@ -814,9 +884,13 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
                 EnumParticleTypes.LAVA, entity.posX, entity.posY + entity.eyeHeight, entity.posZ, 1, 0.0, 0.0, 0.0, 0.0,
             )
         }
-        val damage = if (headShot) baseDamage * multiplier else baseDamage
         val normalSource = pre.getDamageSource(GunDamageSourcePart.NON_ARMOR_PIERCING)
         val piercingSource = pre.getDamageSource(GunDamageSourcePart.ARMOR_PIERCING)
+        val damage = (if (headShot) baseDamage * multiplier else baseDamage).let { full ->
+            val bulletSources = listOf(normalSource, piercingSource).filterIsInstance<BulletDamageSources.Bullet>()
+            // 其他模组换掉了伤害源时不处理盾牌，照原版结算
+            if (rules == null || bulletSources.size != 2) full else BulletInteractions.onShield(this, root, full, bulletSources, hitPos)
+        }
         val knockbackModifier = root as? KnockBackModifier
         if (root is EntityLivingBase && knockbackModifier != null) {
             // 取消原版受伤击退，换成子弹自身的击退强度（BulletKnockbackHandler）
@@ -949,7 +1023,8 @@ internal class EntityKineticBullet : EntityThrowable, IEntityAdditionalSpawnData
         val travelDistance = origin.distanceTo(hitPosition)
         if (damageScaled) {
             // 上游 getDamage：取第一档距离大于飞行距离的伤害；都不满足（表里没有写最大距离）时为 0
-            val base = damageAdjust.firstOrNull { travelDistance < it.distance }?.damage ?: 0.0f
+            val table = damageAdjust.firstOrNull { travelDistance < it.distance }?.damage ?: 0.0f
+            val base = rules?.modify(table) ?: table
             val modified = modifyProperty(GunPropertyScripts.DAMAGE, (base * damageModifier).coerceAtLeast(0.0f))
             return (modified * shotDamageMultiplier).coerceAtLeast(0.0f)
         }

@@ -1,5 +1,8 @@
 package com.tacz.legacy.client.sound
 
+import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.tweaks.Tweaks
+import com.tacz.legacy.addon.tweaks.client.TweaksClient
 import com.tacz.legacy.client.animation.statemachine.GunAnimationConstant
 import com.tacz.legacy.api.item.IAttachment
 import com.tacz.legacy.client.resource.GunDisplayInstance
@@ -162,10 +165,19 @@ internal object TACZClientGunSoundCoordinator {
         )
     }
 
+    /** 命中与击杀音效；附加内容可以让所有枪都用默认的 */
+    private fun hitSound(display: GunDisplayInstance?, name: String): SoundData? {
+        val own = display?.getSoundData(name) ?: return null
+        return if (Tweaks.isOn { forceDefaultHitAndKillSounds }) SoundData.of(ResourceLocation(TACZLegacy.MOD_ID, name)) else own
+    }
+
     internal fun playHeadHitSound(entity: Entity, display: GunDisplayInstance?) {
+        if (Tweaks.isOn { suppressHeadHitSounds }) {
+            return
+        }
         play(
             entity,
-            display?.getSoundData(SoundManager.HEAD_HIT_SOUND),
+            hitSound(display, SoundManager.HEAD_HIT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -174,9 +186,12 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playFleshHitSound(entity: Entity, display: GunDisplayInstance?) {
+        if (Tweaks.isOn { suppressFleshHitSounds }) {
+            return
+        }
         play(
             entity,
-            display?.getSoundData(SoundManager.FLESH_HIT_SOUND),
+            hitSound(display, SoundManager.FLESH_HIT_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
@@ -185,12 +200,16 @@ internal object TACZClientGunSoundCoordinator {
     }
 
     internal fun playKillSound(entity: Entity, display: GunDisplayInstance?) {
+        if (Tweaks.isOn { suppressKillSounds }) {
+            return
+        }
         play(
             entity,
-            display?.getSoundData(SoundManager.KILL_SOUND),
+            hitSound(display, SoundManager.KILL_SOUND),
             1.0f,
             1.0f,
             LegacyConfigManager.common.defaultGunOtherSoundDistance,
+            GunSoundPlayManager::playClientSound,
         )
     }
 
@@ -206,13 +225,19 @@ internal object TACZClientGunSoundCoordinator {
         volume: Float,
         pitch: Float,
         distance: Int,
-        player: (Entity, ResourceLocation, Float, Float, Int) -> TACZClientSoundHandle? = GunSoundPlayManager::playClientSound,
+        player: (Entity, ResourceLocation, Float, Float, Int) -> TACZClientSoundHandle? = ::playHandlingSound,
     ): TACZClientSoundHandle? {
         if (sound == null) {
             return null
         }
         val random = entity.world.rand
         return player(entity, sound.sound, sound.resolveVolume(random, volume), sound.resolvePitch(random, pitch), distance)
+    }
+
+    /** 操作枪的声音（换弹、拉栓、切枪等）；附加内容可以让附近的玩家也听到 */
+    private fun playHandlingSound(entity: Entity, sound: ResourceLocation, volume: Float, pitch: Float, distance: Int): TACZClientSoundHandle? {
+        TweaksClient.shareSound(entity, sound, volume, pitch, distance)
+        return GunSoundPlayManager.playClientSound(entity, sound, volume, pitch, distance)
     }
 
     private fun randomizedPitch(entity: Entity): Float = 0.9f + entity.world.rand.nextFloat() * 0.125f

@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.renderer.entity
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.client.resource.InternalBedrockModels
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
 import com.tacz.legacy.client.resource.TACZClientAssetManager
@@ -57,6 +58,9 @@ internal class RenderKineticBullet(renderManager: RenderManager) : Render<Entity
     }
 
     override fun shouldRender(livingEntity: EntityKineticBullet, camera: ICamera, cameraX: Double, cameraY: Double, cameraZ: Double): Boolean {
+        if (Tweaks.gun { disableBulletCulling }) {
+            return true
+        }
         var aabb = livingEntity.renderBoundingBox.grow(0.5)
         if (aabb.hasNaN() || aabb.averageEdgeLength == 0.0) {
             aabb = AxisAlignedBB(

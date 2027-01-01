@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.sound;
 
 import com.tacz.legacy.TACZLegacy;
+import com.tacz.legacy.addon.tweaks.client.MonoSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.MovingSound;
 import net.minecraft.client.audio.Sound;
@@ -96,7 +97,9 @@ public class GunSoundInstance extends MovingSound implements TACZClientSoundHand
             return super.createAccessor(handler);
         }
         SoundEventAccessor accessor = new SoundEventAccessor(registryName, null);
-        Sound resolvedSound = new Sound(registryName.toString(), 1.0F, 1.0F, 1, Sound.Type.FILE, false);
+        Sound resolvedSound = MonoSounds.appliesTo(entity, registryName)
+                ? MonoSounds.sound(registryName)
+                : new Sound(registryName.toString(), 1.0F, 1.0F, 1, Sound.Type.FILE, false);
         accessor.addSound(resolvedSound);
         this.sound = resolvedSound;
         return accessor;

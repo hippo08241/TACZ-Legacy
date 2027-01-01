@@ -4,6 +4,8 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.tacz.legacy.addon.durability.GunDurability
+import com.tacz.legacy.addon.tweaks.GunValue
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
@@ -79,7 +81,9 @@ internal object TACZGunPropertyResolver {
         val extra = bullet.extraDamageData
 
         // 上游：有距离衰减表时取第一档伤害，否则取子弹伤害；再加开火模式调整、乘基础倍率、套配件修改器
-        val damageBase = (adjust.damage + (extra?.damageAdjust?.firstOrNull()?.damage ?: bullet.damage)) * config.damageBaseMultiplier
+        val damageBase = Tweaks.eval(
+            GunValue.DAMAGE, (adjust.damage + (extra?.damageAdjust?.firstOrNull()?.damage ?: bullet.damage)) * config.damageBaseMultiplier,
+        )
         val damage = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "damage"), damageBase)
 
         // 上游：没有 extra_damage 时直接显示 0% 穿甲、100% 爆头（不套修改器）
@@ -89,9 +93,9 @@ internal object TACZGunPropertyResolver {
             armorIgnore = 0.0
             headShot = 1.0
         } else {
-            val armorBase = (extra.armorIgnore + adjust.armorIgnore) * config.armorIgnoreBaseMultiplier
+            val armorBase = Tweaks.eval(GunValue.ARMOR_IGNORE, (extra.armorIgnore + adjust.armorIgnore) * config.armorIgnoreBaseMultiplier)
             armorIgnore = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "armor_ignore"), armorBase)
-            val headShotBase = (extra.headShotMultiplier + adjust.headShot) * config.headShotBaseMultiplier
+            val headShotBase = Tweaks.eval(GunValue.HEADSHOT, (extra.headShotMultiplier + adjust.headShot) * config.headShotBaseMultiplier)
             headShot = TACZAttachmentModifierRegistry.evalNumeric(collectNumericModifiers(snapshot, gunId, attachmentIds, "head_shot"), headShotBase)
         }
 
@@ -143,8 +147,11 @@ internal object TACZGunPropertyResolver {
         gunData: GunCombatData,
         heatMax: Float = gunData.heatMax,
     ): Float {
-        val stateKey = resolveInaccuracyStateKey(shooter)
-        val base = props.inaccuracy[stateKey] ?: props.inaccuracy[INACCURACY_STAND] ?: 0f
+        val base = if (Tweaks.isOn { betterInaccuracy }) {
+            combinedInaccuracy(props.inaccuracy, activeStates(shooter))
+        } else {
+            props.inaccuracy[resolveInaccuracyStateKey(shooter)] ?: props.inaccuracy[INACCURACY_STAND] ?: 0f
+        }
         val heatMultiplier = resolveHeatInaccuracyMultiplier(stack, iGun, gunData, heatMax)
         return (base * heatMultiplier).coerceAtLeast(0f)
     }
@@ -188,10 +195,18 @@ internal object TACZGunPropertyResolver {
         }
         val wear = GunDurability.recoilMultiplier(stack, iGun)
 
+        /** 附加内容对每个关键帧的修改（上游 CameraSetupEventMixin）：全部 → 趴下 → 按开镜进度混合的瞄准 */
+        fun tweaked(all: GunValue, crawl: GunValue, aim: GunValue): (Double) -> Double = { value ->
+            var recoil = Tweaks.eval(all, abs(value))
+            if (isCrawling) recoil = Tweaks.eval(crawl, recoil)
+            recoil += (Tweaks.eval(aim, recoil) - recoil) * aimingProgress
+            if (value < 0) -recoil else recoil
+        }
+
         val pitchModifier = recoilCache.left().eval(aimingRecoilModifier.toDouble()).toFloat() * wear
         val yawModifier = recoilCache.right().eval(aimingRecoilModifier.toDouble()).toFloat() * wear
-        val pitchSpline = buildRecoilSpline(recoilObject.getAsJsonArray("pitch"), pitchModifier)
-        val yawSpline = buildRecoilSpline(recoilObject.getAsJsonArray("yaw"), yawModifier)
+        val pitchSpline = buildRecoilSpline(recoilObject.getAsJsonArray("pitch"), pitchModifier, tweaked(GunValue.VERTICAL_RECOIL, GunValue.CRAWL_VERTICAL_RECOIL, GunValue.AIM_VERTICAL_RECOIL))
+        val yawSpline = buildRecoilSpline(recoilObject.getAsJsonArray("yaw"), yawModifier, tweaked(GunValue.HORIZONTAL_RECOIL, GunValue.CRAWL_HORIZONTAL_RECOIL, GunValue.AIM_HORIZONTAL_RECOIL))
         if (pitchSpline == null && yawSpline == null) {
             return null
         }
@@ -257,13 +272,39 @@ internal object TACZGunPropertyResolver {
         if (operator.getDataHolder().isCrawling) {
             return INACCURACY_LIE
         }
-        if (shooter.isSneaking) {
+        if (shooter.isSneaking || isTilting(shooter)) {
             return INACCURACY_SNEAK
         }
         if (isMoving(shooter)) {
             return INACCURACY_MOVE
         }
         return INACCURACY_STAND
+    }
+
+    /** 附加内容：倾斜着枪时按潜行的散布计算 */
+    private fun isTilting(shooter: EntityLivingBase): Boolean =
+        Tweaks.isOn { betterGunTilt } && IGunOperator.fromLivingEntity(shooter).getDataHolder().isTilting
+
+    /** 附加内容 BetterInaccuracy：同时处于的全部状态；倾斜算作再一次潜行 */
+    private fun activeStates(shooter: EntityLivingBase): List<String> {
+        val operator = IGunOperator.fromLivingEntity(shooter)
+        val crawling = operator.getDataHolder().isCrawling
+        return listOfNotNull(
+            INACCURACY_MOVE.takeIf { isMoving(shooter) },
+            INACCURACY_SNEAK.takeIf { shooter.isSneaking && !crawling },
+            INACCURACY_LIE.takeIf { crawling },
+            INACCURACY_AIM.takeIf { operator.getSynAimingProgress() >= 1f },
+            INACCURACY_SNEAK.takeIf { isTilting(shooter) },
+        )
+    }
+
+    /** 站立的散布乘以每个状态相对站立的比例；站立散布为 0 时改为相加（上游 TaCZTweaks.getBetterInaccuracy） */
+    internal fun combinedInaccuracy(inaccuracy: Map<String, Float>, states: List<String>): Float {
+        val stand = inaccuracy[INACCURACY_STAND] ?: 0f
+        return states.fold(stand) { value, state ->
+            val own = inaccuracy[state] ?: stand
+            if (stand > 0f) value * (own / stand) else value + own
+        }
     }
 
     /**
@@ -328,13 +369,16 @@ internal object TACZGunPropertyResolver {
     internal fun parseInaccuracyDefaults(raw: JsonObject, adjust: FireModeAdjust): Map<String, Float> {
         // 与上游 CommonGunIndex.checkInaccuracy 一致：缺失的状态逐项用默认表补齐
         val inaccuracy = raw.jsonObject("inaccuracy")
-        fun base(key: String): Float = inaccuracy?.floatOrNull(key) ?: DEFAULT_INACCURACY.getValue(key)
+        fun base(key: String, adjustment: Float, tweak: GunValue): Float {
+            val value = ((inaccuracy?.floatOrNull(key) ?: DEFAULT_INACCURACY.getValue(key)) + adjustment).coerceAtLeast(0f)
+            return Tweaks.eval(tweak, Tweaks.eval(GunValue.INACCURACY, value))
+        }
         return linkedMapOf(
-            INACCURACY_STAND to (base(INACCURACY_STAND) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_MOVE to (base(INACCURACY_MOVE) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_SNEAK to (base(INACCURACY_SNEAK) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_LIE to (base(INACCURACY_LIE) + adjust.otherInaccuracy).coerceAtLeast(0f),
-            INACCURACY_AIM to (base(INACCURACY_AIM) + adjust.aimInaccuracy).coerceAtLeast(0f),
+            INACCURACY_STAND to base(INACCURACY_STAND, adjust.otherInaccuracy, GunValue.STAND_INACCURACY),
+            INACCURACY_MOVE to base(INACCURACY_MOVE, adjust.otherInaccuracy, GunValue.MOVE_INACCURACY),
+            INACCURACY_SNEAK to base(INACCURACY_SNEAK, adjust.otherInaccuracy, GunValue.SNEAK_INACCURACY),
+            INACCURACY_LIE to base(INACCURACY_LIE, adjust.otherInaccuracy, GunValue.CRAWL_INACCURACY),
+            INACCURACY_AIM to base(INACCURACY_AIM, adjust.aimInaccuracy, GunValue.AIM_INACCURACY),
         )
     }
 
@@ -360,7 +404,7 @@ internal object TACZGunPropertyResolver {
         return maxOf(abs(first.min), abs(first.max)).toFloat()
     }
 
-    private fun buildRecoilSpline(curve: JsonArray?, modifier: Float): PolynomialSplineFunction? {
+    private fun buildRecoilSpline(curve: JsonArray?, modifier: Float, tweak: (Double) -> Double): PolynomialSplineFunction? {
         val frames = parseRecoilFrames(curve)
         if (frames.isEmpty()) {
             return null
@@ -371,7 +415,7 @@ internal object TACZGunPropertyResolver {
         values[0] = 0.0
         frames.forEachIndexed { index, frame ->
             times[index + 1] = frame.time * 1000.0 + 30.0
-            values[index + 1] = (frame.min + Math.random() * (frame.max - frame.min)) * modifier
+            values[index + 1] = tweak((frame.min + Math.random() * (frame.max - frame.min)) * modifier)
         }
         // 关键帧过少或时间重复时样条插值会抛异常；此时放弃这次相机后坐力，而不是让射击流程崩溃
         return runCatching { RECOIL_SPLINE_INTERPOLATOR.interpolate(times, values) }.getOrNull()

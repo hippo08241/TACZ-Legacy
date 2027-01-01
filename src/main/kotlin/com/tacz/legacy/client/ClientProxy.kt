@@ -7,6 +7,8 @@ import com.tacz.legacy.addon.npc.client.RenderGunnerNpc
 import com.tacz.legacy.addon.scope.client.ScopePip
 import com.tacz.legacy.addon.scope.client.ScopePipRenderer
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.tweaks.Tweaks
+import com.tacz.legacy.addon.tweaks.client.TweaksClient
 import com.tacz.legacy.client.animation.screen.RefitTransform
 import com.tacz.legacy.client.animation.third.player.PlayerAnimationManager
 import com.tacz.legacy.client.event.FirstPersonRenderGunEvent
@@ -124,6 +126,7 @@ internal class ClientProxy : CommonProxy() {
         ControllableCompat.init()
         DurabilityClient.init()
         ScopePip.init()
+        TweaksClient.init()
         MinecraftForge.EVENT_BUS.register(ScopePipRenderer)
         LegacyParticleFactoryRegistry.register()
         // 本地玩家的换弹被取消（服务端拒绝、其他模组调用 cancelReload 等）时停止换弹动画
@@ -140,7 +143,7 @@ internal class ClientProxy : CommonProxy() {
         // 本地玩家按疾跑时尝试打断换弹（上游 LocalPlayerMixin#swapSprintStatus）
         SprintAttemptNotifier.clientListener = { entity ->
             val player = Minecraft.getMinecraft().player
-            if (player != null && entity === player) {
+            if (player != null && entity === player && !Tweaks.gun { sprintWhileReloading }) {
                 LegacyClientPlayerGunBridge.interruptReload(player)
             }
         }

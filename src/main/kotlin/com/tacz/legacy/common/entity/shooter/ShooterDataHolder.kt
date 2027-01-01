@@ -37,6 +37,10 @@ public class ShooterDataHolder {
     @JvmField public var knockbackStrength: Double = -1.0
     @JvmField public var shootCount: Int = 0
     @JvmField public var isCrawling: Boolean = false
+    /** 手里的枪正在倾斜（附加内容：操作调整），服务端的值由客户端告知 */
+    @JvmField public var isTilting: Boolean = false
+    /** 客户端：按着倾斜键，不能疾跑 */
+    @JvmField public var tiltBlocksSprint: Boolean = false
     @JvmField public var heatTimestamp: Long = -1L
     @JvmField public var scriptData: Any? = null
     /** 本次射击的蓄力进度（服务端由射击请求校验后写入，上游 1.2.0） */

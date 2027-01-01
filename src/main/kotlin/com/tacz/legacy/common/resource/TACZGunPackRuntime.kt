@@ -2,6 +2,7 @@ package com.tacz.legacy.common.resource
 
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -564,6 +565,13 @@ internal enum class TACZPackEntryType(
     DATA_SCRIPT("^data/([a-z0-9_.-]+)/scripts/([\\w/.-]+)\\.lua$", synced = false),
     // 附加内容的数据，由 com.tacz.legacy.addon 里对应的附加内容解释
     ADDON_DURABILITY("^data/([a-z0-9_.-]+)/gundb/([\\w/.-]+)\\.json$", synced = true),
+    ADDON_BULLET_INTERACTION("^data/([a-z0-9_.-]+)/bullet_interactions/([\\w/.-]+)\\.json$", synced = false),
+    ADDON_BULLET_PARTICLE("^data/([a-z0-9_.-]+)/bullet_particles/([\\w/.-]+)\\.json$", synced = false),
+    // 客户端要知道有没有掠过的声音，以免与自己的重复
+    ADDON_BULLET_SOUND("^data/([a-z0-9_.-]+)/bullet_sounds/([\\w/.-]+)\\.json$", synced = true),
+    ADDON_MELEE_INTERACTION("^data/([a-z0-9_.-]+)/melee_interactions/([\\w/.-]+)\\.json$", synced = false),
+    ADDON_BLOCK_TAG("^data/([a-z0-9_.-]+)/tags/blocks/([\\w/.-]+)\\.json$", synced = false),
+    ADDON_ENTITY_TAG("^data/([a-z0-9_.-]+)/tags/entity_types/([\\w/.-]+)\\.json$", synced = false),
     ;
 
     private val pattern: Pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE)
@@ -678,8 +686,24 @@ internal class TACZPackAccumulator {
             TACZPackEntryType.LOOT_INJECTION -> lootInjections += TACZLootInjectionDefinition.parse(id, TACZJson.parseObject(text))
             TACZPackEntryType.ADVANCEMENT -> advancements[id] = TACZJson.parseObject(text)
             TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
-            TACZPackEntryType.ADDON_DURABILITY -> addonData.getOrPut(type, ::LinkedHashMap)[id] = TACZJson.parseObject(text)
+            TACZPackEntryType.ADDON_DURABILITY, TACZPackEntryType.ADDON_BULLET_INTERACTION, TACZPackEntryType.ADDON_BULLET_PARTICLE,
+            TACZPackEntryType.ADDON_BULLET_SOUND, TACZPackEntryType.ADDON_MELEE_INTERACTION,
+            -> addonData.getOrPut(type, ::LinkedHashMap)[id] = TACZJson.parseObject(text)
+            TACZPackEntryType.ADDON_BLOCK_TAG, TACZPackEntryType.ADDON_ENTITY_TAG ->
+                addonData.getOrPut(type, ::LinkedHashMap).merge(id, TACZJson.parseObject(text), ::mergeVanillaTag)
         }
+    }
+
+    /** 几个枪包里的同一个原版标签合在一起，除非后面的写了 replace */
+    private fun mergeVanillaTag(earlier: JsonObject, later: JsonObject): JsonObject {
+        if (later.get("replace")?.asBoolean == true) {
+            return later
+        }
+        val values = JsonArray()
+        for (tag in listOf(earlier, later)) {
+            (tag.get("values") as? JsonArray)?.let(values::addAll)
+        }
+        return JsonObject().apply { add("values", values) }
     }
 
     /** 链接索引与数据（缺数据/缺类型的索引记为问题并跳过），组装快照。 */

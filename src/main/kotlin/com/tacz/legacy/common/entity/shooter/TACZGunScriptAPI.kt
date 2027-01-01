@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.DefaultAssets
 import com.tacz.legacy.api.event.GunFireEvent
@@ -104,8 +105,9 @@ internal class TACZGunScriptAPI {
         val cycles = modifyProperty(GunPropertyScripts.BURST_COUNT, if (fireMode == FireMode.BURST) data.burstCount.coerceAtLeast(1) else 1)
         val period = modifyProperty(GunPropertyScripts.BURST_SHOOT_INTERVAL, if (fireMode == FireMode.BURST) data.getBurstShootIntervalMs() else 1L)
 
+        var burstIndex = 0
         BurstFireTaskScheduler.addCycleTask(BooleanSupplier {
-            performSingleFire(consumeAmmo, props, inaccuracy, soundDistance, processedSpeed, bulletAmount, damageMultiplier)
+            performSingleFire(consumeAmmo, props, inaccuracy, soundDistance, processedSpeed, bulletAmount, damageMultiplier, burstIndex++)
         }, period, cycles)
     }
 
@@ -136,6 +138,7 @@ internal class TACZGunScriptAPI {
         processedSpeed: Float,
         bulletAmount: Int,
         damageMultiplier: Float,
+        burstIndex: Int,
     ): Boolean {
         if (shooter.isDead || shooter.heldItemMainhand !== itemStack || shooter.heldItemMainhand.isEmpty) {
             return false
@@ -179,7 +182,11 @@ internal class TACZGunScriptAPI {
             val ammoId = data.ammoId ?: DefaultAssets.EMPTY_AMMO_ID
 
             if (soundDistance > 0) {
-                val soundKey = if (props.useSilenceSound) SoundManager.SILENCE_3P_SOUND else SoundManager.SHOOT_3P_SOUND
+                val soundKey = if (Tweaks.isOn { forceFirstPersonShootingSound }) {
+                    if (props.useSilenceSound) SoundManager.SILENCE_SOUND else SoundManager.SHOOT_SOUND
+                } else {
+                    if (props.useSilenceSound) SoundManager.SILENCE_3P_SOUND else SoundManager.SHOOT_3P_SOUND
+                }
                 SoundManager.sendSoundToNearby(
                     shooter, soundDistance, gunId, gunDisplayId, soundKey,
                     0.8f, 0.9f + shooter.world.rand.nextFloat() * 0.125f,
@@ -198,6 +205,11 @@ internal class TACZGunScriptAPI {
                 bullet.applyGunProperties(props, bulletData)
                 bullet.applyShotgunDamageSpread(bulletAmount)
                 bullet.setShotDamageMultiplier(damageMultiplier)
+                bullet.rules?.let { rules ->
+                    rules.burstIndex = burstIndex
+                    rules.pelletIndex = i
+                    rules.silenced = props.useSilenceSound
+                }
                 TACZBulletSpreadResolver.applySpread(
                     shooter = shooter,
                     dataHolder = dataHolder,
@@ -285,6 +297,9 @@ internal class TACZGunScriptAPI {
     fun getNeededAmmoAmount(): Int {
         val gun = iGun ?: return 0
         val maxAmmo = LegacyGunRefitRuntime.computeAmmoCapacity(itemStack)
+        if (Tweaks.discardsMagazine(gun.getGunId(itemStack))) {
+            return maxAmmo
+        }
         return maxAmmo - gun.getCurrentAmmoCount(itemStack)
     }
 

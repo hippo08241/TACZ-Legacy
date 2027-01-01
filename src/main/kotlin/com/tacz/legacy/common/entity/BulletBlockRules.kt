@@ -5,6 +5,8 @@ import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.block.Block
 import net.minecraft.block.material.Material
 import net.minecraft.block.state.IBlockState
+import net.minecraft.entity.EntityLivingBase
+import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.init.Items
 import net.minecraft.item.Item
 import net.minecraft.item.ItemStack
@@ -15,6 +17,9 @@ import net.minecraft.util.math.MathHelper
 import net.minecraft.util.math.RayTraceResult
 import net.minecraft.util.math.Vec3d
 import net.minecraft.world.World
+import net.minecraftforge.common.MinecraftForge
+import net.minecraftforge.event.ForgeEventFactory
+import net.minecraftforge.event.world.BlockEvent
 import net.minecraftforge.fml.common.registry.ForgeRegistries
 import net.minecraftforge.oredict.OreDictionary
 import java.util.concurrent.ConcurrentHashMap
@@ -92,6 +97,18 @@ internal object BulletBlockRules {
     internal fun canPassThrough(state: IBlockState): Boolean = passThroughMatcher().matches(state)
 
     internal fun canDestroy(state: IBlockState): Boolean = destroyMatcher().matches(state)
+
+    /**
+     * 领地保护等是否允许 [shooter] 破坏方块：玩家射手会触发 BreakEvent（并检查出生点保护、冒险模式），非玩家射手遵循 mobGriefing。
+     * 上游没有这些检查。
+     */
+    internal fun mayBreak(world: World, pos: BlockPos, state: IBlockState, shooter: EntityLivingBase?): Boolean {
+        if (shooter !is EntityPlayerMP) {
+            return ForgeEventFactory.getMobGriefingEvent(world, shooter)
+        }
+        return world.isBlockModifiable(shooter, pos) && shooter.capabilities.allowEdit &&
+            !MinecraftForge.EVENT_BUS.post(BlockEvent.BreakEvent(world, pos, state, shooter))
+    }
 }
 
 /**
@@ -101,8 +118,16 @@ internal object BulletBlockRules {
 internal object BulletBlockRayTrace {
     internal fun isBlocked(world: World, start: Vec3d, end: Vec3d): Boolean = rayTraceBlocks(world, start, end) != null
 
-    /** @return 命中的方块，未命中返回 null */
-    internal fun rayTraceBlocks(world: World, start: Vec3d, end: Vec3d): RayTraceResult? {
+    /**
+     * @param stopsAt 按顺序询问碰到的每个方块是否停在这里（附加内容的规则可以让子弹穿过）；null 表示停在第一个
+     * @return 停下的方块，未命中返回 null
+     */
+    internal fun rayTraceBlocks(
+        world: World,
+        start: Vec3d,
+        end: Vec3d,
+        stopsAt: ((RayTraceResult, IBlockState) -> Boolean)? = null,
+    ): RayTraceResult? {
         if (start.x.isNaN() || start.y.isNaN() || start.z.isNaN() || end.x.isNaN() || end.y.isNaN() || end.z.isNaN()) {
             return null
         }
@@ -113,7 +138,7 @@ internal object BulletBlockRayTrace {
         var y = MathHelper.floor(start.y)
         var z = MathHelper.floor(start.z)
         var current = start
-        hit(world, BlockPos(x, y, z), current, end, first = true)?.let { return it }
+        hit(world, BlockPos(x, y, z), current, end, first = true, stopsAt)?.let { return it }
         var steps = 200
         while (steps-- >= 0) {
             if (current.x.isNaN() || current.y.isNaN() || current.z.isNaN()) return null
@@ -153,12 +178,19 @@ internal object BulletBlockRayTrace {
             x = MathHelper.floor(current.x) - if (facing == EnumFacing.EAST) 1 else 0
             y = MathHelper.floor(current.y) - if (facing == EnumFacing.UP) 1 else 0
             z = MathHelper.floor(current.z) - if (facing == EnumFacing.SOUTH) 1 else 0
-            hit(world, BlockPos(x, y, z), current, end, first = false)?.let { return it }
+            hit(world, BlockPos(x, y, z), current, end, first = false, stopsAt)?.let { return it }
         }
         return null
     }
 
-    private fun hit(world: World, pos: BlockPos, from: Vec3d, to: Vec3d, first: Boolean): RayTraceResult? {
+    private fun hit(
+        world: World,
+        pos: BlockPos,
+        from: Vec3d,
+        to: Vec3d,
+        first: Boolean,
+        stopsAt: ((RayTraceResult, IBlockState) -> Boolean)?,
+    ): RayTraceResult? {
         val state = world.getBlockState(pos)
         if (BulletBlockRules.canPassThrough(state)) {
             return null
@@ -170,6 +202,7 @@ internal object BulletBlockRayTrace {
         if (!state.block.canCollideCheck(state, false)) {
             return null
         }
-        return state.collisionRayTrace(world, pos, from, to)
+        val result = state.collisionRayTrace(world, pos, from, to) ?: return null
+        return if (stopsAt == null || stopsAt(result, state)) result else null
     }
 }

@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.event
 
 import com.tacz.legacy.TACZLegacy
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
@@ -117,6 +118,9 @@ internal object LegacyClientOverlayEventHandler {
     }
 
     private fun renderHitMarker(mc: Minecraft) {
+        if (Tweaks.isOn { hideHitMarkers }) {
+            return
+        }
         val scaled = ScaledResolution(mc)
         val snapshot = LegacyHitFeedbackState.currentHitMarkerSnapshot(
             now = GunTime.nowMillis(),

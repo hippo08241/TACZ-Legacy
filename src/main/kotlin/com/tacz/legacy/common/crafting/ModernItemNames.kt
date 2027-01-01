@@ -105,6 +105,18 @@ internal object ModernItemNames {
         ).forEach { (name, old) -> put(name, old to 0) }
     }
 
+    /** 旧名字与元数据 → 新名字 */
+    private val MODERN: Map<Pair<String, Int>, List<String>> by lazy {
+        RENAMED.entries.groupBy({ it.value }, { it.key })
+    }
+
+    /** 1.12 的名字与元数据；名字没有变过的返回 null */
+    internal fun legacy(id: ResourceLocation): Pair<String, Int>? = RENAMED[id.path].takeIf { id.namespace == "minecraft" }
+
+    /** 1.12 的物品或方块在新版本里的名字 */
+    internal fun modern(id: ResourceLocation, meta: Int): List<String> =
+        if (id.namespace == "minecraft") MODERN[id.path to meta].orEmpty() else emptyList()
+
     /** 名字或元数据与 1.12 不同时返回对应的物品；名字没变（或 1.12 没有）时返回 null */
     internal fun renamed(id: ResourceLocation): ItemStack? {
         val (old, meta) = RENAMED[id.path].takeIf { id.namespace == "minecraft" } ?: return null

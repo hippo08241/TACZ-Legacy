@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.gameplay
 
 import com.tacz.legacy.addon.scope.client.ScopePip
+import com.tacz.legacy.addon.tweaks.client.TweaksClient
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
@@ -37,7 +38,7 @@ public object AimSensitivityHooks {
             return scaled.toFloat()
         }
         val server = LegacyConfigManager.server
-        return clampCrawlPitchInput(scaled, player.rotationPitch.toDouble(), server.crawlMaxUpAngle, server.crawlMaxDownAngle).toFloat()
+        return clampCrawlPitchInput(scaled, player.rotationPitch.toDouble(), TweaksClient.crawlMaxUpAngle(player, server.crawlMaxUpAngle), server.crawlMaxDownAngle).toFloat()
     }
 
     /** 不持枪时返回 null（不修改） */
@@ -53,7 +54,7 @@ public object AimSensitivityHooks {
             originalFov = Minecraft.getMinecraft().gameSettings.fovSetting.toDouble(),
             baseMultiplier = client.zoomSensitivityBaseMultiplier,
             screenDistanceCoefficient = client.screenDistanceCoefficient,
-        )
+        ) * TweaksClient.sensitivity(progress)
     }
 
     /**

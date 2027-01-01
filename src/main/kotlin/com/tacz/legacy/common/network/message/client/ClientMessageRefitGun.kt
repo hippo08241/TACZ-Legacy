@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.network.message.client
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.common.application.refit.LegacyGunRefitRuntime
@@ -40,6 +41,9 @@ public class ClientMessageRefitGun() : IMessage, IMessageHandler<ClientMessageRe
     override fun onMessage(message: ClientMessageRefitGun, ctx: MessageContext): IMessage? {
         val player: EntityPlayerMP = ctx.serverHandler.player
         player.serverWorld.addScheduledTask {
+            if (!Tweaks.canRefit(player)) {
+                return@addScheduledTask
+            }
             if (message.attachmentSlotIndex !in 0 until player.inventory.sizeInventory) {
                 return@addScheduledTask
             }

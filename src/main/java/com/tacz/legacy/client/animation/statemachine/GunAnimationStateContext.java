@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.animation.statemachine;
 
+import com.tacz.legacy.addon.tweaks.client.TweaksClient;
 import com.tacz.legacy.api.entity.IGunOperator;
 import com.tacz.legacy.api.entity.ReloadState;
 import com.tacz.legacy.api.item.IGun;
@@ -258,7 +259,7 @@ public class GunAnimationStateContext extends ItemAnimationStateContext {
     }
 
     public boolean shouldSlide() {
-        return processCameraEntity(entity -> gunData != null && entity.isSneaking() && gunData.canSlide()).orElse(false);
+        return processCameraEntity(entity -> gunData != null && gunData.canSlide() && TweaksClient.isTilting(entity)).orElse(false);
     }
 
     public void anchorWalkDist() {

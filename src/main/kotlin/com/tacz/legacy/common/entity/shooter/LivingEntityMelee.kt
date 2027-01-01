@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.bullet.BulletInteractions
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.foundation.TaczDebugState
 import com.tacz.legacy.api.event.GunMeleeEvent
@@ -16,6 +17,7 @@ import net.minecraft.entity.EntityLivingBase
 import net.minecraft.entity.SharedMonsterAttributes
 import net.minecraft.entity.ai.attributes.AttributeModifier
 import net.minecraft.entity.player.EntityPlayer
+import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraft.item.ItemStack
 import net.minecraft.potion.PotionEffect
 import net.minecraft.util.DamageSource
@@ -114,11 +116,16 @@ public class LivingEntityMelee(
             EntityLivingBase::class.java, shooter.entityBoundingBox.grow(distance),
         )
         val realDamage by lazy(LazyThreadSafetyMode.NONE) { resolveDamage(source.damage) }
+        var hitAny = false
         for (living in candidates) {
             val targetEye = Vec3d(living.posX, living.posY + living.eyeHeight, living.posZ)
             if (isInMeleeCone(eyePos, look, distance, targetEye, source.rangeAngle) && shooter.canEntityBeSeen(living)) {
+                hitAny = hitAny || living !== shooter
                 hurt(living, source, realDamage)
             }
+        }
+        if (!hitAny && shooter is EntityPlayerMP) {
+            BulletInteractions.onMelee(shooter, 1 + distance, realDamage)
         }
         (shooter as? EntityPlayer)?.addExhaustion(0.1f)
         if (TaczDebugState.enabled) {

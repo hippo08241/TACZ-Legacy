@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.addon.ammobox.AmmoBoxBaubles
 import com.tacz.legacy.api.item.IAmmoBox
@@ -37,6 +38,9 @@ public class LivingEntityUnload(
         ) {
             return
         }
+        if (Tweaks.gun { !allowUnload }) {
+            return
+        }
         val held = data.heldGun() ?: return
         // 只处理当前主手上的那把枪
         if (held.stack !== shooter.heldItemMainhand || !canUnloadAmmo(held.iGun, held.stack, held.gunData)) {
@@ -46,13 +50,13 @@ public class LivingEntityUnload(
         val scriptFunc = GunScriptHooks.find(held.gunData, "unload_ammo")
         if (scriptFunc != null) {
             val api = TACZGunScriptAPI.create(shooter, data, held.stack)
-            GunScriptHooks.run(held.gunData, "unload_ammo", { unloadAmmo(shooter, held.stack, held.iGun, held.gunData); Unit }) {
+            GunScriptHooks.run(held.gunData, "unload_ammo", { unloadAmmo(shooter, held.stack, held.iGun, held.gunData, unloadsBarrel()); Unit }) {
                 scriptFunc.call(CoerceJavaToLua.coerce(api))
                 Unit
             }
             return
         }
-        unloadAmmo(shooter, held.stack, held.iGun, held.gunData)
+        unloadAmmo(shooter, held.stack, held.iGun, held.gunData, unloadsBarrel())
     }
 
     public companion object {
@@ -72,10 +76,13 @@ public class LivingEntityUnload(
             return gunData.scriptId == null || gunData.allowAmmoUnload || GunScriptHooks.find(gunData, "unload_ammo") != null
         }
 
-        /** 当前装填的子弹数（弹匣 + 闭膛枪的膛内一发） */
+        /** 是否连同膛内的一发一起卸出（附加内容：操作调整） */
+        private fun unloadsBarrel(): Boolean = !Tweaks.gun { !unloadBulletInBarrel }
+
+        /** 可以卸出的子弹数（弹匣 + 闭膛枪的膛内一发） */
         @JvmStatic
         public fun loadedAmmoCount(iGun: IGun, stack: ItemStack, gunData: GunCombatData): Int {
-            val chambered = gunData.boltType != BoltType.OPEN_BOLT && iGun.hasBulletInBarrel(stack)
+            val chambered = gunData.boltType != BoltType.OPEN_BOLT && iGun.hasBulletInBarrel(stack) && unloadsBarrel()
             return iGun.getCurrentAmmoCount(stack).coerceAtLeast(0) + if (chambered) 1 else 0
         }
 

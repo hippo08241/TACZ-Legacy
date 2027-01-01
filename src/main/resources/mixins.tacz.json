@@ -10,25 +10,27 @@
     "ContainerMixin",
     "AdvancementManagerMixin",
     "ContainerRepairMixin",
+    "EnchantmentProtectionMixin",
     "NetHandlerPlayServerMixin"
   ],
   "client": [
     "client.AbstractClientPlayerMixin",
+    "client.ActiveRenderInfoAccessor",
+    "client.DynamicTextureAccessor",
     "client.EntityRendererAccessor",
     "client.EntityRendererMixin",
+    "client.GuiContainerCreativeAccessor",
+    "client.ItemRendererMixin",
+    "client.LayerHeldItemMixin",
+    "client.MinecraftInvoker",
+    "client.MinecraftMixin",
+    "client.ModelBipedGunPoseMixin",
+    "client.ModelPlayerMixin",
     "client.RenderGlobalAccessor",
     "client.RenderGlobalMixin",
     "client.RenderInformationAccessor",
-    "client.MinecraftInvoker",
-    "client.MinecraftMixin",
-    "client.ItemRendererMixin",
-    "client.ModelBipedGunPoseMixin",
-    "client.LayerHeldItemMixin",
-    "client.ModelPlayerMixin",
     "client.RenderPlayerMixin",
-    "client.ActiveRenderInfoAccessor",
-    "client.GuiContainerCreativeAccessor",
-    "client.DynamicTextureAccessor"
+    "client.SoundHandlerInvoker"
   ],
   "server": []
 }

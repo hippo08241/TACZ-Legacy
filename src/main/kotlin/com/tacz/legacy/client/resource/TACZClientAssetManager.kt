@@ -371,7 +371,11 @@ internal object TACZClientAssetManager {
         TACZAudioRuntime.reload(ArrayList(packSources), audioReferenceSnapshot)
 
         // Only keep the vanilla resource-pack bridge alive when explicitly running legacy fallback.
-        GunPackSoundResourcePack.synchronize(soundResources, TACZAudioRuntime.shouldUseLegacyMinecraftBridge())
+        // 枪包也可以像普通资源包一样用 sounds.json 定义声音事件（上游枪包就是资源包）
+        val soundEventDomains = (snapshot.packs.values.map { it.meta.name } + snapshot.packInfos.keys).filterTo(LinkedHashSet()) { namespace ->
+            hasPackAsset(ResourceLocation(namespace, "sounds.json"))
+        }
+        GunPackSoundResourcePack.synchronize(soundResources, soundEventDomains, TACZAudioRuntime.shouldUseLegacyMinecraftBridge())
 
         buildAttachmentIndices(snapshot)
         loadAdsPresets()

@@ -1,5 +1,6 @@
 package com.tacz.legacy.common
 
+import com.tacz.legacy.addon.tweaks.EndlessAmmoPotion
 import com.tacz.legacy.common.advancement.GunPackAdvancements
 import com.tacz.legacy.common.advancement.TACZCriteria
 import com.tacz.legacy.TACZLegacy
@@ -28,6 +29,7 @@ internal open class CommonProxy {
         MinecraftForge.EVENT_BUS.register(ItemRegisterer)
         MinecraftForge.EVENT_BUS.register(EntityRegisterer)
         MinecraftForge.EVENT_BUS.register(SoundRegisterer)
+        MinecraftForge.EVENT_BUS.register(EndlessAmmoPotion)
         MinecraftForge.EVENT_BUS.register(LegacyMissingMappingHandler)
         MinecraftForge.EVENT_BUS.register(PreventGunLeftClickHandler)
         MinecraftForge.EVENT_BUS.register(BlockInteractionEvents)

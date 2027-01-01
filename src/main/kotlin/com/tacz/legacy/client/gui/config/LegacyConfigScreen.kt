@@ -2,6 +2,7 @@ package com.tacz.legacy.client.gui.config
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.addon.Addons
+import com.tacz.legacy.common.config.ConfigOption
 import com.tacz.legacy.common.config.LegacyConfigManager
 import net.minecraft.client.gui.GuiScreen
 import net.minecraft.client.resources.I18n
@@ -59,16 +60,17 @@ public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
         private fun addonsElement(cfg: Configuration): IConfigElement = CategoryElement(
             ConfigScreenLayout.ADDONS_KEY,
             Addons.ALL.map { addon ->
-                val groups = addon.options.groupBy { it.category }.map { (category, options) ->
-                    category to options.map { TranslatedElement(cfg.getCategory(category)[it.key], ConfigScreenLayout.addonOptionKey(it)) }
-                }
-                val (own, children) = groups.partition { it.first == addon.id }
-                CategoryElement(
-                    ConfigScreenLayout.addonKey(addon.id),
-                    own.flatMap { it.second } + children.map { (category, options) -> CategoryElement(ConfigScreenLayout.addonKey(category), options) },
-                )
+                addonElement(cfg, addon.id, addon.options.groupBy { it.category })
             },
         )
+
+        /** 一个分类：自己的选项在前，子分类（名称多一段）在后 */
+        private fun addonElement(cfg: Configuration, category: String, options: Map<String, List<ConfigOption<*, *>>>): IConfigElement {
+            val own = options[category].orEmpty().map { TranslatedElement(cfg.getCategory(category)[it.key], ConfigScreenLayout.addonOptionKey(it)) }
+            val children = options.keys.filter { it.startsWith("$category.") }
+                .map { "$category." + it.removePrefix("$category.").substringBefore('.') }.distinct()
+            return CategoryElement(ConfigScreenLayout.addonKey(category), own + children.map { addonElement(cfg, it, options) })
+        }
 
         private fun Configuration.categoryOrNull(name: String): ConfigCategory? = if (hasCategory(name)) getCategory(name) else null
     }

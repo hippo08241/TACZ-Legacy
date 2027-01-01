@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.particle
 
+import com.tacz.legacy.addon.tweaks.bullet.BulletRules
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.registry.LegacySoundEvents
 import net.minecraft.block.Block
@@ -25,7 +26,7 @@ internal object LegacyBulletClientEffects {
      * 射手本人不会听到自己的子弹掠过。
      */
     internal fun tickBulletWhiz(bullet: EntityKineticBullet) {
-        if (bullet.whizPlayed) {
+        if (bullet.whizPlayed || BulletRules.hasWhizzRules()) {
             return
         }
         val player = Minecraft.getMinecraft().player ?: return

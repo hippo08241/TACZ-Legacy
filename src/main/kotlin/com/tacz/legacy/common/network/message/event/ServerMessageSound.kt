@@ -106,10 +106,16 @@ public class ServerMessageSound() : IMessage {
                     sound.resolveVolume(random, message.volume),
                     sound.resolvePitch(random, message.pitch),
                     message.distance,
-                    message.soundName == SoundManager.SHOOT_3P_SOUND || message.soundName == SoundManager.SILENCE_3P_SOUND,
+                    message.soundName in SHOT_SOUNDS,
                 )
             }
             return null
+        }
+
+        private companion object {
+            /** 不带 3P 的由设置 ForceFirstPersonShootingSound 使用 */
+            val SHOT_SOUNDS: Set<String> =
+                setOf(SoundManager.SHOOT_3P_SOUND, SoundManager.SILENCE_3P_SOUND, SoundManager.SHOOT_SOUND, SoundManager.SILENCE_SOUND)
         }
     }
 }

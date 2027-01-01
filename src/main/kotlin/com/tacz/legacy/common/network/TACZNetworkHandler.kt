@@ -2,7 +2,10 @@ package com.tacz.legacy.common.network
 
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.common.network.message.client.*
+import com.tacz.legacy.common.network.message.client.ClientMessageShareGunSound
+import com.tacz.legacy.common.network.message.client.ClientMessageTiltGun
 import com.tacz.legacy.common.network.message.event.*
+import com.tacz.legacy.common.network.message.event.ServerMessageSharedGunSound
 import net.minecraft.entity.Entity
 import net.minecraft.entity.player.EntityPlayerMP
 import net.minecraftforge.fml.common.network.NetworkRegistry
@@ -72,6 +75,9 @@ public object TACZNetworkHandler {
         registerC2S<ClientMessageSetAttachmentVariant>()
         registerS2C(ServerMessageSwapItem.Handler::class.java, ServerMessageSwapItem::class.java)
         registerC2S<ClientMessageClearJam>()
+        registerC2S<ClientMessageTiltGun>()
+        registerC2S<ClientMessageShareGunSound>()
+        registerS2C(ServerMessageSharedGunSound.Handler::class.java, ServerMessageSharedGunSound::class.java)
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.resource.GunDataAccessor
@@ -23,6 +24,11 @@ public class LivingEntityCrawl(
     /** 每 tick：姿势被别的原因改掉（站起来、下水、上梯子）或不再满足趴下条件时退出趴下 */
     public fun tickCrawling() {
         val player = shooter as? EntityPlayer ?: return
+        if (isTurnedOff()) {
+            // 只放弃自己的状态，趴下的姿势交给其他模组
+            data.isCrawling = false
+            return
+        }
         if (shooter.world.isRemote) {
             // 客户端只同步状态：强制爬行由服务端设置并经数据同步传来
             data.isCrawling = AquaAcrobaticsCompat.isCrawling(player)
@@ -36,8 +42,13 @@ public class LivingEntityCrawl(
         }
     }
 
+    private fun isTurnedOff(): Boolean = Tweaks.isOn { !crawl.enabled }
+
     private fun canCrawl(): Boolean {
         val player = shooter as? EntityPlayer ?: return false
+        if (isTurnedOff()) {
+            return false
+        }
         if (!LegacyConfigManager.server.enableCrawl || !AquaAcrobaticsCompat.isLoaded) {
             return false
         }

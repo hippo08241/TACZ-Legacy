@@ -1,5 +1,6 @@
 package com.tacz.legacy
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.client.ClientProxy
 import com.tacz.legacy.command.TaczServerCommand
 import com.tacz.legacy.common.CommonProxy
@@ -85,6 +86,7 @@ public object TACZLegacy {
         AmmoBoxBaubles.init()
         GunDurability.init()
         GunnerNpcs.init()
+        Tweaks.init()
     }
 
     @Mod.EventHandler

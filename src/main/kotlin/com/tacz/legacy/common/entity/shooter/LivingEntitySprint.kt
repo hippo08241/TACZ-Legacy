@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.common.resource.GunDataAccessor
@@ -20,7 +21,10 @@ public class LivingEntitySprint(
 
     /** 上游 getProcessedSprintStatus(sprint)：瞄准或换弹（收尾阶段除外）时不允许冲刺。 */
     public fun shouldBlockSprint(): Boolean {
-        return data.isAiming || (data.reloadStateType.isReloading() && !data.reloadStateType.isReloadFinishing())
+        if (data.isAiming || data.tiltBlocksSprint) {
+            return true
+        }
+        return data.reloadStateType.isReloading() && !data.reloadStateType.isReloadFinishing() && !Tweaks.gun { sprintWhileReloading }
     }
 
     public fun tickSprint() {

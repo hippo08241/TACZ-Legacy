@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ShootResult
@@ -225,7 +226,7 @@ internal object LegacyClientShootCoordinator {
         if (coolDown >= SCHEDULE_WINDOW_MS) return ShootResult.COOL_DOWN
 
         preCheck(player, operator, stack, iGun, gunData, display, playDrySound = true)?.let { return it }
-        if (operator.getSynSprintTime() > 0f) return ShootResult.IS_SPRINTING
+        if (operator.getSynSprintTime() > 0f && !Tweaks.gun { shootWhileSprinting }) return ShootResult.IS_SPRINTING
 
         val shootEvent = GunShootEvent(player, stack, Side.CLIENT)
         if (MinecraftForge.EVENT_BUS.post(shootEvent)) return ShootResult.FORGE_EVENT_CANCEL

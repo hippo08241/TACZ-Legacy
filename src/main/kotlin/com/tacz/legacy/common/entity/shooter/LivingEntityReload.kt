@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.IGunOperator
 import com.tacz.legacy.api.entity.ReloadState
@@ -49,7 +50,7 @@ public class LivingEntityReload(
         // 服务端的计时晚于客户端开始，否则会拒绝客户端已经开始的换弹
         val grace = if (shooter.world.isRemote) 0L else LivingEntityShoot.SYNC_GRACE_MS
         // 正在射击冷却
-        if (shoot.getShootCoolDown() > grace) return
+        if (shoot.getShootCoolDown() > grace && !Tweaks.gun { reloadWhileShooting }) return
         // 还没有完成切枪
         if (draw.getDrawCoolDown() > grace) return
         // 在拉栓

@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.client.animation.statemachine.AnimationStateMachine
 import com.tacz.legacy.api.item.IGun
@@ -210,7 +211,9 @@ internal object LegacyClientGunAnimationDriver {
         val stateMachine = display.animationStateMachine ?: return false
         val movement = player.movementInput
         val input = determineLoopInput(
-            isSprinting = player.isSprinting,
+            // 附加内容允许边跑边打时，开火期间不播放跑步动作（上游 TickAnimationEventMixin）
+            isSprinting = player.isSprinting &&
+                !(Tweaks.gun { shootWhileSprinting } && LegacyClientShootCoordinator.getClientShootCoolDownMs(player) > 0),
             isSneaking = player.isSneaking || com.tacz.legacy.api.entity.IGunOperator.fromLivingEntity(player).getDataHolder().isCrawling,
             moveForward = movement?.moveForward ?: 0f,
             moveStrafe = movement?.moveStrafe ?: 0f,

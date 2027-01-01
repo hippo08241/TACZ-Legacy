@@ -1,5 +1,8 @@
 package com.tacz.legacy.client.gameplay
 
+import com.tacz.legacy.addon.durability.GunDurability
+import com.tacz.legacy.addon.tweaks.Tweaks
+import com.tacz.legacy.addon.tweaks.client.TweaksClient
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.addon.durability.DurabilityClient
 import com.tacz.legacy.api.entity.IGunOperator
@@ -107,6 +110,7 @@ internal object LegacyClientPlayerGunBridge {
         }
         tickClientAutoBolt(player, operator)
         operator.tick()
+        TweaksClient.tick(player)
         LegacyClientGunAnimationDriver.tickLoopAnimation(player)
     }
 
@@ -158,6 +162,8 @@ internal object LegacyClientPlayerGunBridge {
             LegacyClientShootCoordinator.resetCharge()
             lastHeldGunSignature = signature
             autoReloadSuppressed = false
+            boltBeforeReload = false
+            queuedReloadTicks = 0
         }
         lastHeldGunStack = mainHand.copy()
     }
@@ -167,7 +173,7 @@ internal object LegacyClientPlayerGunBridge {
      * 原实现是“疾跑 3 tick 就取消换弹”，乱按移动/疾跑键时换弹会被反复打断、永远装不上子弹。
      */
     private fun stopSprintWhileReloading(player: EntityPlayerSP, operator: IGunOperator): Unit {
-        if (!player.isSprinting || !operator.getSynReloadState().stateType.isReloading()) {
+        if (!player.isSprinting || !operator.getSynReloadState().stateType.isReloading() || Tweaks.gun { sprintWhileReloading }) {
             return
         }
         player.isSprinting = false
@@ -215,6 +221,9 @@ internal object LegacyClientPlayerGunBridge {
         var presses = 0
         while (ControllerGunInput.consumePress(LegacyKeyBindings.CRAWL, Button.CRAWL)) {
             presses++
+        }
+        if (Tweaks.isOn { !crawl.enabled }) {
+            return
         }
         val crawling = operator.getDataHolder().isCrawling
         val wanted: Boolean
@@ -270,7 +279,7 @@ internal object LegacyClientPlayerGunBridge {
             operator.getSynMeleeCoolDown() != 0L || operator.getSynSprintTime() > 0f ||
             operator.getSynIsAiming() || operator.getSynAimingProgress() > 0f || player.isSprinting
         val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack))
-        if (busy || gunData == null) {
+        if (busy || gunData == null || Tweaks.gun { !allowUnload }) {
             player.sendStatusMessage(TextComponentTranslation("message.tacz.unload.cannot"), true)
             return false
         }
@@ -289,34 +298,58 @@ internal object LegacyClientPlayerGunBridge {
         return true
     }
 
+    /** 附加内容允许射击中换弹时，按键那一刻正好有一发还没打出去，就在接下来几 tick 里再试 */
+    private var queuedReloadTicks: Int = 0
+
+    private const val RELOAD_QUEUE_TICKS: Int = 5
+
+    /** 附加内容关闭了自动拉栓：要先拉栓才能换弹，拉完后继续换弹（上游 LocalPlayerBoltMixin / LocalPlayerReloadMixin） */
+    private var boltBeforeReload: Boolean = false
+
     private fun processReloadInput(player: EntityPlayerSP, operator: IGunOperator): Unit {
+        val whileShooting = Tweaks.gun { reloadWhileShooting }
         while (ControllerGunInput.consumePress(LegacyKeyBindings.RELOAD, Button.RELOAD)) {
             autoReloadSuppressed = false
-            val stack = player.heldItemMainhand
-            val iGun = stack.item as? IGun ?: continue
-            if (iGun.useInventoryAmmo(stack)) {
-                continue
-            }
-            requestReload(player, operator, stack, iGun)
+            queuedReloadTicks = if (whileShooting) RELOAD_QUEUE_TICKS else 1
+        }
+        if (queuedReloadTicks <= 0) {
+            return
+        }
+        queuedReloadTicks--
+        val stack = player.heldItemMainhand
+        val iGun = stack.item as? IGun ?: return
+        if (iGun.useInventoryAmmo(stack)) {
+            return
+        }
+        if (Tweaks.gun { manualBolting } && needsBolt(player, operator, stack, iGun)) {
+            boltBeforeReload = true
+            queuedReloadTicks = 0
+            return
+        }
+        if (requestReload(player, operator, stack, iGun)) {
+            queuedReloadTicks = 0
         }
     }
 
-    /** 本地发起换弹；状态确实发生变化时才通知服务端并播放动画与音效。 */
-    private fun requestReload(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Unit {
+    /**
+     * 本地发起换弹；状态确实发生变化时才通知服务端并播放动画与音效。
+     * @return 是否开始了换弹
+     */
+    private fun requestReload(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Boolean {
         // 射击/切枪/拉栓由 operator.reload() 自己判断；近战冷却只在客户端状态锁里
         // 蓄力期间不接受换弹，避免重置蓄力或覆盖蓄力动画
         if (operator.getSynMeleeCoolDown() > 0L || LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.isCharging) {
-            return
+            return false
         }
-        // 上游：开火后 100 ms 内不接受换弹
-        if (LegacyClientShootCoordinator.isWithinLastShot(RELOAD_AFTER_SHOOT_GUARD_MS)) {
-            return
+        // 上游：开火后 100 ms 内不接受换弹。附加内容允许射击中换弹时不看：连发枪的射击间隔比它还短
+        if (LegacyClientShootCoordinator.isWithinLastShot(RELOAD_AFTER_SHOOT_GUARD_MS) && !Tweaks.gun { reloadWhileShooting }) {
+            return false
         }
         val noAmmo = isEmptyForSound(player, stack, iGun, countInventory = false)
         val before = operator.getSynReloadState().stateType
         operator.reload()
         if (before == operator.getSynReloadState().stateType) {
-            return
+            return false
         }
         LegacyClientShootCoordinator.resetCharge()
         TACZNetworkHandler.sendToServer(ClientMessagePlayerReload())
@@ -324,6 +357,7 @@ internal object LegacyClientPlayerGunBridge {
         val display = LegacyClientGunAnimationDriver.resolveDisplayInstance(stack)
         TACZClientGunSoundCoordinator.stopPlayGunSound()
         TACZClientGunSoundCoordinator.playReloadSound(player, display, noAmmo)
+        return true
     }
 
     private const val RELOAD_AFTER_SHOOT_GUARD_MS: Long = 100L
@@ -384,10 +418,10 @@ internal object LegacyClientPlayerGunBridge {
      * 上游 LocalPlayerDataHolder 的客户端状态锁：换弹中、射击/切枪/近战冷却中、拉栓中，
      * 以及已经预约但还没开火的射击期间，不能切换射击模式、检视、近战或拉栓。
      */
-    private fun isStateLocked(operator: IGunOperator): Boolean {
-        return LegacyClientShootCoordinator.isShotPending() || LegacyClientShootCoordinator.isCharging ||
+    private fun isStateLocked(operator: IGunOperator, ignoreShooting: Boolean = false): Boolean {
+        val shooting = LegacyClientShootCoordinator.isShotPending() || operator.getSynShootCoolDown() > 0L
+        return shooting && !ignoreShooting || LegacyClientShootCoordinator.isCharging ||
             operator.getSynReloadState().stateType.isReloading() ||
-            operator.getSynShootCoolDown() > 0L ||
             operator.getSynDrawCoolDown() > 0L ||
             operator.getSynIsBolting() ||
             operator.getSynMeleeCoolDown() > 0L
@@ -397,7 +431,7 @@ internal object LegacyClientPlayerGunBridge {
         while (ControllerGunInput.consumePress(LegacyKeyBindings.FIRE_SELECT, Button.FIRE_SELECT)) {
             val stack = player.heldItemMainhand
             val iGun = stack.item as? IGun ?: continue
-            if (isStateLocked(operator)) {
+            if (isStateLocked(operator, ignoreShooting = Tweaks.gun { fireSelectWhileShooting })) {
                 continue
             }
             val before = iGun.getFireMode(stack)
@@ -419,6 +453,9 @@ internal object LegacyClientPlayerGunBridge {
             if (isStateLocked(operator)) {
                 continue
             }
+            if (cancelInspection(player, stack)) {
+                continue
+            }
             val iGun = stack.item as IGun
             // 上游 LocalPlayerInspect：停止正在播放的枪械音效，按空仓与否播放检视音效
             val noAmmo = isEmptyForSound(player, stack, iGun, countInventory = true)
@@ -427,6 +464,26 @@ internal object LegacyClientPlayerGunBridge {
             LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT)
             DurabilityClient.onInspect(player, stack)
         }
+    }
+
+    private var lastInspectTime: Long = 0L
+
+    private const val CANCEL_INSPECT_TICKS: Long = 3L * 20L
+
+    /** 附加内容：3 秒内再按一次检视键就停止检视（上游 LocalPlayerInspectMixin）。卡弹时检视是用来排除故障的，不停止 */
+    private fun cancelInspection(player: EntityPlayerSP, stack: ItemStack): Boolean {
+        if (!Tweaks.gun { cancelInspection } || GunDurability.blocked(stack) != null) {
+            return false
+        }
+        val now = player.world.totalWorldTime
+        if (now - lastInspectTime !in 0..CANCEL_INSPECT_TICKS) {
+            lastInspectTime = now
+            return false
+        }
+        lastInspectTime = 0L
+        TACZClientGunSoundCoordinator.stopPlayGunSound()
+        LegacyClientGunAnimationDriver.triggerIfInitialized(stack, GunAnimationConstant.INPUT_INSPECT_RETREAT)
+        return true
     }
 
     private fun processOpenConfigInput(mc: Minecraft, player: EntityPlayerSP) {
@@ -455,7 +512,7 @@ internal object LegacyClientPlayerGunBridge {
                 continue
             }
             val gunStack = player.heldItemMainhand
-            if (!LegacyGunRefitRuntime.canOpenRefit(gunStack)) {
+            if (!LegacyGunRefitRuntime.canOpenRefit(gunStack) || !Tweaks.canRefit(player)) {
                 continue
             }
             mc.displayGuiScreen(GunRefitScreen())
@@ -565,16 +622,14 @@ internal object LegacyClientPlayerGunBridge {
 
         // 尝试触发拉拴（与上游 bolt() 条件对齐）
         if (!data.isBolting) {
-            val gunId = iGun.getGunId(stack)
-            val gunData = GunDataAccessor.getGunData(gunId) ?: return
-            if (gunData.boltType != BoltType.MANUAL_ACTION) return
-            val hasAmmoInBarrel = iGun.hasBulletInBarrel(stack)
-            if (hasAmmoInBarrel) return
-            val useInventoryAmmo = iGun.useInventoryAmmo(stack)
-            val hasInventoryAmmo = iGun.hasInventoryAmmo(player, stack, operator.needCheckAmmo())
-            val noAmmo = (useInventoryAmmo && !hasInventoryAmmo) ||
-                (!useInventoryAmmo && iGun.getCurrentAmmoCount(stack) < 1)
-            if (noAmmo) return
+            if (boltBeforeReload && !isStateLocked(operator) && !needsBolt(player, operator, stack, iGun)) {
+                boltBeforeReload = false
+                requestReload(player, operator, stack, iGun)
+                return
+            }
+            if (!needsBolt(player, operator, stack, iGun)) return
+            // 附加内容可以关闭自动拉栓，改为点击开火键（见 processShootInput）
+            if (!boltBeforeReload && Tweaks.gun { manualBolting }) return
             // 上游客户端在射击冷却结束前保持状态锁，拉栓要等冷却结束后才开始
             if (isStateLocked(operator)) return
 
@@ -584,6 +639,19 @@ internal object LegacyClientPlayerGunBridge {
         // 对于客户端来说，膛内弹药被填入的状态同步到客户端的瞬间，bolt 过程才算完全结束
         if (data.isBolting && iGun.hasBulletInBarrel(stack)) {
             data.isBolting = false
+        }
+    }
+
+    /** 手动拉栓的枪膛内没有子弹，而弹匣（或背包）里还有 */
+    private fun needsBolt(player: EntityPlayerSP, operator: IGunOperator, stack: ItemStack, iGun: IGun): Boolean {
+        val gunData = GunDataAccessor.getGunData(iGun.getGunId(stack)) ?: return false
+        if (gunData.boltType != BoltType.MANUAL_ACTION || iGun.hasBulletInBarrel(stack)) {
+            return false
+        }
+        return if (iGun.useInventoryAmmo(stack)) {
+            iGun.hasInventoryAmmo(player, stack, operator.needCheckAmmo())
+        } else {
+            iGun.getCurrentAmmoCount(stack) >= 1
         }
     }
 
@@ -646,7 +714,7 @@ internal object LegacyClientPlayerGunBridge {
 
     /** 开火、蓄力时停止疾跑（上游 LocalPlayerSprint.stopSprint），先停再判断能否开火 */
     private fun stopSprint(player: EntityPlayerSP) {
-        if (!player.isSprinting) {
+        if (!player.isSprinting || Tweaks.gun { shootWhileSprinting }) {
             return
         }
         player.setSprinting(false)

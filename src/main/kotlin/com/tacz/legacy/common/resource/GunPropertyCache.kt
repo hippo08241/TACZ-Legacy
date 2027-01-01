@@ -3,6 +3,8 @@ package com.tacz.legacy.common.resource
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.tacz.legacy.addon.durability.GunDurability
+import com.tacz.legacy.addon.tweaks.GunValue
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import com.tacz.legacy.api.item.gun.FireMode
@@ -145,7 +147,7 @@ internal data class GunPropertyCache(
             val config = LegacyConfigManager.server
             val configStamp = listOf(
                 config.damageBaseMultiplier, config.armorIgnoreBaseMultiplier, config.headShotBaseMultiplier,
-                LegacyConfigManager.common.defaultGunFireSoundDistance.toDouble(),
+                LegacyConfigManager.common.defaultGunFireSoundDistance.toDouble(), Tweaks.revision.toDouble(),
             )
             val props = cache.get(snapshot, Key(gunId, fireMode, attachmentIds, configStamp)) {
                 compute(snapshot, raw, gunId, gunData, fireMode, attachmentIds)
@@ -175,13 +177,14 @@ internal data class GunPropertyCache(
 
             // 射速：上游 GunData.getRoundsPerMinute(fireMode)，调整后不大于 0 时取 300
             val baseRpm = (gunData.roundsPerMinute + adjust.rpm).let { if (it <= 0) 300 else it }
+                .let { Tweaks.eval(GunValue.RPM, it.toDouble()).toInt() }
             val rpm = Math.round(eval("rpm", baseRpm.toDouble())).toInt()
 
             // 伤害表：有 damage_adjust 时逐档加开火模式调整，否则只有一档无限距离；都乘 DamageBaseMultiplier
-            val damageBaseMultiplier = config.damageBaseMultiplier
-            val baseDamage = extra?.damageAdjust?.takeIf { it.isNotEmpty() }
-                ?.map { DistanceDamagePoint(it.distance, ((it.damage + adjust.damage) * damageBaseMultiplier).toFloat()) }
-                ?: listOf(DistanceDamagePoint(Int.MAX_VALUE.toFloat(), ((bullet.damage + adjust.damage) * damageBaseMultiplier).toFloat()))
+            fun baseDamage(value: Float): Float =
+                Tweaks.eval(GunValue.DAMAGE, (value + adjust.damage) * config.damageBaseMultiplier).toFloat()
+            val baseDamage = extra?.damageAdjust?.takeIf { it.isNotEmpty() }?.map { DistanceDamagePoint(it.distance, baseDamage(it.damage)) }
+                ?: listOf(DistanceDamagePoint(Int.MAX_VALUE.toFloat(), baseDamage(bullet.damage)))
             val damageModifiers = numeric("damage")
             val damage = if (damageModifiers.isEmpty()) baseDamage else baseDamage.map {
                 DistanceDamagePoint(it.distance, ModifierEvaluator.eval(damageModifiers, it.damage.toDouble()).toFloat())
@@ -193,8 +196,14 @@ internal data class GunPropertyCache(
 
             // 穿甲：没有 extra_damage 时基础值为 0（上游初始值）。
             // 爆头：上游此时基础值也是 0，等于爆头不造成伤害，而物品提示显示 100%；这里按 1 处理，与提示一致
-            val armorIgnore = eval("armor_ignore", ((extra?.armorIgnore ?: 0f) + adjust.armorIgnore) * config.armorIgnoreBaseMultiplier).toFloat()
-            val headShot = eval("head_shot", ((extra?.headShotMultiplier ?: 1f) + adjust.headShot) * config.headShotBaseMultiplier).toFloat()
+            val armorIgnore = eval(
+                "armor_ignore",
+                Tweaks.eval(GunValue.ARMOR_IGNORE, ((extra?.armorIgnore ?: 0f) + adjust.armorIgnore) * config.armorIgnoreBaseMultiplier),
+            ).toFloat()
+            val headShot = eval(
+                "head_shot",
+                Tweaks.eval(GunValue.HEADSHOT, ((extra?.headShotMultiplier ?: 1f) + adjust.headShot) * config.headShotBaseMultiplier),
+            ).toFloat()
             val knockback = eval("knockback", (bullet.knockback + adjust.knockback).toDouble()).toFloat()
             val pierce = Math.round(eval("pierce", bullet.pierce.toDouble())).toInt()
 
@@ -218,8 +227,8 @@ internal data class GunPropertyCache(
 
             return GunPropertyCache(
                 rpm = rpm,
-                aimTimeS = eval("ads", gunData.aimTimeS.toDouble()).toFloat(),
-                ammoSpeed = eval("ammo_speed", (bullet.speed + adjust.ammoSpeed).toDouble()).toFloat(),
+                aimTimeS = eval("ads", Tweaks.eval(GunValue.AIM_TIME, gunData.aimTimeS.toDouble())).toFloat(),
+                ammoSpeed = eval("ammo_speed", Tweaks.eval(GunValue.SPEED, (bullet.speed + adjust.ammoSpeed).toDouble())).toFloat(),
                 damage = damage,
                 effectiveRange = effectiveRange,
                 armorIgnore = armorIgnore,

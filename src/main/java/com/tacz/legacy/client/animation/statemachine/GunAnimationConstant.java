@@ -15,6 +15,8 @@ public class GunAnimationConstant {
     public static final String INPUT_BAYONET_PUSH = "bayonet_push";
     public static final String INPUT_RELOAD = "reload";
     public static final String INPUT_CANCEL_RELOAD = "cancel_reload";
+    /** 动画脚本内部使用的输入，附加内容用它停止检视 */
+    public static final String INPUT_INSPECT_RETREAT = "inspect_retreat";
     public static final String INPUT_INSPECT_BREAK_OUT = "inspect_break_out";
     public static final String INPUT_SHOOT = "shoot";
     public static final String INPUT_WALK = "walk";

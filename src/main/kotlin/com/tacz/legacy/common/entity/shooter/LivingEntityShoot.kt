@@ -1,5 +1,6 @@
 package com.tacz.legacy.common.entity.shooter
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.api.entity.ShootResult
 import com.tacz.legacy.api.event.GunShootEvent
@@ -87,7 +88,7 @@ public class LivingEntityShoot(
         // 检查是否在拉栓
         if (data.isBolting) return ShootResult.IS_BOLTING
         // 检查是否在奔跑
-        if (data.sprintTimeS > 0) return ShootResult.IS_SPRINTING
+        if (data.sprintTimeS > 0 && !Tweaks.gun { shootWhileSprinting }) return ShootResult.IS_SPRINTING
         // 蓄力进度检查（上游 1.2.0）
         val chargeData = gunData.getChargeData(iGun.getFireMode(currentGunItem))
         if (hasChargeContext && !isChargeProgressReasonable(chargeData, chargeProgress)) return ShootResult.UNKNOWN_FAIL

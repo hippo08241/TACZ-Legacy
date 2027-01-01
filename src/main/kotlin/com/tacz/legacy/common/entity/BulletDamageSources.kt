@@ -9,6 +9,7 @@ import net.minecraft.util.DamageSource
 import net.minecraft.util.EntityDamageSource
 import net.minecraft.util.EntityDamageSourceIndirect
 import net.minecraft.util.ResourceLocation
+import net.minecraft.util.math.Vec3d
 import net.minecraft.util.text.ITextComponent
 import net.minecraft.util.text.TextComponentTranslation
 
@@ -78,10 +79,31 @@ internal object BulletDamageSources {
         }
     }
 
+    /** 子弹的伤害源。弹射物保护对子弹的作用见 Tweaks.isReducedByProjectileProtection */
+    internal interface Bullet {
+        /** 下一次询问 isProjectile 时回答“是”（见 FirstAidCompat） */
+        fun answerProjectileOnce()
+
+        /** 盾牌已经处理过这次伤害（见 BulletInteractions.onShield），剩下的不再被盾牌挡住，盔甲仍然有效 */
+        var ignoresShield: Boolean
+    }
+
     // 实体的无敌标记只放过虚空伤害（按对象比较）和创造模式玩家的伤害，所以无视无敌时让 isCreativePlayer 返回 true
 
     private class Indirect(type: String, bullet: Entity, owner: Entity?, private val ignoreInvulnerability: Boolean) :
-        EntityDamageSourceIndirect(type, bullet, owner) {
+        EntityDamageSourceIndirect(type, bullet, owner), Bullet {
+        private var projectileOnce = false
+        override var ignoresShield: Boolean = false
+
+        // 原版只有知道伤害来自哪里时才能用盾牌挡住
+        override fun getDamageLocation(): Vec3d? = if (ignoresShield) null else super.getDamageLocation()
+
+        override fun answerProjectileOnce() {
+            projectileOnce = true
+        }
+
+        override fun isProjectile(): Boolean = projectileOnce.also { projectileOnce = false } || super.isProjectile()
+
         override fun isCreativePlayer(): Boolean = ignoreInvulnerability || super.isCreativePlayer()
 
         override fun getHungerDamage(): Float = HUNGER_DAMAGE
@@ -90,7 +112,13 @@ internal object BulletDamageSources {
             deathMessage(entityLivingBaseIn, trueSource ?: immediateSource)
     }
 
-    private class Direct(type: String, owner: Entity, private val ignoreInvulnerability: Boolean) : EntityDamageSource(type, owner) {
+    private class Direct(type: String, owner: Entity, private val ignoreInvulnerability: Boolean) : EntityDamageSource(type, owner), Bullet {
+        override var ignoresShield: Boolean = false
+
+        override fun answerProjectileOnce(): Unit = Unit
+
+        override fun getDamageLocation(): Vec3d? = if (ignoresShield) null else super.getDamageLocation()
+
         override fun isCreativePlayer(): Boolean = ignoreInvulnerability || super.isCreativePlayer()
 
         override fun getHungerDamage(): Float = HUNGER_DAMAGE

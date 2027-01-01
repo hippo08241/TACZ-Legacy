@@ -1,5 +1,6 @@
 package com.tacz.legacy.client.gui
 
+import com.tacz.legacy.addon.tweaks.Tweaks
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
 import net.minecraft.client.Minecraft
 import net.minecraft.client.audio.PositionedSoundRecord
@@ -32,7 +33,11 @@ internal class GunPackFilterList(
 
     /** 只显示与手持物品匹配的配方 */
     var byHand: Boolean = false
+        get() = field || handFilterLocked
         private set
+
+    /** 附加内容：总是按手持物品筛选，不显示这个勾选框 */
+    private val handFilterLocked: Boolean get() = Tweaks.isOn { alwaysFilterByHand }
 
     val searchText: String get() = searchField.text
 
@@ -101,7 +106,7 @@ internal class GunPackFilterList(
             return true
         }
         when (row) {
-            1 -> byHand = !byHand
+            1 -> if (handFilterLocked) return true else byHand = !byHand
             2 -> {
                 val select = !allSelected
                 packs.values.forEach { it.selected = select }
@@ -139,7 +144,9 @@ internal class GunPackFilterList(
                 val hint = I18n.format("gui.tacz.gun_smith_table.filter.search")
                 TACZAsciiFontHelper.drawStringWithShadow(font, hint, (searchField.x + 4).toFloat(), (searchField.y + 1).toFloat(), TEXT_COLOR)
             }
-            drawCheckbox(1, I18n.format("gui.tacz.gun_smith_table.filter.handgun"), byHand)
+            if (!handFilterLocked) {
+                drawCheckbox(1, I18n.format("gui.tacz.gun_smith_table.filter.handgun"), byHand)
+            }
             drawCheckbox(2, I18n.format("gui.tacz.gun_smith_table.filter.all"), allSelected)
             packs.values.forEachIndexed { index, pack -> drawCheckbox(index + FIXED_ROWS, pack.name, pack.selected) }
         }

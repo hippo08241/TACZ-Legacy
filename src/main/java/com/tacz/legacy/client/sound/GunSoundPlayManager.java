@@ -1,6 +1,7 @@
 package com.tacz.legacy.client.sound;
 
 import com.tacz.legacy.TACZLegacy;
+import com.tacz.legacy.addon.tweaks.client.TweaksClient;
 import com.tacz.legacy.client.audio.TACZAudioRequestOrigin;
 import com.tacz.legacy.client.audio.TACZAudioRuntime;
 import com.tacz.legacy.common.config.LegacyConfigManager;
@@ -57,6 +58,9 @@ public class GunSoundPlayManager {
         GunSoundInstance.Placement placement = GunSoundInstance.Placement.TRACKING;
         if (isLocalPlayer(entity) && !LegacyConfigManager.isFirstPersonAnimationSoundTrackingForJava()) {
             placement = GunSoundInstance.Placement.LISTENER;
+        }
+        if (soundName != null) {
+            TweaksClient.shareSound(entity, soundName, volume, pitch, distance);
         }
         return play(entity, soundName, volume, pitch, distance, TACZAudioRequestOrigin.ANIMATION, placement,
                 LegacyConfigManager.highFrequencySoundConcurrencyLimitForJava());
