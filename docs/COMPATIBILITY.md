@@ -56,7 +56,7 @@
 | Friendly Chests | 2.0.1 | 정상 | 없음 |
 | Universal Tweaks | 1.21.0 | 정상 | 없음 |
 | Sound Physics Remixin | 1.3.2-beta | 정상 (아래 "알려진 한계") | 없음 |
-| Scape and Run: Parasites | 1.9.1, 1.9.11, 1.10.9, 1.10.10 | 정상 (아래 "기생충의 적응") | `integration/srparasites` |
+| Scape and Run: Parasites | **1.9.21**(1.9.x 기준), **1.10.9**(1.10.x 기준), 1.9.11, 1.10.0, 1.10.10 | 정상 (아래 "기생충의 적응") | `integration/srparasites` |
 
 Celeritas, Lumenized, JEI, Mouse Tweaks, VintageFix, StellarCore, Alfheim, Universal Tweaks, Fluidlogged API, Friendly Chests, Sound Physics Remixin,
 Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 같은 장면으로 확인했다.
@@ -115,14 +115,16 @@ CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지�
 | `gun` | 총 하나하나(AK-47, M4A1 등). 같은 총을 여러 자루 가져도 같은 총이다 |
 
 - **SRP의 기준이 버전마다 다르다.** 1.9.11~1.10.9는 플레이어가 쏘면 손에 든 아이템의 ID로 적응을 쌓는다. 총은 모두 같은 아이템(`tacz:modern_kinetic_gun`)이라
-  처리하지 않으면 총 하나에 적응한 기생충이 모든 총에 적응한다. 1.9.1과 1.10.10은 피해 이름을 쓴다.
-- **처리 방법**: SRP가 공개한 적응 목록(`getResistanceS`, `getResistanceI`)에서, 피해를 주는 동안만 우리 이름의 칸을 SRP가 찾을 이름으로 보여 주고 곧바로 되돌린다. 버전을
-  따지지 않으며 SRP의 파일은 고치지 않는다. 죽은 기생충이 군집에 적응을 넘기기 전에 이름을 되돌린다.
-- **한 마리가 배울 수 있는 가짓수는 SRP의 설정을 따른다**(1.10.9 기본값: 원시 5, 적응 8, 순수 12). `gun`으로 두고 총을 많이 바꿔 쓰면 가짓수가 다 차서 그 뒤의 총에는 적응하지
+  처리하지 않으면 총 하나에 적응한 기생충이 모든 총에 적응한다. 1.10.10은 총알에 피해 이름을 쓴다.
+- **처리 방법**: SRP가 공개한 적응 목록(`getResistanceS`, `getResistanceI`)에서, 피해를 주는 동안만 우리 이름의 칸을 SRP가 찾을 이름으로 보여 주고 곧바로 되돌린다. SRP의
+  파일은 고치지 않는다. 죽은 기생충이 군집에 적응을 넘기기 전에 이름을 되돌린다.
+- **한 마리가 배울 수 있는 가짓수는 SRP의 설정을 따른다**(1.9.21과 1.10.9의 기본값: 원시 5, 적응 8, 순수 12). `gun`으로 두고 총을 많이 바꿔 쓰면 가짓수가 다 차서 그 뒤의 총에는 적응하지
   않는다.
 - 1.10.x의 "세대" 기능이 켜져 있으면 초기 세대는 어떤 피해에도 적응하지 않는다. 적응 단계 기생충의 촉수를 부수면 적응이 초기화된다. 둘 다 SRP의 규칙이다.
 - 총에 아예 적응하지 않게 하려면 SRP 설정의 `Damage Types BlackList Items`에 `tacz:modern_kinetic_gun`을, `Damage Types BlackList Else`에 `tacz_bullet`을 적는다. 어느 쪽을 보는지는
   SRP의 버전과 총알·폭발에 따라 다르므로 둘 다 적는다.
+- **1.9.1은 지원하지 않는다.** 원래 피해 이름으로 적응해서 총알은 연동 없이도 설정대로 나뉘지만, 가짓수가 한도에 닿으면 이미 배운 것도 더 늘지 않는 규칙이라 칸을 잠시 더 보여 주는 위의
+  방법이 적응을 막는다. 그래서 연동을 끄며, 로그에 지원하지 않는 버전이라고 한 번 나온다. 폭발은 SRP의 기준대로 쌓인다.
 
 ## 무엇이 문제였고 어떻게 처리했나
 
