@@ -24,6 +24,13 @@ public class ConfigCategoryEntry(
     owningEntryList: GuiConfigEntries,
     configElement: IConfigElement,
 ) : GuiConfigEntries.CategoryEntry(owningScreen, owningEntryList, configElement) {
+    init {
+        // 没有说明的分类不显示提示框（否则 Forge 会写上 "No tooltip defined."）
+        if (configElement.comment.isNullOrEmpty()) {
+            toolTip.clear()
+        }
+    }
+
     override fun buildChildScreen(): GuiScreen = ConfigCategoryScreen(owningScreen, configElement.childElements, name)
 }
 

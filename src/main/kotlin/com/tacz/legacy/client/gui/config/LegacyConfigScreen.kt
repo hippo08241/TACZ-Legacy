@@ -43,7 +43,7 @@ public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
                     .filterNot { it.name in listed }.map(::ConfigElement)
                 val extra = if (category.langKey == "config.tacz.client.key") listOf(OpenGunPackFolderEntry.element()) else emptyList()
                 (options + portOnly + extra).takeIf { it.isNotEmpty() }?.let {
-                    DummyCategoryElement(category.langKey, category.langKey, it, ConfigCategoryEntry::class.java)
+                    CategoryElement(category.langKey, it)
                 }
             }
             val server = files[SERVER_FILE]?.let { cfg ->
@@ -54,6 +54,12 @@ public class LegacyConfigScreen(parent: GuiScreen?) : GuiConfig(
         }
 
         private fun Configuration.categoryOrNull(name: String): ConfigCategory? = if (hasCategory(name)) getCategory(name) else null
+    }
+
+    /** 上游的分类没有说明；Forge 会把没有翻译的说明键直接显示出来 */
+    private class CategoryElement(langKey: String, children: List<IConfigElement>) :
+        DummyCategoryElement(langKey, langKey, children, ConfigCategoryEntry::class.java) {
+        override fun getComment(): String = if (I18n.hasKey("$langKey.tooltip")) super.getComment() else ""
     }
 
     /** 名称与说明取自上游语言键的选项 */
