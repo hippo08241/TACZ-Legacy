@@ -19,7 +19,8 @@
 
 ## 피해와 총알
 
-- **피해 이름**: `tacz_bullet_<탄약>`. 탄약마다 이름이 달라야 SRP의 피해 적응이 탄약별로 따로 쌓인다. 사망 메시지만 원작 키를 쓴다.
+- **피해 이름**: 호환 설정 `AdaptationBasis`에 따라 `tacz_bullet_<탄약>`(기본값), `tacz_bullet_type_<총 분류>`, `tacz_bullet_gun_<총>`. 이름마다 SRP의 피해 적응이 따로 쌓인다
+  ([`COMPATIBILITY.md`](COMPATIBILITY.md)). 사망 메시지만 원작 키를 쓴다.
 - **유리 파괴**: 영역 보호(`BreakEvent`), 스폰 보호, 모험 모드, `mobGriefing`을 확인한다. 원작은 바로 부순다.
 - **헤드샷 배율**: 총 데이터에 `extra_damage`가 없으면 1배. 원작은 0배라 헤드샷 피해가 없다.
 - **여러 부위로 된 대상**(엔더 드래곤 등): 한 발, 한 폭발에 피해를 한 번만 준다.
@@ -33,7 +34,7 @@
 
 - **원작**: 엔티티 태그 `tacz:use_magic_damage_on`(기본 엔더맨) 대상에게 총알 대신 간접 마법 피해(방어 무시)를 준다. 사망 메시지도 마법 피해 문구다.
 - **포트**: 사수를 직접 원인으로 하는 총알 피해를 준다. 피해 이름과 방어 관통은 그대로이고 사망 메시지는 총알 문구다.
-  - 대상은 바닐라 `EntityEnderman`을 상속한 모든 몹과 설정 `TeleportDodgeEntityIds`(기본값: 엔더맨, SRP 엔더맨 계열, Mekanism 아기 엔더맨)이다.
+  - 대상은 바닐라 `EntityEnderman`을 상속한 모든 몹과 호환 설정 `TeleportDodgeEntityIds`(기본값: 엔더맨, SRP 엔더맨 계열, Mekanism 아기 엔더맨)이다.
     엔더맨을 상속하지 않으면서 투사체를 무시하는 모드 몹은 이 목록에 넣으면 된다.
 - **이유**: 1.12의 엔더맨은 간접 피해를 전부 무시하므로 간접 마법 피해도 통하지 않는다. 피해 이름이 바뀌면 SRP 적응도 깨진다. 모든 대상에게 직접 피해를
   주면 원거리 공격을 구분하는 모드와 충돌한다.
@@ -106,7 +107,7 @@
 | 아이템 태그 | 광물 사전 이름이나 아이템 목록으로 바꿔 읽음(`ModernTags`) |
 | 블록 태그 | 설정 목록의 `#이름`은 광물 사전 이름 |
 | 열화상 대상 엔티티 태그 | 클라이언트 설정 `ScopeThermalBlacklist`, `ScopeThermalWhitelist`. 플레이어는 `minecraft:player` |
-| 피해 방식 엔티티 태그 `use_void_damage_on`, `pretend_melee_damage_on` | 설정 `VoidDamageEntityIds`, `PretendMeleeDamageEntityIds`(기본값은 원작처럼 비어 있음) |
+| 피해 방식 엔티티 태그 `use_void_damage_on`, `pretend_melee_damage_on` | 호환 설정 `VoidDamageEntityIds`, `PretendMeleeDamageEntityIds`(기본값은 원작처럼 비어 있음) |
 | 엎드리기 | Aqua Acrobatics 모드(선택) |
 | 모닥불 연기, 균사체 입자 | 회색 `cloud`, `townaura` |
 | 꾸러미 소리(탄약통 비우기) | 아이템 액자 소리 |

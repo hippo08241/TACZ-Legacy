@@ -3,7 +3,7 @@
 배포 jar를 실제 포지 1.12.2-14.23.5.2860(자바 8) 또는 Cleanroom(자바 25) 클라이언트에서 다른 모드와 함께 실행해 확인한 기록이다.
 **다른 모드의 파일은 고치지 않는다.** TACZ 쪽에서 할 수 있는 처리만 한다. 다른 모드 사이의 문제와 상대 모드의 사전(oreDict) 누락은 고치지 않는다.
 
-마지막 확인: 2026-12-31. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
+마지막 확인: 2027-01-01(SRP), 나머지는 2026-12-31. 공통 환경은 Forgelin-Continuous 2.3.0.0, MixinBooter 12.8이다.
 2026-12-30에 총 모델 그리기를 디스플레이 리스트로 바꾸면서 VintageHorizons를 뺀 렌더링 모드 전부(셰이더 포함)와 아래의 "한꺼번에 설치한 상태"를 다시 확인했다.
 
 ## 확인한 버전
@@ -56,6 +56,7 @@
 | Friendly Chests | 2.0.1 | 정상 | 없음 |
 | Universal Tweaks | 1.21.0 | 정상 | 없음 |
 | Sound Physics Remixin | 1.3.2-beta | 정상 (아래 "알려진 한계") | 없음 |
+| Scape and Run: Parasites | 1.9.1, 1.9.11, 1.10.9, 1.10.10 | 정상 (아래 "기생충의 적응") | `integration/srparasites` |
 
 Celeritas, Lumenized, JEI, Mouse Tweaks, VintageFix, StellarCore, Alfheim, Universal Tweaks, Fluidlogged API, Friendly Chests, Sound Physics Remixin,
 Better Combat Rebirth, Worse Hurt Timer를 **한꺼번에 설치한 상태**도 같은 장면으로 확인했다.
@@ -102,6 +103,26 @@ CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지�
 | Backported Stuff, Deep Retrograde | 1.0.1, 1.1.0 (필요한 재료가 들어 있지 않아 대체 재료를 씀) |
 
 2026-12-31에 위 표의 처음 세 줄(9개 모드)을 함께 넣고 다시 확인했다. 재료가 없다는 경고가 나오지 않고, 기본 팩과 위 총기 팩의 제작법을 전부 만들 수 있다.
+
+### 기생충의 적응 (Scape and Run: Parasites)
+
+호환 설정 `AdaptationBasis`로 기생충이 총에 적응하는 기준을 고른다. 총알과 그 총알의 폭발에 적용한다. 총으로 때리는 근접 공격과 다른 무기, 다른 몹이 쏜 총은 SRP의 기준 그대로다.
+
+| 값 | 따로 적응하는 것 |
+|---|---|
+| `ammo` (기본값) | 탄약 종류. 글록과 MP5는 둘 다 9mm라서 함께 쌓인다 |
+| `gun_type` | 총의 분류(권총, 기관단총, 소총, 저격총 등). 팩의 총 목록에 적힌 `type` |
+| `gun` | 총 하나하나(AK-47, M4A1 등). 같은 총을 여러 자루 가져도 같은 총이다 |
+
+- **SRP의 기준이 버전마다 다르다.** 1.9.11~1.10.9는 플레이어가 쏘면 손에 든 아이템의 ID로 적응을 쌓는다. 총은 모두 같은 아이템(`tacz:modern_kinetic_gun`)이라
+  처리하지 않으면 총 하나에 적응한 기생충이 모든 총에 적응한다. 1.9.1과 1.10.10은 피해 이름을 쓴다.
+- **처리 방법**: SRP가 공개한 적응 목록(`getResistanceS`, `getResistanceI`)에서, 피해를 주는 동안만 우리 이름의 칸을 SRP가 찾을 이름으로 보여 주고 곧바로 되돌린다. 버전을
+  따지지 않으며 SRP의 파일은 고치지 않는다. 죽은 기생충이 군집에 적응을 넘기기 전에 이름을 되돌린다.
+- **한 마리가 배울 수 있는 가짓수는 SRP의 설정을 따른다**(1.10.9 기본값: 원시 5, 적응 8, 순수 12). `gun`으로 두고 총을 많이 바꿔 쓰면 가짓수가 다 차서 그 뒤의 총에는 적응하지
+  않는다.
+- 1.10.x의 "세대" 기능이 켜져 있으면 초기 세대는 어떤 피해에도 적응하지 않는다. 적응 단계 기생충의 촉수를 부수면 적응이 초기화된다. 둘 다 SRP의 규칙이다.
+- 총에 아예 적응하지 않게 하려면 SRP 설정의 `Damage Types BlackList Items`에 `tacz:modern_kinetic_gun`을, `Damage Types BlackList Else`에 `tacz_bullet`을 적는다. 어느 쪽을 보는지는
+  SRP의 버전과 총알·폭발에 따라 다르므로 둘 다 적는다.
 
 ## 무엇이 문제였고 어떻게 처리했나
 

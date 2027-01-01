@@ -112,11 +112,26 @@ S:MaterialSubstitutes <
 | Better Combat Rebirth / Immersive Combat | 총을 들면 근접 공격 대신 사격과 조준이 되게 함 |
 | Worse Hurt Timer | 연사와 산탄의 피해가 사라지지 않게 함 |
 | Mohist / CatServer (서버) | 손에 든 총의 상태를 늦지 않게 보냄 |
+| Scape and Run: Parasites | 기생충이 총에 적응하는 기준 선택 (아래 설명) |
 | 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 대체 재료 대신 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | GregTech CEu / Lumenized | 발광 효과 |
 
 확인한 모드와 버전, 알려진 한계는 [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md)에 있습니다.
+
+### 모드 호환 설정
+
+다른 모드와 함께 쓸 때의 설정은 `config/tacz/tacz-compat.cfg`에 따로 있습니다. 게임 안의 설정 화면에서는 "모드 호환"입니다.
+서버에서는 서버의 파일이 적용됩니다. 고친 뒤에는 `/tacz reload`로 다시 읽습니다.
+
+| 항목 | 내용 |
+|---|---|
+| `AdaptationBasis` | Scape and Run: Parasites의 기생충이 무엇을 기준으로 총에 적응할지. `ammo`(탄약 종류마다, 기본값), `gun_type`(권총·소총 같은 분류마다), `gun`(총마다) |
+| `TeleportDodgeEntityIds` | 엔더맨처럼 투사체를 무시하는 몹. 총알에 피해를 받게 함 |
+| `PretendMeleeDamageEntityIds` | 총알을 쏜 사람의 직접 공격으로 받는 몹 |
+| `VoidDamageEntityIds` | 무적과 불사의 토템을 무시하는 피해를 받는 몹 |
+
+아래 세 항목은 예전에 `tacz-common.cfg`에 있었습니다. 적어 둔 값은 처음 실행할 때 새 파일로 자동으로 옮겨집니다.
 
 3인칭 총 동작에 쓰는 PlayerAnimator는 필요한 부분이 이미 들어 있어 따로 설치하지 않아도 됩니다.
 설정 화면의 렌더링 분류에서 "PlayerAnimator 3인칭 동작"(`tacz-client.cfg`의 `EnablePlayerAnimation`)을 끄면 PlayerAnimator를
