@@ -2,9 +2,15 @@ package com.tacz.legacy.addon.npc
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.tacz.legacy.testsupport.TestWorld
+import net.minecraft.entity.monster.EntityZombie
+import net.minecraft.entity.passive.EntityCow
+import net.minecraft.entity.passive.EntityVillager
+import net.minecraft.init.Bootstrap
 import net.minecraft.inventory.EntityEquipmentSlot
 import net.minecraft.util.ResourceLocation
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -71,5 +77,19 @@ class NpcDataTest {
         assertNull(loadout.items[EntityEquipmentSlot.OFFHAND])
         assertTrue(loadout.skins.single().slim)
         assertEquals(NpcEquipment.DEFAULT_DROP_CHANCE, loadout.equipment!!.dropChance(EntityEquipmentSlot.MAINHAND))
+    }
+
+    @Test
+    fun `groups are creature categories or everything else`() {
+        Bootstrap.register()
+        val world = TestWorld()
+        assertTrue(NpcData.isMember(EntityZombie(world), "monster"))
+        assertTrue(NpcData.isMember(EntityZombie(world), "MONSTER"))
+        assertFalse(NpcData.isMember(EntityCow(world), "monster"))
+        assertTrue(NpcData.isMember(EntityCow(world), "creature"))
+        // 1.20의 MISC에 해당하는 것: 주민처럼 아무 분류에도 들지 않는 생물
+        assertTrue(NpcData.isMember(EntityVillager(world), "misc"))
+        assertFalse(NpcData.isMember(EntityZombie(world), "misc"))
+        assertFalse(NpcData.isMember(EntityZombie(world), "no such group"))
     }
 }

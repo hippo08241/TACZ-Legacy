@@ -8,6 +8,7 @@ import com.tacz.legacy.api.entity.ReloadState
 import com.tacz.legacy.testsupport.TestPlayer
 import com.tacz.legacy.testsupport.TestWorld
 import net.minecraft.entity.SharedMonsterAttributes
+import net.minecraft.entity.monster.EntityZombie
 import net.minecraft.init.Bootstrap
 import net.minecraft.item.ItemStack
 import net.minecraft.util.EnumHand
@@ -119,6 +120,39 @@ class SprintAndSpeedTest {
 
         player.setHeldItem(EnumHand.MAIN_HAND, ItemStack.EMPTY)
         LivingEntitySpeedModifier.update(player, data)
+        assertNull(attribute.getModifier(WEIGHT_UUID))
+        assertNull(attribute.getModifier(EXTRA_UUID))
+    }
+
+    @Test
+    fun `mobs recompute the modifiers when their state changes and every 10 ticks`() {
+        val mob = EntityZombie(TestWorld())
+        val data = ShooterDataHolder()
+        mob.setHeldItem(EnumHand.MAIN_HAND, ak47())
+        mob.ticksExisted = 1 - mob.entityId
+        val attribute = mob.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED)
+
+        LivingEntitySpeedModifier.update(mob, data)
+        assertEquals(0.0, attribute.getModifier(EXTRA_UUID)!!.amount, 1e-6)
+        data.isAiming = true
+        LivingEntitySpeedModifier.update(mob, data)
+        assertEquals(-0.2, attribute.getModifier(EXTRA_UUID)!!.amount, 1e-6)
+
+        // 다른 원인으로 사라진 값은 다음 10번째 틱에 돌아온다
+        attribute.removeModifier(WEIGHT_UUID)
+        for (tick in 2..9) {
+            mob.ticksExisted = tick - mob.entityId
+            LivingEntitySpeedModifier.update(mob, data)
+            assertNull(attribute.getModifier(WEIGHT_UUID))
+        }
+        mob.ticksExisted = 10 - mob.entityId
+        LivingEntitySpeedModifier.update(mob, data)
+        assertEquals(-3.5 * LegacyConfigManager.server.weightSpeedMultiplier, attribute.getModifier(WEIGHT_UUID)!!.amount, 1e-6)
+
+        // 총을 내려놓으면 바로 사라진다
+        mob.ticksExisted = 11 - mob.entityId
+        mob.setHeldItem(EnumHand.MAIN_HAND, ItemStack.EMPTY)
+        LivingEntitySpeedModifier.update(mob, data)
         assertNull(attribute.getModifier(WEIGHT_UUID))
         assertNull(attribute.getModifier(EXTRA_UUID))
     }
