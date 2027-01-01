@@ -128,7 +128,7 @@ S:MaterialSubstitutes <
 | Better Combat Rebirth / Immersive Combat | 총을 들면 근접 공격 대신 사격과 조준이 되게 함 |
 | Worse Hurt Timer | 연사와 산탄의 피해가 사라지지 않게 함 |
 | Mohist / CatServer (서버) | 손에 든 총의 상태를 늦지 않게 보냄 |
-| Scape and Run: Parasites | 기생충이 총에 적응하는 기준 선택 (아래 설명) |
+| Scape and Run: Parasites | 기생충이 총에 적응하는 기준 선택, 여러 부위로 된 기생충을 한 번만 맞히기 (아래 설명) |
 | 최신 버전 백포트 모드 | 구리, 자수정, 네더라이트 등 원본 아이템이 있으면 대체 재료 대신 사용 |
 | CraftTweaker / GroovyScript | 제작대 제작법 수정 (위 설명) |
 | Baubles / BaublesEX | 탄약 상자를 장신구 칸에 넣기 (에드온) |
@@ -148,8 +148,11 @@ S:MaterialSubstitutes <
 | `TeleportDodgeEntityIds` | 엔더맨처럼 투사체를 무시하는 몹. 총알에 피해를 받게 함 |
 | `PretendMeleeDamageEntityIds` | 총알을 쏜 사람의 직접 공격으로 받는 몹 |
 | `VoidDamageEntityIds` | 무적과 불사의 토템을 무시하는 피해를 받는 몹 |
+| `MultiPartHitOnce` | 히트박스가 여러 개인 몹(엔더 드래곤, SRP의 비콘 등)을 총알 한 발, 폭발 한 번, 근접 공격 한 번에 한 번만 맞힘. 피해는 처음 맞은 히트박스를 기준으로 하고, 나머지를 지나갈 때는 관통 수가 줄지 않음. 기본값 `true`. 끄면 원작처럼 히트박스마다 맞음 |
+| `MultiPartHitOnceExcludedIds` | 위의 설정을 켜도 히트박스마다 따로 맞을 몹 |
+| `LinkedPartEntityIds` | 마디 하나하나가 따로 된 몹이 이어져 한 마리인 경우(벌레 등). `엔티티 ID=앞 마디를 알려 주는 필드나 메서드 이름`. 기본값은 SRP 1.10.x의 벌레 5종 |
 
-아래 세 항목은 예전에 `tacz-common.cfg`에 있었습니다. 적어 둔 값은 처음 실행할 때 새 파일로 자동으로 옮겨집니다.
+`TeleportDodgeEntityIds`, `PretendMeleeDamageEntityIds`, `VoidDamageEntityIds`는 예전에 `tacz-common.cfg`에 있었습니다. 적어 둔 값은 처음 실행할 때 새 파일로 자동으로 옮겨집니다.
 
 3인칭 총 동작에 쓰는 PlayerAnimator는 필요한 부분이 이미 들어 있어 따로 설치하지 않아도 됩니다.
 설정 화면의 렌더링 분류에서 "PlayerAnimator 3인칭 동작"(`tacz-client.cfg`의 `EnablePlayerAnimation`)을 끄면 PlayerAnimator를
