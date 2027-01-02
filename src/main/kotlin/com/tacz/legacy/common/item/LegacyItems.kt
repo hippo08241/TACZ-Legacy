@@ -191,7 +191,7 @@ internal class AmmoItem : Item(), IAmmo {
     override fun getAmmoId(ammo: ItemStack): ResourceLocation {
         val tag = ammo.tagCompound ?: return DefaultAssets.EMPTY_AMMO_ID
         val str = tag.getString(AMMO_ID_TAG)
-        return if (str.isBlank()) DefaultAssets.EMPTY_AMMO_ID else ResourceLocation(str)
+        return if (str.isBlank()) DefaultAssets.EMPTY_AMMO_ID else ResourceIds.of(str)
     }
 
     override fun setAmmoId(ammo: ItemStack, ammoId: ResourceLocation?) {
@@ -395,7 +395,7 @@ internal class AmmoBoxItem : Item(), IAmmoBox {
     override fun getAmmoId(ammoBox: ItemStack): ResourceLocation {
         val tag = ammoBox.tagCompound ?: return DefaultAssets.EMPTY_AMMO_ID
         val str = tag.getString(AMMO_ID_TAG)
-        return if (str.isBlank()) DefaultAssets.EMPTY_AMMO_ID else ResourceLocation(str)
+        return if (str.isBlank()) DefaultAssets.EMPTY_AMMO_ID else ResourceIds.of(str)
     }
 
     override fun setAmmoId(ammoBox: ItemStack, ammoId: ResourceLocation) {
@@ -565,15 +565,12 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
             builtinScope = true
         }
         if (scopeId != DefaultAssets.EMPTY_ATTACHMENT_ID) {
-            val zoomLevels = AttachmentVariants.selected(getAttachment(stack, AttachmentType.SCOPE))
+            val scopeTag = if (builtinScope) null else getAttachmentTag(stack, AttachmentType.SCOPE)
+            val zoomLevels = AttachmentVariants.selected(scopeTag, scopeId)
                 ?.let { TACZGunPackPresentation.resolveVariantZoomLevels(snapshot, it) }
                 ?: TACZGunPackPresentation.resolveAttachmentZoomLevels(snapshot, scopeId)
             if (zoomLevels != null && zoomLevels.isNotEmpty()) {
-                val zoomNumber = if (builtinScope) {
-                    0
-                } else {
-                    getAttachmentTag(stack, AttachmentType.SCOPE)?.getInteger(AttachmentItem.ZOOM_NUMBER_TAG) ?: 0
-                }
+                val zoomNumber = scopeTag?.getInteger(AttachmentItem.ZOOM_NUMBER_TAG) ?: 0
                 zoom = zoomLevels[Math.floorMod(zoomNumber, zoomLevels.size)]
             }
         } else {

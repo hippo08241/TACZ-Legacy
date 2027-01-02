@@ -95,6 +95,8 @@ public class SnowstormEmitter(
     private var steadyAccumulator = 0f
     private var created = false
     private val emitterRandom = FloatArray(4) { random.nextFloat() }
+    /** 发射器的变量已经写入 [scope]，不需要为每个粒子重写 */
+    private var emitterBound = false
 
     // 局部空间与变换
     private val emitterTransform = Matrix4f()
@@ -130,6 +132,7 @@ public class SnowstormEmitter(
 
     public fun setVariable(name: String, value: Float) {
         variableOverrides["v." + name.lowercase()] = value.toDouble()
+        emitterBound = false
     }
 
     public fun setEmitterTransform(locator: Matrix4f, world: Matrix4f) {
@@ -254,6 +257,8 @@ public class SnowstormEmitter(
         scope.set("v.emitter_random_3", emitterRandom[2].toDouble())
         scope.set("v.emitter_random_4", emitterRandom[3].toDouble())
         for ((name, value) in variableOverrides) scope.set(name, value)
+        emitterBound = true
+        scope.assigned = false
     }
 
     private fun bindParticle(p: SnowstormParticle) {
@@ -445,7 +450,9 @@ public class SnowstormEmitter(
 
     /** 每次更新（第一人称每帧、世界粒子每 tick）：上游组件 update 顺序后再积分 */
     public fun updateParticle(p: SnowstormParticle, dt: Float) {
-        bindEmitter()
+        if (!emitterBound || scope.assigned) {
+            bindEmitter()
+        }
         bindParticle(p)
         val config = definition.particle
         config.perUpdateExpression?.evaluate(scope)

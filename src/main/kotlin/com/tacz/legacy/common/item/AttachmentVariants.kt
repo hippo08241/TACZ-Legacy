@@ -1,6 +1,7 @@
 package com.tacz.legacy.common.item
 
 import com.tacz.legacy.api.item.IAttachment
+import com.tacz.legacy.common.foundation.ResourceIds
 import com.tacz.legacy.common.resource.TACZAttachmentVariantDefinition
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackPresentation.hashOrdered
@@ -14,8 +15,10 @@ import net.minecraft.util.ResourceLocation
 internal object AttachmentVariants {
     private const val TAG: String = "Variant"
 
-    fun get(attachment: ItemStack): ResourceLocation? =
-        attachment.tagCompound?.getString(TAG)?.takeIf(String::isNotEmpty)?.let { runCatching { ResourceLocation(it) }.getOrNull() }
+    fun get(attachment: ItemStack): ResourceLocation? = get(attachment.tagCompound)
+
+    private fun get(tag: NBTTagCompound?): ResourceLocation? =
+        tag?.getString(TAG)?.takeIf(String::isNotEmpty)?.let { runCatching { ResourceIds.of(it) }.getOrNull() }
 
     fun set(attachment: ItemStack, variantId: ResourceLocation) {
         val tag = attachment.tagCompound ?: NBTTagCompound().also { attachment.tagCompound = it }
@@ -37,9 +40,15 @@ internal object AttachmentVariants {
 
     /** 物品上选用、并且对这个配件有效的变体 */
     @JvmStatic
-    fun selected(attachment: ItemStack): ResourceLocation? {
-        val variantId = get(attachment) ?: return null
-        val attachmentId = IAttachment.getIAttachmentOrNull(attachment)?.getAttachmentId(attachment) ?: return null
+    fun selected(attachment: ItemStack): ResourceLocation? =
+        selected(attachment.tagCompound, IAttachment.getIAttachmentOrNull(attachment)?.getAttachmentId(attachment))
+
+    /** [tag] 是配件物品的数据；每帧读取倍率时用，不需要为枪上的配件创建物品 */
+    fun selected(tag: NBTTagCompound?, attachmentId: ResourceLocation?): ResourceLocation? {
+        val variantId = get(tag) ?: return null
+        if (attachmentId == null) {
+            return null
+        }
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         return variantId.takeIf { snapshot.attachmentVariants[it]?.let { variant -> appliesTo(snapshot, variant, attachmentId) } == true }
     }

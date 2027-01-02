@@ -7,6 +7,7 @@ import com.tacz.legacy.api.item.IGun
 import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.client.foundation.TACZAsciiFontHelper
 import com.tacz.legacy.client.gameplay.ClientAimingProgress
+import com.tacz.legacy.client.gameplay.ClientAmmoCount
 import com.tacz.legacy.client.gameplay.LegacyClientGunAnimationDriver
 import com.tacz.legacy.client.gui.GunRefitScreen
 import com.tacz.legacy.client.gui.GunSmithTableScreen
@@ -166,7 +167,7 @@ internal object LegacyClientOverlayEventHandler {
         val useInventoryAmmo = iGun.useInventoryAmmo(stack)
         val useDummyAmmo = iGun.useDummyAmmo(stack)
         val currentAmmo = if (useInventoryAmmo) {
-            val reserve = LegacyRuntimeTooltipSupport.countInventoryAmmo(player, stack)
+            val reserve = ClientAmmoCount.getCached(player, stack)
             reserve + if (iGun.hasBulletInBarrel(stack) && gunData.boltType != com.tacz.legacy.common.resource.BoltType.OPEN_BOLT) 1 else 0
         } else {
             LegacyRuntimeTooltipSupport.getCurrentAmmoWithBarrel(stack, iGun, gunData)
@@ -177,7 +178,7 @@ internal object LegacyClientOverlayEventHandler {
             useInventoryAmmo -> 0
             gunData.isReloadInfinite -> Int.MAX_VALUE
             useDummyAmmo -> iGun.getDummyAmmoAmount(stack)
-            else -> LegacyRuntimeTooltipSupport.countInventoryAmmo(player, stack)
+            else -> ClientAmmoCount.getCached(player, stack)
         }.coerceIn(0, 9999)
 
         val ammoCountColor = when {

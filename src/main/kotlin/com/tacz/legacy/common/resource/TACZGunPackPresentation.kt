@@ -1,6 +1,5 @@
 package com.tacz.legacy.common.resource
 
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
 import com.tacz.legacy.api.item.attachment.AttachmentType
@@ -219,22 +218,11 @@ internal object TACZGunPackPresentation {
 
     fun resolveAttachmentZoomLevels(snapshot: TACZRuntimeSnapshot, attachmentId: ResourceLocation): FloatArray? {
         val displayId = resolveAttachmentDisplayId(snapshot, attachmentId) ?: return null
-        return resolveZoomLevels(snapshot.attachmentDisplays[displayId])
+        return snapshot.attachmentDisplays[displayId]?.zoomLevels
     }
 
     internal fun resolveVariantZoomLevels(snapshot: TACZRuntimeSnapshot, variantId: ResourceLocation): FloatArray? =
-        resolveZoomLevels(snapshot.attachmentVariantDisplays[snapshot.attachmentVariants[variantId]?.display ?: return null])
-
-    private fun resolveZoomLevels(display: TACZDisplayDefinition?): FloatArray? {
-        val zoomValues = display
-            ?.raw
-            ?.get("zoom")
-            ?.takeIf(JsonElement::isJsonArray)
-            ?.asJsonArray
-            ?.mapNotNull { value -> runCatching { value.asFloat.coerceAtLeast(1.0f) }.getOrNull() }
-            .orEmpty()
-        return zoomValues.takeIf(List<Float>::isNotEmpty)?.toFloatArray()
-    }
+        snapshot.attachmentVariantDisplays[snapshot.attachmentVariants[variantId]?.display ?: return null]?.zoomLevels
 
     /** 瞄具 display 声明的 1.2.0 功能，用于配件提示（上游 ClientAttachmentIndex.checkDisplay） */
     internal data class OpticFeatures(

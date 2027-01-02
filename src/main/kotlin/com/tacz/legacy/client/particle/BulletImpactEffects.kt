@@ -9,6 +9,7 @@ import com.tacz.legacy.common.block.LegacyTargetBlock
 import com.tacz.legacy.common.config.LegacyConfigManager
 import com.tacz.legacy.common.entity.EntityKineticBullet
 import com.tacz.legacy.common.foundation.LegacyParticleNames
+import com.tacz.legacy.common.foundation.ResourceIds
 import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
 import com.tacz.legacy.util.ColorHex
@@ -18,6 +19,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.particle.Particle
 import net.minecraft.util.EnumFacing
 import net.minecraft.util.EnumParticleTypes
+import net.minecraft.util.ResourceLocation
 import net.minecraft.util.SoundCategory
 import net.minecraft.util.SoundEvent
 import net.minecraft.util.math.AxisAlignedBB
@@ -33,19 +35,19 @@ import kotlin.math.tan
 /** 子弹关联的枪/弹药显示（上游按 gunDisplayId + gunId 解析，再退回弹药） */
 @SideOnly(Side.CLIENT)
 internal object BulletDisplayLookup {
-    fun gunDisplay(gunDisplayId: String?, gunId: String?): GunDisplay? {
-        val displayId = gunDisplayId?.let { runCatching { net.minecraft.util.ResourceLocation(it) }.getOrNull() }
-        displayId?.let { TACZClientAssetManager.getGunDisplay(it) }?.let { return it }
-        val gun = gunId?.let { runCatching { net.minecraft.util.ResourceLocation(it) }.getOrNull() } ?: return null
-        val resolved = TACZGunPackPresentation.resolveGunDisplayId(TACZGunPackRuntimeRegistry.getSnapshot(), gun) ?: return null
+    fun gunDisplay(gunDisplayId: ResourceLocation?, gunId: ResourceLocation?): GunDisplay? {
+        gunDisplayId?.let(TACZClientAssetManager::getGunDisplay)?.let { return it }
+        val resolved = TACZGunPackPresentation.resolveGunDisplayId(TACZGunPackRuntimeRegistry.getSnapshot(), gunId ?: return null) ?: return null
         return TACZClientAssetManager.getGunDisplay(resolved)
     }
 
-    fun ammoDisplay(ammoId: String?): AmmoDisplay? {
-        val ammo = ammoId?.let { runCatching { net.minecraft.util.ResourceLocation(it) }.getOrNull() } ?: return null
-        val displayId = TACZGunPackPresentation.resolveAmmoDisplayId(TACZGunPackRuntimeRegistry.getSnapshot(), ammo) ?: return null
+    fun ammoDisplay(ammoId: ResourceLocation?): AmmoDisplay? {
+        val displayId = TACZGunPackPresentation.resolveAmmoDisplayId(TACZGunPackRuntimeRegistry.getSnapshot(), ammoId ?: return null) ?: return null
         return TACZClientAssetManager.getAmmoDisplay(displayId)
     }
+
+    /** 网络包里的 ID */
+    fun parseId(text: String?): ResourceLocation? = text?.let { runCatching { ResourceIds.of(it) }.getOrNull() }
 
     /** 弹孔颜色：枪的 tracer_color 优先，其次弹药（默认白） */
     fun tracerColor(gunDisplay: GunDisplay?, ammoDisplay: AmmoDisplay?): FloatArray {
@@ -73,8 +75,8 @@ internal object HitBlockEffectHandler {
     fun handle(world: World, hitPos: Vec3d, face: EnumFacing, blockPos: BlockPos, ammoId: String?, gunId: String?, gunDisplayId: String?, incendiary: Boolean) {
         val state = world.getBlockState(blockPos)
         if (state.block is LegacyTargetBlock || shouldRemove(world, blockPos, state, hitPos)) return
-        val gunDisplay = BulletDisplayLookup.gunDisplay(gunDisplayId, gunId)
-        val ammoDisplay = BulletDisplayLookup.ammoDisplay(ammoId)
+        val gunDisplay = BulletDisplayLookup.gunDisplay(BulletDisplayLookup.parseId(gunDisplayId), BulletDisplayLookup.parseId(gunId))
+        val ammoDisplay = BulletDisplayLookup.ammoDisplay(BulletDisplayLookup.parseId(ammoId))
         HitSurfaceParticleSpawner.spawn(world, hitPos, face, state, gunDisplay, ammoDisplay, incendiary)
         playHitBlockStepSound(world, state, blockPos, hitPos)
         if (BulletDisplayLookup.bulletHoleEnabled(gunDisplay, ammoDisplay)) {
@@ -220,8 +222,8 @@ internal object HitSurfaceParticleSpawner {
 @SideOnly(Side.CLIENT)
 internal object AmmoParticleSpawner {
     fun tick(bullet: EntityKineticBullet) {
-        val gunDisplay = BulletDisplayLookup.gunDisplay(bullet.gunDisplayId.toString(), bullet.gunId.toString())
-        val particle = gunDisplay?.gunAmmo?.particle ?: BulletDisplayLookup.ammoDisplay(bullet.ammoId.toString())?.particle
+        val gunDisplay = BulletDisplayLookup.gunDisplay(bullet.gunDisplayId, bullet.gunId)
+        val particle = gunDisplay?.gunAmmo?.particle ?: BulletDisplayLookup.ammoDisplay(bullet.ammoId)?.particle
         if (particle != null) spawnTrail(bullet, particle)
     }
 

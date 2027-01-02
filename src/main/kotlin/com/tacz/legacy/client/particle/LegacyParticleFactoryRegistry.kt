@@ -135,12 +135,11 @@ internal class BulletHoleParticle(
         val cy = posY - Particle.interpPosY + face.yOffset * offset
         val cz = posZ - Particle.interpPosZ + face.zOffset * offset
 
-        // 在击中面所在平面内构造两条正交轴
-        val (ax, ay, az, bx, by, bz) = when (face.axis) {
-            EnumFacing.Axis.X -> Axes(0.0, size, 0.0, 0.0, 0.0, size)
-            EnumFacing.Axis.Y -> Axes(size, 0.0, 0.0, 0.0, 0.0, size)
-            EnumFacing.Axis.Z -> Axes(size, 0.0, 0.0, 0.0, size, 0.0)
-        }
+        // 击中面所在平面内的两条正交轴
+        val ax = if (face.axis == EnumFacing.Axis.X) 0.0 else size
+        val ay = if (face.axis == EnumFacing.Axis.X) size else 0.0
+        val by = if (face.axis == EnumFacing.Axis.Z) size else 0.0
+        val bz = if (face.axis == EnumFacing.Axis.Z) 0.0 else size
 
         // 上游：0~30 tick 内亮度从 15 降到 0，颜色随之从曳光颜色变黑
         val glow = maxOf(15 - particleAge / 2, 0)
@@ -150,28 +149,18 @@ internal class BulletHoleParticle(
         val red = particleRed * colorPercent
         val green = particleGreen * colorPercent
         val blue = particleBlue * colorPercent
-        val corners = arrayOf(
-            doubleArrayOf(-1.0, -1.0, maxU.toDouble(), maxV.toDouble()),
-            doubleArrayOf(-1.0, 1.0, maxU.toDouble(), minV.toDouble()),
-            doubleArrayOf(1.0, 1.0, minU.toDouble(), minV.toDouble()),
-            doubleArrayOf(1.0, -1.0, minU.toDouble(), maxV.toDouble()),
-        )
-        // 正面与背面各绘制一次，保证任意朝向的面都不会被背面剔除
-        val order = if (face.axisDirection == EnumFacing.AxisDirection.POSITIVE) intArrayOf(0, 1, 2, 3) else intArrayOf(3, 2, 1, 0)
-        for (pass in 0 until 2) {
-            val indices = if (pass == 0) order else order.reversedArray()
-            for (index in indices) {
-                val corner = corners[index]
-                buffer.pos(
-                    cx + ax * corner[0] + bx * corner[1],
-                    cy + ay * corner[0] + by * corner[1],
-                    cz + az * corner[0] + bz * corner[1],
-                )
-                    .tex(corner[2], corner[3])
-                    .color(red, green, blue, particleAlpha)
-                    .lightmap(skyLight, blockLight)
-                    .endVertex()
-            }
+        // 正面与背面各绘制一次，保证任意朝向的面都不会被背面剔除。同时可能有几百个弹孔，所以每帧不创建数组
+        val positive = face.axisDirection == EnumFacing.AxisDirection.POSITIVE
+        for (vertex in 0 until 8) {
+            val step = if (vertex < 4) vertex else 7 - vertex
+            val corner = if (positive) step else 3 - step
+            val a = if (corner < 2) -1.0 else 1.0
+            val b = if (corner == 0 || corner == 3) -1.0 else 1.0
+            buffer.pos(cx + ax * a, cy + ay * a + by * b, cz + bz * b)
+                .tex((if (a < 0.0) maxU else minU).toDouble(), (if (b < 0.0) maxV else minV).toDouble())
+                .color(red, green, blue, particleAlpha)
+                .lightmap(skyLight, blockLight)
+                .endVertex()
         }
     }
 
@@ -179,13 +168,4 @@ internal class BulletHoleParticle(
         // 使用被击中面外侧方块的光照，而不是方块内部（通常为 0）
         return world.getCombinedLight(blockPos.offset(face), 0)
     }
-
-    private data class Axes(
-        val ax: Double,
-        val ay: Double,
-        val az: Double,
-        val bx: Double,
-        val by: Double,
-        val bz: Double,
-    )
 }

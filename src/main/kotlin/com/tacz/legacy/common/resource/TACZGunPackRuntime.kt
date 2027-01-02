@@ -309,7 +309,14 @@ internal data class TACZBlockDataDefinition(
 internal data class TACZDisplayDefinition(
     val id: ResourceLocation,
     val raw: JsonObject,
-)
+) {
+    /** 瞄具各档的倍率，没有写时为 null。瞄准时每帧读取，所以只解析一次；不要修改数组 */
+    internal val zoomLevels: FloatArray? by lazy {
+        (raw.get("zoom") as? JsonArray)
+            ?.mapNotNull { value -> runCatching { value.asFloat.coerceAtLeast(1.0f) }.getOrNull() }
+            ?.takeIf(List<Float>::isNotEmpty)?.toFloatArray()
+    }
+}
 
 internal data class TACZRecipeDefinition(
     val id: ResourceLocation,

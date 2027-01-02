@@ -54,6 +54,14 @@ public open class MolangScope(public val random: Random = Random()) {
         values[name] = value
     }
 
+    /** 表达式里有赋值语句执行过，之前设置的变量可能已经被盖掉 */
+    internal var assigned: Boolean = false
+
+    internal fun assign(name: String, value: Double) {
+        assigned = true
+        set(name, value)
+    }
+
     public fun setVariable(name: String, value: Double) {
         set("v." + name.lowercase(), value)
     }
@@ -190,7 +198,7 @@ private sealed class Node {
     class Assign(val name: String, val value: Node) : Node() {
         override fun eval(scope: MolangScope): Double {
             val v = value.eval(scope)
-            scope.set(name, v)
+            scope.assign(name, v)
             return v
         }
     }
