@@ -2,6 +2,7 @@ package com.tacz.legacy.common.resource
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -9,7 +10,7 @@ import java.util.Locale
 class TACZGunPackPresentationLocaleTest {
     @After
     fun tearDown() {
-        TACZGunPackPresentation.setCurrentLanguageCodeResolverForTests(null)
+        TACZGunPackPresentation.clientLanguage = { null }
     }
 
     @Test
@@ -21,7 +22,7 @@ class TACZGunPackPresentationLocaleTest {
 
     @Test
     fun `localized text defaults to current minecraft language`() {
-        TACZGunPackPresentation.setCurrentLanguageCodeResolverForTests { "zh_cn" }
+        TACZGunPackPresentation.clientLanguage = { "zh_cn" }
         val snapshot = TACZRuntimeSnapshot.EMPTY.copy(
             translations = mapOf(
                 "en_us" to mapOf("demo.gun.name" to "Demo Rifle"),
@@ -38,5 +39,23 @@ class TACZGunPackPresentationLocaleTest {
 
         assertTrue(candidates.first() == "zh_cn")
         assertTrue(candidates.contains("en_us"))
+    }
+
+    /** 게임 안에서 언어를 바꾸면 바로 바뀐 언어로 나와야 한다 */
+    @Test
+    fun `localized text follows a language change`() {
+        var language = "en_us"
+        TACZGunPackPresentation.clientLanguage = { language }
+        val snapshot = TACZRuntimeSnapshot.EMPTY.copy(
+            translations = mapOf(
+                "en_us" to mapOf("demo.gun.name" to "Demo Rifle"),
+                "ko_kr" to mapOf("demo.gun.name" to "시험용 소총"),
+            ),
+        )
+
+        assertEquals("Demo Rifle", TACZGunPackPresentation.localizedText(snapshot, "demo.gun.name"))
+        language = "ko_kr"
+        assertEquals("시험용 소총", TACZGunPackPresentation.localizedText(snapshot, "demo.gun.name"))
+        assertSame(TACZGunPackPresentation.localeCandidates(), TACZGunPackPresentation.localeCandidates())
     }
 }

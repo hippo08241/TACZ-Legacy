@@ -34,6 +34,7 @@ import com.tacz.legacy.client.renderer.block.GunSmithTableTileEntityRenderer
 import com.tacz.legacy.client.renderer.block.StatueRenderer
 import com.tacz.legacy.client.renderer.block.TargetMinecartRenderer
 import com.tacz.legacy.client.renderer.block.TargetRenderer
+import com.tacz.legacy.common.resource.TACZGunPackPresentation
 import com.tacz.legacy.integration.lumenized.TACZBloomBridge
 import com.tacz.legacy.client.renderer.entity.RenderKineticBullet
 import com.tacz.legacy.client.renderer.item.TACZAmmoItemRenderer
@@ -81,6 +82,8 @@ internal class ClientProxy : CommonProxy() {
         MinecraftForge.EVENT_BUS.register(TACZClientPackSync)
         MinecraftForge.EVENT_BUS.register(GunAssetPreloader)
         MinecraftForge.EVENT_BUS.register(LegacyPackNotice)
+        // 枪包文本跟随游戏设置里的语言
+        TACZGunPackPresentation.clientLanguage = { Minecraft.getMinecraft().gameSettings?.language }
         // 物品提示需要客户端的字体折行与按键名
         LegacyRuntimeTooltipSupport.wrapText = { text, width ->
             Minecraft.getMinecraft().fontRenderer?.listFormattedStringToWidth(text, width) ?: text.lines()

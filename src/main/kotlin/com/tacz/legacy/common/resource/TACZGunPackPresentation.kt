@@ -16,10 +16,23 @@ internal data class TACZAttachmentLaserConfigDefinition(
 )
 
 internal object TACZGunPackPresentation {
-    @Volatile
-    private var currentLanguageCodeResolverOverride: (() -> String?)? = null
+    private class CandidateCache(val languageCode: String?, val fallbackLocale: Locale, val candidates: List<String>)
 
-    fun localeCandidates(): List<String> = localeCandidates(resolveCurrentClientLanguageCode(), Locale.getDefault())
+    /** 游戏设置里的语言，客户端启动时设置；专用服务器没有语言设置，始终为空 */
+    @Volatile
+    internal var clientLanguage: () -> String? = { null }
+
+    @Volatile
+    private var candidateCache: CandidateCache? = null
+
+    /** 语言没有改变时直接返回上一次的结果：物品名每帧都会用到 */
+    fun localeCandidates(): List<String> {
+        val languageCode = clientLanguage()
+        // 1.12 客户端启动时把 JVM 的默认语言设成空值，所以只有服务端会用到它
+        val fallbackLocale = Locale.getDefault()
+        candidateCache?.takeIf { it.languageCode == languageCode && it.fallbackLocale == fallbackLocale }?.let { return it.candidates }
+        return localeCandidates(languageCode, fallbackLocale).also { candidateCache = CandidateCache(languageCode, fallbackLocale, it) }
+    }
 
     internal fun localeCandidates(currentLanguageCode: String?, fallbackLocale: Locale): List<String> {
         val candidates = LinkedHashSet<String>()
@@ -33,10 +46,6 @@ internal object TACZGunPackPresentation {
         return candidates.filter(String::isNotBlank).toList()
     }
 
-    internal fun setCurrentLanguageCodeResolverForTests(resolver: (() -> String?)?) {
-        currentLanguageCodeResolverOverride = resolver
-    }
-
     fun localizedText(
         snapshot: TACZRuntimeSnapshot,
         key: String?,
@@ -45,11 +54,9 @@ internal object TACZGunPackPresentation {
         if (key.isNullOrBlank()) {
             return null
         }
-        localeCandidates
-            .map(::normalizeLocale)
-            .forEach { locale ->
-                snapshot.translations[locale]?.get(key)?.let { return it }
-            }
+        for (locale in localeCandidates) {
+            snapshot.translations[normalizeLocale(locale)]?.get(key)?.let { return it }
+        }
         snapshot.translations["en_us"]?.get(key)?.let { return it }
         snapshot.translations.values.asSequence().mapNotNull { it[key] }.firstOrNull()?.let { return it }
         return null
@@ -398,16 +405,6 @@ internal object TACZGunPackPresentation {
             }
         }
         return false
-    }
-
-    private fun resolveCurrentClientLanguageCode(): String? {
-        currentLanguageCodeResolverOverride?.invoke()?.takeIf(String::isNotBlank)?.let { return it }
-        return runCatching {
-            val minecraftClass = Class.forName("net.minecraft.client.Minecraft")
-            val minecraft = minecraftClass.getMethod("getMinecraft").invoke(null) ?: return null
-            val gameSettings = minecraftClass.getField("gameSettings").get(minecraft) ?: return null
-            gameSettings.javaClass.getField("language").get(gameSettings) as? String
-        }.getOrNull()?.takeIf(String::isNotBlank)
     }
 
     private fun addLocaleCandidates(target: MutableSet<String>, rawLocale: String?) {
