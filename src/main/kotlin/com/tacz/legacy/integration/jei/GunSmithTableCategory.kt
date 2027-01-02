@@ -27,6 +27,13 @@ internal class GunSmithRecipeWrapper(val recipe: LegacyGunSmithRecipe, stackHelp
         stackHelper.toItemStackList(material.ingredient).map { stack -> stack.copy().apply { count = material.count } }
     }
 
+    /** 内容相同的配方相等，见 [RecipePages] */
+    val content: Any
+        get() = listOf(
+            recipe.id, recipe.group, recipe.scripted, recipe.scriptBlockId,
+            contentOf(recipe.result), inputs.map { it.map(::contentOf) },
+        )
+
     override fun getIngredients(ingredients: IIngredients) {
         ingredients.setInputLists(VanillaTypes.ITEM, inputs)
         ingredients.setOutput(VanillaTypes.ITEM, recipe.result)

@@ -56,14 +56,11 @@ public class TACZJeiPlugin : IModPlugin {
 
     private lateinit var stackHelper: IStackHelper
     private var categories: List<GunSmithTableCategory> = emptyList()
-    private val shownRecipes = HashMap<String, List<GunSmithRecipeWrapper>>()
-    private var shownCrafting: List<PackCraftingWrapper> = emptyList()
-    private var shownRepairs: List<IRecipeWrapper> = emptyList()
     private lateinit var vanillaRecipes: IVanillaRecipeFactory
     private var queryCategories: List<QueryCategory> = emptyList()
 
-    /** 各查询分类当前显示的页面；键是只含 ID 的查询数据 */
-    private val shownQueries = HashMap<String, Map<Any, QueryWrapper>>()
+    /** 每个分类注册过的页面 */
+    private val pages = HashMap<String, RecipePages<IRecipeWrapper>>()
 
     override fun registerCategories(registry: IRecipeCategoryRegistration) {
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
@@ -85,20 +82,18 @@ public class TACZJeiPlugin : IModPlugin {
         registry.addAdvancedGuiHandlers(*JeiGuiAreas.handlers)
         val snapshot = TACZGunPackRuntimeRegistry.getSnapshot()
         categories.forEach { category ->
-            shownRecipes[category.uid] = wrappers(category).also { registry.addRecipes(it, category.uid) }
             registry.addRecipeCatalyst(LegacyGunSmithingRuntime.createBlockIcon(snapshot, category.blockId), category.uid)
             registry.recipeTransferRegistry.addRecipeTransferHandler(
                 GunSmithTableTransferHandler(category, registry.jeiHelpers.recipeTransferHandlerHelper()),
                 category.uid,
             )
         }
-        shownCrafting = craftingWrappers().also { registry.addRecipes(it, VanillaRecipeCategoryUid.CRAFTING) }
-        shownRepairs = repairWrappers().also { registry.addRecipes(it, VanillaRecipeCategoryUid.ANVIL) }
-        val queries = JeiQueryData.load(snapshot)
-        queryCategories.forEach { category ->
-            val wrappers = category.wrappers(queries)
-            shownQueries[category.uid] = wrappers.associateBy(QueryWrapper::query)
-            registry.addRecipes(wrappers, category.uid)
+        // JEI 会因为切换语言等原因重新启动，那时注册表是新的
+        pages.clear()
+        currentPages().forEach { (uid, current) ->
+            val added = ArrayList<IRecipeWrapper>()
+            pages.getOrPut(uid, ::RecipePages).show(current, add = { added += it })
+            registry.addRecipes(added, uid)
         }
     }
 
@@ -108,39 +103,38 @@ public class TACZJeiPlugin : IModPlugin {
 
     /** JEI 的分类只能在启动时注册；枪包变化后替换各分类里的配方 */
     private fun refreshRecipes(registry: IRecipeRegistry) {
-        categories.forEach { category ->
-            shownRecipes[category.uid].orEmpty().forEach { registry.hideRecipe(it, category.uid) }
-            shownRecipes[category.uid] = wrappers(category).onEach { registry.addRecipe(it, category.uid) }
+        currentPages().forEach { (uid, current) ->
+            pages.getOrPut(uid, ::RecipePages).show(
+                current,
+                add = { registry.addRecipe(it, uid) },
+                hide = { registry.hideRecipe(it, uid) },
+                unhide = { registry.unhideRecipe(it, uid) },
+            )
         }
-        shownCrafting.forEach { registry.hideRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
-        shownCrafting = craftingWrappers().onEach { registry.addRecipe(it, VanillaRecipeCategoryUid.CRAFTING) }
-        shownRepairs.forEach { registry.hideRecipe(it, VanillaRecipeCategoryUid.ANVIL) }
-        shownRepairs = repairWrappers().onEach { registry.addRecipe(it, VanillaRecipeCategoryUid.ANVIL) }
-        refreshQueries(registry)
     }
 
-    /** 只替换内容有变化的查询页：JEI 不能真正删除配方，隐藏的页面会一直占用内存 */
-    private fun refreshQueries(registry: IRecipeRegistry) {
+    /** 各分类现在应该显示的页面，按内容区分 */
+    private fun currentPages(): Map<String, Map<Any, IRecipeWrapper>> {
+        val result = LinkedHashMap<String, Map<Any, IRecipeWrapper>>()
+        categories.associateTo(result) { it.uid to wrappers(it) }
+        result[VanillaRecipeCategoryUid.CRAFTING] = craftingWrappers()
+        result[VanillaRecipeCategoryUid.ANVIL] = repairWrappers()
         val queries = JeiQueryData.load(TACZGunPackRuntimeRegistry.getSnapshot())
-        queryCategories.forEach { category ->
-            val shown = shownQueries[category.uid].orEmpty()
-            val current = LinkedHashMap<Any, QueryWrapper>()
-            category.wrappers(queries).forEach { wrapper ->
-                current[wrapper.query] = shown[wrapper.query] ?: wrapper.also { registry.addRecipe(it, category.uid) }
-            }
-            shown.filterKeys { it !in current }.values.forEach { registry.hideRecipe(it, category.uid) }
-            shownQueries[category.uid] = current
-        }
+        return queryCategories.associateTo(result) { category -> category.uid to category.wrappers(queries).associateBy(QueryWrapper::query) }
     }
 
-    private fun wrappers(category: GunSmithTableCategory): List<GunSmithRecipeWrapper> =
+    private fun wrappers(category: GunSmithTableCategory): Map<Any, GunSmithRecipeWrapper> =
         LegacyGunSmithingRuntime.visibleRecipes(category.blockId, null, emptySet(), "", ItemStack.EMPTY, false)
-            .map { GunSmithRecipeWrapper(it, stackHelper) }
+            .map { GunSmithRecipeWrapper(it, stackHelper) }.associateBy(GunSmithRecipeWrapper::content)
 
-    private fun craftingWrappers(): List<PackCraftingWrapper> = PackRecipes.crafting().recipes.map { PackCraftingWrapper.of(it, stackHelper) }
+    private fun craftingWrappers(): Map<Any, PackCraftingWrapper> =
+        PackRecipes.crafting().recipes.map { PackCraftingWrapper.of(it, stackHelper) }.associateBy(PackCraftingWrapper::content)
 
     /** 附加内容“耐久”：在铁砧上把用坏的枪和配件完全修好。没有启用时为空 */
-    private fun repairWrappers(): List<IRecipeWrapper> = DurabilityRecipes.all().map { vanillaRecipes.createAnvilRecipe(it.broken, it.materials, listOf(it.repaired)) }
+    private fun repairWrappers(): Map<Any, IRecipeWrapper> = DurabilityRecipes.all().associate { recipe ->
+        val content = (recipe.materials + recipe.broken + recipe.repaired).map(::contentOf)
+        content to vanillaRecipes.createAnvilRecipe(recipe.broken, recipe.materials, listOf(recipe.repaired))
+    }
 
     private fun ammoBoxSubtype(stack: ItemStack): String {
         val item = LegacyItems.AMMO_BOX

@@ -10,6 +10,13 @@ import net.minecraft.util.ResourceLocation
 
 /** 枪包自带的工作台配方，显示在 JEI 的原版合成分类里 */
 internal open class PackCraftingWrapper(private val recipe: PackCraftingRecipe, private val stackHelper: IStackHelper) : ICraftingRecipeWrapper {
+    /** 内容相同的配方相等，见 [RecipePages] */
+    val content: Any
+        get() = listOf(
+            recipe.id, recipe.width, recipe.height, contentOf(recipe.output),
+            recipe.ingredients.map { stackHelper.toItemStackList(it).map(::contentOf) },
+        )
+
     override fun getIngredients(ingredients: IIngredients) {
         ingredients.setInputLists(VanillaTypes.ITEM, recipe.ingredients.map { stackHelper.toItemStackList(it) })
         ingredients.setOutput(VanillaTypes.ITEM, recipe.output)
