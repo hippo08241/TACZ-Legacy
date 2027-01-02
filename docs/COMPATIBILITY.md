@@ -56,6 +56,8 @@
 | Friendly Chests | 2.0.1 | 정상 | 없음 |
 | Universal Tweaks | 1.21.0 | 정상 | 없음 |
 | Sound Physics Remixin | 1.3.2-beta | 정상 (아래 "알려진 한계") | 없음 |
+| Thermal Expansion | 5.5.7.1 (CoFH Core 4.6.6.1, CoFH World 1.4.0.1, Redstone Flux 2.1.1.1, Thermal Foundation 2.6.7.1) | 정상. 백포트 전부와 함께 넣어도 정상 | 없음 |
+| Dynamic Trees + Dynamic Trees Backports | 0.9.29 + 1.3.1 | 정상 | 없음 |
 | Scape and Run: Parasites | **1.9.21**(1.9.x 기준), **1.10.9**(1.10.x 기준), 1.9.11, 1.10.0, 1.10.10 | 정상 (아래 "기생충의 적응", "여러 부위로 된 몹") | `integration/srparasites`, 호환 설정 `LinkedPartEntityIds` |
 
 ### 에드온
@@ -112,9 +114,10 @@ CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지�
 
 | 모드 | 확인한 버전 |
 |---|---|
-| Backport Core / Buzzy Bees / Nether Update | 1.9.4 / 1.4.3 / 1.5.2 |
-| Caves & Cliffs / Village & Pillage / Update Aquatic (Backport) | 1.5.4 / 2.11.2 / 1.6.3 |
+| Backport Core / Buzzy Bees / Nether Update | 1.9.4, 1.9.6 / 1.4.3 / 1.5.2 |
+| Caves & Cliffs / Village & Pillage / Update Aquatic (Backport) | 1.5.4 / 2.11.2 / 1.6.3, 1.6.4 |
 | Wild Update / Trails & Tales / Tricky Trials (Backport) | 1.4.4 / 1.3.1 / 1.4.3 |
+| Game Drops (Backport) | 1.3.0 |
 | Unseen's Nether Backport | 0.9 (Nether API 1.5.4) |
 | Caves and Cliffs | 1.0.9 |
 | Farmer's Future Delight | 1.8.5 |
@@ -122,7 +125,8 @@ CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지�
 | Future MC / Future Versions | 0.2.21 / 1.3.1 |
 | Backported Stuff, Deep Retrograde | 1.0.1, 1.1.0 (필요한 재료가 들어 있지 않아 대체 재료를 씀) |
 
-2026-12-31에 위 표의 처음 세 줄(9개 모드)을 함께 넣고 다시 확인했다. 재료가 없다는 경고가 나오지 않고, 기본 팩과 위 총기 팩의 제작법을 전부 만들 수 있다.
+2027-01-02에 위 표의 처음 네 줄(10개 모드)을 Thermal Expansion, Dynamic Trees와 함께 넣고 다시 확인했다.
+2026-12-31에 처음 세 줄(9개 모드)을 함께 넣고 확인했다. 재료가 없다는 경고가 나오지 않고, 기본 팩과 위 총기 팩의 제작법을 전부 만들 수 있다.
 
 ### 기생충의 적응 (Scape and Run: Parasites)
 
@@ -181,6 +185,10 @@ CatServer 같은 다른 Forge + Spigot 서버에서도 같은 처리가 켜지�
 - **Worse Hurt Timer**: 공격자마다 무적시간을 따로 두어 연사와 산탄 피해가 거의 사라졌다(미니건 320 → 16). TACZ 총알 피해를 그 모드의 예외 목록에 넣는다.
 - **Mohist, CatServer 등 Forge + Spigot 서버**: 볼트액션 총의 노리쇠를 늦게 당기고, 한 발로 총성이 두 번 났다. 이런 서버는 NBT만 바뀐 아이템을 20틱마다
   한 번만 비교해서 약실이 비었다는 상태가 최대 1초 늦게 도착한다(Spigot 설정 `item-dirty-ticks`). 손에 든 총이 바뀌면 같은 틱에 보낸다(`HybridServerCompat`).
+- **Thermal Expansion + 백포트**: 게임을 켜는 중에 튕겼다. Thermal Expansion은 제재소 제작법을 만들려고 원목마다 맞는 제작법을 처음부터 찾는데, 아직 월드가 없어 `null`을 넘긴다.
+  Village & Pillage Backport의 `future_mc_*_wood` 6종은 `logWood`에 있지만 판자 제작법이 없어서 끝까지 찾다가 TACZ의 제작법에 닿았다. 코틀린은 `null`이 아닌 것으로 적은 매개변수를
+  쓰지 않아도 검사하므로 여기서 오류가 났다. TACZ의 제작법이 월드 없이도 답하게 했고, 같은 일이 다른 메서드에서 생기지 않게 본체를 그 검사 없이 컴파일한다
+  (`build.gradle.kts`의 `-Xno-param-assertions`).
 - **Better Combat Rebirth**: 가까운 적에게 총이 나가지 않고 주먹질을 했고, 조준할 때 왼손 무기로 공격했으며, 총 조준점 위에 십자선이 겹쳤다.
 - **Immersive Combat**: 총을 쏘면서 주먹질도 같이 했고, 조준할 때 왼손 무기로 두 번 공격했다. 두 모드 모두 총을 들고 있으면 클릭을 넘기게 한다.
 
