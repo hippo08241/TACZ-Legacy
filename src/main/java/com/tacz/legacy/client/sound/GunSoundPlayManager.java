@@ -10,6 +10,7 @@ import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
@@ -187,6 +188,13 @@ public class GunSoundPlayManager {
         }
         if (clientTicks % 5 == 0 && !LIMITER.isEmpty()) {
             LIMITER.prune();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onWorldUnload(WorldEvent.Unload event) {
+        if (event.getWorld().isRemote) {
+            TACZClientGunSoundCoordinator.forgetPlayGunSound();
         }
     }
 

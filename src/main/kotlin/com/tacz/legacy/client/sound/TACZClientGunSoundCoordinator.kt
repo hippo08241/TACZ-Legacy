@@ -34,6 +34,12 @@ internal object TACZClientGunSoundCoordinator {
         }
     }
 
+    /** 世界卸载后声音已经停止；继续留着这份记录会让旧的玩家和世界一直占用内存 */
+    @JvmStatic
+    fun forgetPlayGunSound() {
+        tmpSoundInstance = null
+    }
+
     internal fun resetDryFireSound() {
         drySoundTrack = true
     }
