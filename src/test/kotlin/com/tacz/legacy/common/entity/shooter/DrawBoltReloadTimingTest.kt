@@ -7,6 +7,8 @@ import com.tacz.legacy.common.foundation.GunTime
 import com.tacz.legacy.common.item.LegacyItems
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.common.resource.TACZGunPackRuntimeRegistry
+import com.tacz.legacy.common.resource.TACZPackAccumulator
+import com.tacz.legacy.common.resource.TACZPackEntryType
 import com.tacz.legacy.testsupport.TestPlayer
 import com.tacz.legacy.testsupport.TestWorld
 import net.minecraft.entity.player.EntityPlayer
@@ -193,6 +195,31 @@ class DrawBoltReloadTimingTest {
             assertTrue("$id 应仍在收尾", rig.data.reloadStateType.isReloading())
             assertEquals(id, loaded, rig.rounds())
         }
+    }
+
+    /** 연료형(화염방사기 등)도 탄창이 있다: 쏠 때는 탄창에서 쓰고, 재장전할 때 탄약 아이템 1개로 가득 채운다 */
+    @Test
+    fun `a fuel gun refills its magazine with a single ammo item`() {
+        val before = TACZGunPackRuntimeRegistry.getSnapshot()
+        try {
+            TACZGunPackRuntimeRegistry.applyRemoteData(
+                TACZPackAccumulator().apply {
+                    accept(
+                        TACZPackEntryType.GUN_DATA, ResourceLocation("tacz", "fuel_data"),
+                        """{"ammo":"tacz:fuel","ammo_amount":100,"bolt":"open_bolt","reload":{"type":"fuel","feed":{"empty":1,"tactical":1},"cooldown":{"empty":2,"tactical":2}}}""",
+                    )
+                    accept(TACZPackEntryType.GUN_INDEX, ResourceLocation("tacz", "fuel_gun"), """{"data":"tacz:fuel_data","type":"mg","display":"tacz:d"}""")
+                }.build(),
+            )
+            assertFalse(LegacyItems.MODERN_KINETIC_GUN.useInventoryAmmo(gun("fuel_gun")))
+
+            val rig = emptyReload("fuel_gun", spare = 10, elapsedMs = 1100L)
+            rig.reload.tickReload()
+            assertEquals(listOf(100, 0, 9), rig.rounds())
+        } finally {
+            TACZGunPackRuntimeRegistry.clearRemoteData()
+        }
+        assertEquals(before, TACZGunPackRuntimeRegistry.getSnapshot())
     }
 
     @Test

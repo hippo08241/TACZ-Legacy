@@ -140,7 +140,8 @@ internal class TACZGunScriptAPI {
         damageMultiplier: Float,
         burstIndex: Int,
     ): Boolean {
-        if (shooter.isDead || shooter.heldItemMainhand !== itemStack || shooter.heldItemMainhand.isEmpty) {
+        // 1.12 的 isDead 要到尸体消失才为 true；上游 isDeadOrDying 看的是生命值
+        if (!shooter.isEntityAlive || shooter.heldItemMainhand !== itemStack || shooter.heldItemMainhand.isEmpty) {
             return false
         }
         val gun = iGun ?: return false

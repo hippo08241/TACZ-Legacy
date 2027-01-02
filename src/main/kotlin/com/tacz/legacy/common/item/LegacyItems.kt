@@ -625,11 +625,8 @@ internal class ModernKineticGunItem : DurableItem(), IGun {
 
     override fun useInventoryAmmo(stack: ItemStack): Boolean {
         // 由 gun data 中的 reload.type 决定是否为背包直读
-        // 与上游 TACZ 一致，"inventory" 和 "fuel" 类型都直接从背包读弹
-        val gunId = getGunId(stack)
-        val gun = TACZGunPackRuntimeRegistry.getSnapshot().guns[gunId] ?: return false
-        val reloadType = gun.data.raw.getAsJsonObject("reload")?.get("type")?.asString
-        return reloadType == "inventory" || reloadType == "fuel"
+        // 与上游 AbstractGunItem.useInventoryAmmo 一致，只有 "inventory"；"fuel" 也有弹匣，换弹时消耗一个弹药物品装满
+        return GunDataAccessor.getGunData(getGunId(stack))?.reloadType.equals("inventory", ignoreCase = true)
     }
 
     override fun hasInventoryAmmo(shooter: EntityLivingBase, stack: ItemStack, needCheckAmmo: Boolean): Boolean {

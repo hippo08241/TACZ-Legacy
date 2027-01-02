@@ -322,6 +322,10 @@ internal object LegacyClientShootCoordinator {
 
         val future = scheduledExecutor.scheduleAtFixedRate({
             if (isStale()) {
+                // 第一发还没有执行就放弃的预约也要放行，否则以后都不再接受射击请求
+                if (generation.get() == expectedGeneration && count.get() == 0) {
+                    isShootRecorded = true
+                }
                 stop()
                 return@scheduleAtFixedRate
             }
@@ -334,7 +338,7 @@ internal object LegacyClientShootCoordinator {
                 // 允许下一次射击检测
                 isShootRecorded = true
             }
-            if (index >= maxCount || player.isDead) {
+            if (index >= maxCount || !player.isEntityAlive) {
                 stop()
                 return@scheduleAtFixedRate
             }
