@@ -94,6 +94,14 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 /**
+ * 다른 모드는 게임의 메서드를 부를 때 없는 값을 null로 넘기곤 한다(월드에 들어가기 전의 제작법 조회 등).
+ * 코틀린은 매개변수마다 null인지 검사해서 쓰지도 않는 값 때문에 게임이 튕기므로, 자바로 만든 모드처럼 그 검사를 넣지 않는다.
+ */
+tasks.named<KotlinCompile>("compileKotlin") {
+    compilerOptions.freeCompilerArgs.add("-Xno-param-assertions")
+}
+
+/**
  * 시험용 모드(tacz_harness). 자동 시험, 화면 캡처, 다른 모드와의 호환 점검 코드는 전부 여기에 둔다.
  * 본체와 따로 묶이므로 배포 jar에는 들어가지 않는다. 본체의 internal 멤버는 그대로 쓸 수 있다.
  */
