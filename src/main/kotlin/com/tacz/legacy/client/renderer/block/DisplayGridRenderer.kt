@@ -20,16 +20,12 @@ import net.minecraftforge.fml.relauncher.SideOnly
 internal class DisplayGridRenderer<T : DisplayGridTileEntity> : TileEntitySpecialRenderer<T>() {
     override fun render(te: T, x: Double, y: Double, z: Double, partialTicks: Float, destroyStage: Int, alpha: Float) {
         var anyItem = false
-        for (slot in 0 until te.slotCount) {
-            val stack = te.getItem(slot)
-            if (stack.isEmpty) {
-                continue
-            }
+        te.forEachVisibleItem { slot, stack, facing ->
             if (!anyItem) {
                 anyItem = true
                 beginItems(te.isDisplayGlowing)
             }
-            renderSlotItem(stack, te.slotFacing(slot), slot % DisplayGridTileEntity.SLOTS_PER_FACE, te.getRotation(slot), x, y, z)
+            renderSlotItem(stack, facing, slot % DisplayGridTileEntity.SLOTS_PER_FACE, te.getRotation(slot), x, y, z)
         }
         if (anyItem) {
             endItems()

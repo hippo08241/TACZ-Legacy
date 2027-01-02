@@ -23,7 +23,7 @@ import net.minecraftforge.common.util.Constants
  * 每个展示面占 16 个连续编号；洞洞板转角时第二面使用 16~31。
  */
 internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : TileEntity() {
-    private val items: Array<ItemStack> = Array(slotCount) { ItemStack.EMPTY }
+    protected val items: Array<ItemStack> = Array(slotCount) { ItemStack.EMPTY }
     private val rotations: ByteArray = ByteArray(slotCount)
 
     /** 该格当前是否可用（洞洞板转角时部分列被折面挡住） */
@@ -36,6 +36,15 @@ internal abstract class DisplayGridTileEntity(internal val slotCount: Int) : Til
     internal abstract val isDisplayGlowing: Boolean
 
     internal fun getItem(slot: Int): ItemStack = if (isSlotActive(slot)) items[slot] else ItemStack.EMPTY
+
+    /** 逐个处理能看到的物品和它的朝向，每帧绘制时使用 */
+    internal open fun forEachVisibleItem(action: (slot: Int, stack: ItemStack, facing: EnumFacing) -> Unit) {
+        for (slot in items.indices) {
+            if (hasItem(slot) && isSlotActive(slot)) {
+                action(slot, items[slot], slotFacing(slot))
+            }
+        }
+    }
 
     internal fun getRotation(slot: Int): Int = if (slot in 0 until slotCount) rotations[slot].toInt() and 7 else 0
 
@@ -260,6 +269,19 @@ internal class GunPegboardTileEntity : DisplayGridTileEntity(SLOTS_PER_FACE * 2)
     override fun slotFacing(slot: Int): EnumFacing {
         val state = actualState() ?: return EnumFacing.NORTH
         return LegacyGunPegboardBlock.slotFacing(state, slot)
+    }
+
+    /** 转角形状要看周围的方块：没有物品时不读取，有物品时也只读取一次 */
+    override fun forEachVisibleItem(action: (slot: Int, stack: ItemStack, facing: EnumFacing) -> Unit) {
+        if (items.all(ItemStack::isEmpty)) {
+            return
+        }
+        val state = actualState() ?: return
+        for (slot in items.indices) {
+            if (hasItem(slot) && LegacyGunPegboardBlock.isSlotActive(state, slot)) {
+                action(slot, items[slot], LegacyGunPegboardBlock.slotFacing(state, slot))
+            }
+        }
     }
 
     override val isDisplayGlowing: Boolean
