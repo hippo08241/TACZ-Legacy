@@ -17,7 +17,8 @@ internal class DyeableItemRecipe : IForgeRegistryEntry.Impl<IRecipe>(), IRecipe 
         registryName = ResourceLocation(TACZLegacy.MOD_ID, "gun_pegboard_dye")
     }
 
-    override fun matches(inv: InventoryCrafting, worldIn: World): Boolean = findParts(inv) != null
+    /** 其他模组会在还没有世界的时候查询配方（Thermal Expansion 启动时用 null 试每种原木） */
+    override fun matches(inv: InventoryCrafting, worldIn: World?): Boolean = findParts(inv) != null
 
     override fun getCraftingResult(inv: InventoryCrafting): ItemStack {
         val (dyeable, dyes) = findParts(inv) ?: return ItemStack.EMPTY

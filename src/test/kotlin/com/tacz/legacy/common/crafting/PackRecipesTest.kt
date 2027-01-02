@@ -16,6 +16,7 @@ import net.minecraft.inventory.InventoryCrafting
 import net.minecraft.item.Item
 import net.minecraft.item.ItemStack
 import net.minecraft.nbt.JsonToNBT
+import net.minecraftforge.oredict.OreDictionary
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,18 @@ class PackRecipesTest {
         val wither = ItemStack(Items.SKULL, 1, 1)
         assertEquals(Items.APPLE, craft(grid(listOf(Item.getItemFromBlock(Blocks.ICE), Items.STICK, wither))).item)
         assertTrue(craft(grid(listOf(Item.getItemFromBlock(Blocks.ICE), Items.STICK, Items.SKULL))).isEmpty)
+    }
+
+    @Test
+    fun `recipes queried without a world during startup are read again afterwards`() {
+        load("bow" to """{"type":"minecraft:crafting_shapeless","ingredients":[{"tag":"forge:ingots/testium"}],"result":{"item":"minecraft:bow"}}""")
+        val inventory = grid(listOf(Items.BRICK))
+        assertFalse(PackCraftingDispatcher().matches(inventory, null))
+        // 다른 모드가 나중에 광물 사전에 넣은 재료
+        OreDictionary.registerOre("ingotTestium", Items.BRICK)
+        PackRecipes.onLoadComplete()
+        assertTrue(PackCraftingDispatcher().matches(inventory, null))
+        assertTrue(PackRecipes.crafting().problems.isEmpty())
     }
 
     @Test

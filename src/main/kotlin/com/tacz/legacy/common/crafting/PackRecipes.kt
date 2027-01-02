@@ -49,6 +49,9 @@ internal object PackRecipes {
         cached
     }
 
+    /** 其他模组在启动过程中就查询过配方时，那时解析的结果里没有之后才登记的矿物词典物品，所以启动完成后重新解析 */
+    internal fun onLoadComplete(): Unit = synchronized(this) { cachedSnapshot = null }
+
     private fun parseAll(snapshot: TACZRuntimeSnapshot): Crafting {
         val recipes = ArrayList<PackCraftingRecipe>()
         val problems = LinkedHashMap<ResourceLocation, RecipeProblem>()
@@ -208,7 +211,8 @@ internal class PackCraftingRecipe(
 internal class PackCraftingDispatcher : IForgeRegistryEntry.Impl<IRecipe>(), IRecipe {
     private fun find(inventory: InventoryCrafting): PackCraftingRecipe? = PackRecipes.crafting().recipes.firstOrNull { it.matches(inventory) }
 
-    override fun matches(inventory: InventoryCrafting, world: World): Boolean = find(inventory) != null
+    /** 其他模组会在还没有世界的时候查询配方，见 [DyeableItemRecipe.matches] */
+    override fun matches(inventory: InventoryCrafting, world: World?): Boolean = find(inventory) != null
 
     override fun getCraftingResult(inventory: InventoryCrafting): ItemStack = find(inventory)?.output?.copy() ?: ItemStack.EMPTY
 

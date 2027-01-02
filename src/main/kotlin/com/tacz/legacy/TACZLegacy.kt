@@ -6,6 +6,7 @@ import com.tacz.legacy.client.ClientProxy
 import com.tacz.legacy.command.TaczServerCommand
 import com.tacz.legacy.common.CommonProxy
 import com.tacz.legacy.common.config.LegacyConfigManager
+import com.tacz.legacy.common.crafting.PackRecipes
 import com.tacz.legacy.common.entity.shooter.BurstFireTaskScheduler
 import com.tacz.legacy.common.resource.DefaultGunPackExporter
 import com.tacz.legacy.common.resource.GunPackReport
@@ -100,6 +101,7 @@ public object TACZLegacy {
     @Mod.EventHandler
     public fun loadComplete(event: FMLLoadCompleteEvent): Unit {
         HurtTimerCompat.init()
+        PackRecipes.onLoadComplete()
     }
 
     /** 读完之后才生成出生点附近的地形，所以要在世界加载之前 */
