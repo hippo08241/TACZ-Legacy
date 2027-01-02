@@ -1,6 +1,8 @@
 package com.tacz.legacy.common.resource
 
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import com.tacz.legacy.api.item.attachment.AttachmentType
 import net.minecraft.util.ResourceLocation
 import java.util.LinkedHashSet
@@ -226,7 +228,9 @@ internal object TACZGunPackPresentation {
     private fun resolveZoomLevels(display: TACZDisplayDefinition?): FloatArray? {
         val zoomValues = display
             ?.raw
-            ?.getAsJsonArray("zoom")
+            ?.get("zoom")
+            ?.takeIf(JsonElement::isJsonArray)
+            ?.asJsonArray
             ?.mapNotNull { value -> runCatching { value.asFloat.coerceAtLeast(1.0f) }.getOrNull() }
             .orEmpty()
         return zoomValues.takeIf(List<Float>::isNotEmpty)?.toFloatArray()
@@ -436,14 +440,13 @@ internal object TACZGunPackPresentation {
 private fun JsonObject.jsonObject(key: String): JsonObject? =
     get(key)?.takeIf { it.isJsonObject }?.asJsonObject
 
-private fun JsonObject.stringValue(key: String): String? =
-    get(key)?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf(String::isNotBlank)
+// 外观文件格式不对时客户端会整个跳过，这里在 HUD 和提示里直接读取，所以写错的值只当作没有写
+private fun JsonObject.primitive(key: String): JsonPrimitive? = get(key) as? JsonPrimitive
 
-private fun JsonObject.floatValue(key: String): Float? =
-    get(key)?.takeIf { !it.isJsonNull }?.asFloat
+private fun JsonObject.stringValue(key: String): String? = primitive(key)?.asString?.trim()?.takeIf(String::isNotBlank)
 
-private fun JsonObject.booleanValue(key: String, defaultValue: Boolean): Boolean =
-    get(key)?.takeIf { !it.isJsonNull }?.asBoolean ?: defaultValue
+private fun JsonObject.floatValue(key: String): Float? = primitive(key)?.asString?.toFloatOrNull()
 
-private fun JsonObject.intValue(key: String): Int =
-    get(key)?.takeIf { !it.isJsonNull }?.asInt ?: 0
+private fun JsonObject.booleanValue(key: String, defaultValue: Boolean): Boolean = primitive(key)?.asBoolean ?: defaultValue
+
+private fun JsonObject.intValue(key: String): Int = floatValue(key)?.toInt() ?: 0

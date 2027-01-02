@@ -12,6 +12,7 @@ import com.google.gson.annotations.SerializedName
 import com.google.gson.stream.JsonReader
 import com.tacz.legacy.TACZLegacy
 import com.tacz.legacy.api.item.attachment.AttachmentType
+import com.tacz.legacy.api.item.gun.FireMode
 import com.tacz.legacy.api.modifier.JsonProperty
 import com.tacz.legacy.api.modifier.Modifier
 import com.tacz.legacy.api.modifier.ModifierEvaluator
@@ -269,6 +270,18 @@ internal data class TACZGunDataDefinition(
     internal val combatData: GunCombatData by lazy { GunCombatData.fromRawJson(raw, this) }
 
     internal val allowedAttachments: Set<AttachmentType> by lazy { allowAttachmentTypes.mapTo(HashSet(), AttachmentType::fromSerializedName) }
+
+    /**
+     * 提前读一遍游戏过程中才会用到的字段。格式不对时在加载阶段就抛出异常，由加载器记录并只跳过这把枪，
+     * 与上游 Gson 一次读完整个 GunData 的结果相同；否则会在每次用到这把枪时抛出，让游戏崩溃。
+     */
+    internal fun requireReadable(): TACZGunDataDefinition = apply {
+        combatData
+        allowedAttachments
+        FireMode.values().forEach { TACZGunPropertyResolver.parseFireModeAdjust(raw, it) }
+        TACZGunPropertyResolver.parseRecoilDefaults(raw)
+        GunPropertyCache.RecoilPushData.fromJson(raw.get("recoil_push"))
+    }
 }
 
 internal data class TACZAttachmentDataDefinition(
@@ -279,6 +292,12 @@ internal data class TACZAttachmentDataDefinition(
 ) {
     /** 配件近战参数（刺刀等），同样只解析一次。 */
     internal val meleeData: AttachmentMeleeCombatData? by lazy { AttachmentMeleeCombatData.fromRawJson(raw) }
+
+    /** 与 [TACZGunDataDefinition.requireReadable] 相同 */
+    internal fun requireReadable(): TACZAttachmentDataDefinition = apply {
+        meleeData
+        GunPropertyCache.RecoilPushData.fromJson(raw.get("recoil_push"))
+    }
 }
 
 internal data class TACZBlockDataDefinition(
@@ -653,9 +672,9 @@ internal class TACZPackAccumulator {
     private fun acceptParsed(type: TACZPackEntryType, id: ResourceLocation, text: String): Unit {
         when (type) {
             TACZPackEntryType.GUN_INDEX -> gunIndices[id] = TACZJson.fromJson(text, TACZGunIndexDefinition::class.java)
-            TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(id, TACZJson.parseObject(text))
+            TACZPackEntryType.GUN_DATA -> gunData[id] = parseGunData(id, TACZJson.parseDefinition(text)).requireReadable()
             TACZPackEntryType.ATTACHMENT_INDEX -> attachmentIndices[id] = TACZJson.fromJson(text, TACZAttachmentIndexDefinition::class.java)
-            TACZPackEntryType.ATTACHMENT_DATA -> attachmentData[id] = parseAttachmentData(text, TACZJson.parseObject(text))
+            TACZPackEntryType.ATTACHMENT_DATA -> attachmentData[id] = parseAttachmentData(TACZJson.parseDefinition(text))
             TACZPackEntryType.AMMO_INDEX -> {
                 val index = TACZJson.fromJson(text, TACZAmmoIndexDefinition::class.java)
                 ammoIndices[id] = index.copy(stackSize = index.stackSize.coerceAtLeast(1))
@@ -690,7 +709,7 @@ internal class TACZPackAccumulator {
             TACZPackEntryType.DATA_SCRIPT -> dataScripts[id] = text
             TACZPackEntryType.ADDON_DURABILITY, TACZPackEntryType.ADDON_BULLET_INTERACTION, TACZPackEntryType.ADDON_BULLET_PARTICLE,
             TACZPackEntryType.ADDON_BULLET_SOUND, TACZPackEntryType.ADDON_MELEE_INTERACTION,
-            -> addonData.getOrPut(type, ::LinkedHashMap)[id] = TACZJson.parseObject(text)
+            -> addonData.getOrPut(type, ::LinkedHashMap)[id] = TACZJson.parseDefinition(text)
             TACZPackEntryType.ADDON_BLOCK_TAG, TACZPackEntryType.ADDON_ENTITY_TAG ->
                 addonData.getOrPut(type, ::LinkedHashMap).merge(id, TACZJson.parseObject(text), ::mergeVanillaTag)
         }
@@ -806,12 +825,12 @@ internal class TACZPackAccumulator {
         )
     }
 
-    private fun parseAttachmentData(text: String, jsonObject: JsonObject): TACZAttachmentDataDefinition = TACZAttachmentDataDefinition(
+    private fun parseAttachmentData(jsonObject: JsonObject): TACZAttachmentDataDefinition = TACZAttachmentDataDefinition(
         raw = jsonObject,
         weight = jsonObject.floatValue("weight"),
         extendedMagLevel = jsonObject.intValue("extended_mag_level"),
-        modifiers = TACZAttachmentModifierRegistry.readModifiers(text, jsonObject),
-    )
+        modifiers = TACZAttachmentModifierRegistry.readModifiers(jsonObject),
+    ).requireReadable()
 
     /** exclusive_attachments 的每一项与配件 data 文件结构相同；单项解析失败只跳过该项。 */
     private fun parseExclusiveAttachments(gunDataId: ResourceLocation, jsonObject: JsonObject): Map<ResourceLocation, TACZAttachmentDataDefinition> {
@@ -820,7 +839,7 @@ internal class TACZPackAccumulator {
         exclusive.entrySet().forEach { (key, value) ->
             try {
                 val attachmentJson = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
-                result[ResourceLocation(key)] = parseAttachmentData(attachmentJson.toString(), attachmentJson)
+                result[ResourceLocation(key)] = parseAttachmentData(attachmentJson)
             } catch (throwable: Throwable) {
                 issues += "Gun data $gunDataId: exclusive attachment $key skipped (${throwable.message})"
             }
@@ -964,7 +983,7 @@ internal object TACZGunPackScanner {
                 }
                 accumulator.accept(type, id, text)
             } catch (throwable: Throwable) {
-                issues += "Failed to parse ${candidate.name}:$entryName (${throwable.message})"
+                issues += "Failed to parse ${candidate.name}:$entryName (${throwable.message ?: throwable.javaClass.simpleName})"
             }
         }
 
@@ -1030,10 +1049,10 @@ internal object TACZAttachmentModifierRegistry {
         "recoil_push" to TACZRawJsonModifierReader(id = "recoil_push"),
     )
 
-    internal fun readModifiers(rawJson: String, jsonObject: JsonObject): Map<String, JsonProperty<*>> {
+    internal fun readModifiers(jsonObject: JsonObject): Map<String, JsonProperty<*>> {
         val result = LinkedHashMap<String, JsonProperty<*>>()
         readers.forEach { (id, reader) ->
-            val property = reader.read(rawJson, jsonObject) ?: return@forEach
+            val property = reader.read(jsonObject) ?: return@forEach
             property.initComponents()
             result[id] = property
         }
@@ -1079,14 +1098,14 @@ internal object TACZAttachmentModifierRegistry {
 
 private interface TACZModifierReader<T> {
     val id: String
-    fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<T>?
+    fun read(jsonObject: JsonObject): JsonProperty<T>?
 }
 
 private class TACZNumericModifierReader(
     override val id: String,
     private val optionalField: String? = null,
 ) : TACZModifierReader<Modifier> {
-    override fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<Modifier>? {
+    override fun read(jsonObject: JsonObject): JsonProperty<Modifier>? {
         val modifier = when {
             jsonObject.has(id) -> TACZJson.GSON.fromJson(jsonObject.get(id), Modifier::class.java)
             !optionalField.isNullOrBlank() && jsonObject.has(optionalField) -> Modifier(addend = jsonObject.get(optionalField).asDouble)
@@ -1099,7 +1118,7 @@ private class TACZNumericModifierReader(
 private object TACZRecoilModifierReader : TACZModifierReader<TACZRecoilModifierValue> {
     override val id: String = "recoil"
 
-    override fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<TACZRecoilModifierValue>? {
+    override fun read(jsonObject: JsonObject): JsonProperty<TACZRecoilModifierValue>? {
         val newValue = jsonObject.getAsJsonObject("recoil")?.let { recoilObject ->
             TACZRecoilModifierValue(
                 pitch = recoilObject.get("pitch")?.let { TACZJson.GSON.fromJson(it, Modifier::class.java) } ?: Modifier(),
@@ -1122,7 +1141,7 @@ private object TACZRecoilModifierReader : TACZModifierReader<TACZRecoilModifierV
 private object TACZIgniteModifierReader : TACZModifierReader<TACZIgniteValue> {
     override val id: String = "ignite"
 
-    override fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<TACZIgniteValue>? {
+    override fun read(jsonObject: JsonObject): JsonProperty<TACZIgniteValue>? {
         val element = jsonObject.get(id) ?: return null
         val value = when {
             element.isJsonPrimitive && element.asJsonPrimitive.isBoolean -> TACZIgniteValue(
@@ -1138,7 +1157,7 @@ private object TACZIgniteModifierReader : TACZModifierReader<TACZIgniteValue> {
 private object TACZInaccuracyModifierReader : TACZModifierReader<Map<String, Modifier>> {
     override val id: String = "inaccuracy"
 
-    override fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<Map<String, Modifier>>? {
+    override fun read(jsonObject: JsonObject): JsonProperty<Map<String, Modifier>>? {
         val defaultModifier = when {
             jsonObject.has("inaccuracy") -> TACZJson.GSON.fromJson(jsonObject.get("inaccuracy"), Modifier::class.java)
             jsonObject.has("inaccuracy_addend") -> Modifier(addend = jsonObject.get("inaccuracy_addend").asDouble)
@@ -1158,7 +1177,7 @@ private object TACZInaccuracyModifierReader : TACZModifierReader<Map<String, Mod
 private class TACZRawJsonModifierReader(
     override val id: String,
 ) : TACZModifierReader<JsonElement> {
-    override fun read(rawJson: String, jsonObject: JsonObject): JsonProperty<JsonElement>? =
+    override fun read(jsonObject: JsonObject): JsonProperty<JsonElement>? =
         jsonObject.get(id)?.let(::TACZSimpleJsonProperty)
 }
 
@@ -1262,10 +1281,25 @@ internal object TACZJson {
         return JsonParser().parse(reader)
     }
 
-    fun <T> fromJson(json: String, clazz: Class<T>): T {
-        val reader = JsonReader(StringReader(json))
-        reader.isLenient = true
-        return GSON.fromJson(reader, clazz)
+    /** 读取索引与数据文件用的对象，值为 null 的字段当作没有写 */
+    fun parseDefinition(json: String): JsonObject = withoutNulls(parseElement(json)).asJsonObject
+
+    fun <T : Any> fromJson(json: String, clazz: Class<T>): T =
+        requireNotNull(GSON.fromJson(withoutNulls(parseElement(json)), clazz)) { "the file is empty" }
+
+    /** 去掉值为 null 的字段与数组元素：对 Gson 来说写了 null 的字段会盖掉默认值，文件为空时则整个结果都是 null */
+    private fun withoutNulls(element: JsonElement): JsonElement {
+        when (element) {
+            is JsonObject -> element.entrySet().apply { removeIf { it.value.isJsonNull } }.forEach { withoutNulls(it.value) }
+            is JsonArray -> {
+                val values = element.iterator()
+                while (values.hasNext()) {
+                    val value = values.next()
+                    if (value.isJsonNull) values.remove() else withoutNulls(value)
+                }
+            }
+        }
+        return element
     }
 }
 

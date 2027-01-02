@@ -112,9 +112,9 @@ internal object DurabilityProfiles {
         if (config.usePackValues) {
             val files = TACZGunPackRuntimeRegistry.getSnapshot().addonData[TACZPackEntryType.ADDON_DURABILITY].orEmpty()
             // 文件是一份完整的数据，没有写的项目用附加模组的默认值，不沿用这一类的数值
-            (findFile(files, id.toString()) ?: findFile(files, key))?.let {
+            (findFile(files, id.toString()) ?: findFile(files, key))?.let { readFile(id.toString(), it) }?.let {
                 fields.clear()
-                fields.putAll(fieldsOf(it))
+                fields.putAll(it)
             }
         }
         overridesOf(config.overrides)[id.toString()]?.let(fields::putAll)
@@ -136,6 +136,14 @@ internal object DurabilityProfiles {
         JAM_THRESHOLD to values.jamThreshold.toString(),
         STATS to values.stats.joinToString(";"),
     )
+
+    /** 文件写错时用设置里的数值，不让每次用到这把枪都抛出异常 */
+    private fun readFile(id: String, json: JsonObject): Map<String, String>? = try {
+        fieldsOf(json)
+    } catch (exception: RuntimeException) {
+        TACZLegacy.logger.warn("Ignored an invalid durability file of {}: {}", id, json, exception)
+        null
+    }
 
     internal fun fieldsOf(json: JsonObject): Map<String, String> {
         if (json.get("enabled")?.asBoolean == false) {

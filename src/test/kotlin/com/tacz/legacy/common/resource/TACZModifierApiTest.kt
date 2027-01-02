@@ -34,7 +34,7 @@ class TACZModifierApiTest {
         val reader = JsonReader(StringReader(rawJson)).apply { isLenient = true }
         val jsonObject = JsonParser().parse(reader).asJsonObject
 
-        val modifiers = TACZAttachmentModifierRegistry.readModifiers(rawJson, jsonObject)
+        val modifiers = TACZAttachmentModifierRegistry.readModifiers(jsonObject)
 
         val ads = (modifiers["ads"] as JsonProperty<Modifier>).getValue()
         assertNotNull(ads)

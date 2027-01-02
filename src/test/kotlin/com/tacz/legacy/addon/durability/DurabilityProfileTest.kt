@@ -150,4 +150,21 @@ class DurabilityProfileTest {
         assertFalse(stack.isItemStackDamageable)
         assertNull(GunDurability.blocked(stack))
     }
+
+    /** 잘못된 파일은 설정의 종류별 값을 쓰고, 총을 쓸 때마다 예외가 나면 안 된다 */
+    @Test
+    fun `an invalid pack file falls back to the configured values`() {
+        val configured = defaults.guns.getValue("rifle").maxDurability
+        for (text in listOf(
+            """{"Stats":["x"]}""",
+            """{"Stats":[{"ReductionThreshold":0.5,"MaxReduction":0.2}]}""",
+            """{"Stats":[{"Type":"DAMAGE"}]}""",
+            """{"enabled":{}}""",
+        )) {
+            install(ResourceLocation("gundb", "rifle") to text)
+            assertEquals(text, configured, profile("rifle")!!.maxDurability)
+        }
+        install(ResourceLocation("gundb", "rifle") to """{"enabled":null,"MaxDurability":900}""")
+        assertEquals(900, profile("rifle")!!.maxDurability)
+    }
 }

@@ -151,9 +151,8 @@ internal object LegacyRuntimeTooltipSupport {
     }
 
     internal fun resolveHeatInfo(stack: ItemStack, gunId: ResourceLocation, iGun: IGun): HeatInfo? {
-        val raw = TACZGunPackRuntimeRegistry.getSnapshot().guns[gunId]?.data?.raw ?: return null
-        val heat = raw.get("heat")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
-        val max = heat.floatValue("max")
+        val gunData = GunDataAccessor.getGunData(gunId)?.takeIf { it.hasHeatData } ?: return null
+        val max = gunData.heatMax
         if (max <= 0f) {
             return null
         }
@@ -180,9 +179,7 @@ internal object LegacyRuntimeTooltipSupport {
     }
 
     internal fun isContinuousBurst(gunId: ResourceLocation): Boolean {
-        val raw = TACZGunPackRuntimeRegistry.getSnapshot().guns[gunId]?.data?.raw ?: return false
-        val burst = raw.get("burst_data")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
-        return burst.booleanValue("continuous_shoot")
+        return GunDataAccessor.getGunData(gunId)?.isContinuousBurst() == true
     }
 
     /**
@@ -575,15 +572,6 @@ internal object LegacyRuntimeTooltipSupport {
         return created
     }
 
-    private fun JsonObject.intValue(memberName: String): Int =
-        get(memberName)?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
-
-    private fun JsonObject.floatValue(memberName: String): Float =
-        get(memberName)?.takeIf { it.isJsonPrimitive }?.asFloat ?: 0f
-
     private fun JsonObject.stringValue(memberName: String): String? =
         get(memberName)?.takeIf { it.isJsonPrimitive }?.asString
-
-    private fun JsonObject.booleanValue(memberName: String): Boolean =
-        get(memberName)?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
 }
